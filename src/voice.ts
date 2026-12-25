@@ -1,3 +1,4 @@
+import type { CoachContext, CoachReply } from "./memory";
 import type { Lang, Plan } from "./domain";
 async function send(path: string, data: object, signal?: AbortSignal) {
   const voice = data instanceof Blob;
@@ -25,8 +26,9 @@ export async function ask(
   plan: Plan,
   lang: Lang,
   summary?: string,
-): Promise<{ reply: string; plan: Plan | null }> {
-  return (await send("coach", { text, lang, plan, summary })).json();
+  context?: CoachContext,
+): Promise<CoachReply> {
+  return (await send("coach", { text, lang, plan, summary, context })).json();
 }
 let player: HTMLAudioElement | undefined,
   controller: AbortController | undefined;
@@ -51,4 +53,8 @@ export async function speak(text: string, lang: Lang) {
   } catch (e) {
     if (!ac.signal.aborted) throw e;
   }
+}
+
+export async function preview(plan: Plan, lang: Lang): Promise<string> {
+  return (await (await send("preview", { plan, lang })).json()).text;
 }

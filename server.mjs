@@ -1,6 +1,8 @@
 import express from "express";
 import { SarvamAIClient } from "sarvamai";
-import { moves, languages, validPlan, fitTime } from "./src/domain.ts";
+import { languages } from "./src/domain.ts";
+import { addPreview } from "./preview.mjs";
+import { coachInput, completion, coachReply } from "./coach.mjs";
 
 const app = express();
 const client = process.env.SARVAM_API_KEY?.trim()
@@ -31,11 +33,9 @@ app.use(
     )
       return res.sendStatus(403);
     if (!client)
-      return res
-        .status(503)
-        .json({
-          error: "Coach offline. Add SARVAM_API_KEY to .env and restart Forma.",
-        });
+      return res.status(503).json({
+        error: "Coach offline. Add SARVAM_API_KEY to .env and restart Forma.",
+      });
     if (--budget < 0)
       return res
         .status(429)
@@ -62,7 +62,7 @@ app.post(
       type: mime,
     });
     const result = await client.speechToText.transcribe(
-      { file: audio, model: "saaras:v4", mode: "transcribe" },
+      { file: audio, model: "saaras:v4", mode: "codemix" },
       opts,
     );
     res.json({ text: result.transcript.trim() });
@@ -83,55 +83,18 @@ app.post("/api/speak", async (req, res) => {
   );
   res.type("audio/wav").send(Buffer.from(result.audios[0], "base64"));
 });
-const menu = moves.map((m, id) => ({ id, name: m.name, tip: m.tip }));
+addPreview(app, client, opts);
 app.post("/api/coach", async (req, res) => {
-  const { text, lang, plan, summary } = req.body || {};
-  if (
-    !validPlan(plan) ||
-    !Object.hasOwn(languages, lang) ||
-    typeof text !== "string" ||
-    !text.trim() ||
-    text.length > 550 ||
-    (summary != null && (typeof summary !== "string" || summary.length > 220))
-  )
-    return res.status(400).json({ error: "Try a shorter workout request." });
-  const prompt = `You are Forma, a concise, friendly fitness coach. Reply in ${languages[lang]} (${lang}), in its native script. Return ONLY JSON: {"reply":"one or two spoken sentences, max 260 characters","targetMinutes":null,"plan":null}. No markdown. Help with bodyweight exercise, technique or a workout recap only. Never diagnose or prescribe treatment. For pain advise stopping and seeking professional guidance. No invented results.
- If asked to plan or change a workout, put a complete routine in plan as {"title":"short title up to 24 characters","rounds":1,"items":[{"id":0,"reps":8}]}. Only use these moves: ${JSON.stringify(menu)}. Choose 1-6 different ids, 1-4 rounds, 1-30 reps each. Allow about 4 seconds per rep and 30 seconds rest between sets. Set targetMinutes to the requested number of minutes as an integer (null when unspecified). Do not include time in the title. Fit the requested time and preferences. If impossible explain the closest option. Otherwise keep plan null. Current routine: ${JSON.stringify(plan)}.`;
-  const result = await client.chat.completions(
-    {
-      model: "sarvam-105b-conversations",
-      messages: [
-        { role: "system", content: prompt },
-        {
-          role: "user",
-          content: JSON.stringify({ request: text, completedSession: summary }),
-        },
-      ],
-      temperature: 0.25,
-      max_tokens: 520,
-    },
-    opts,
-  );
-  const raw = result.choices[0].message.content;
-  let answer;
-  try {
-    answer = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
-  } catch {}
-  if (
-    typeof answer?.reply !== "string" ||
-    !answer.reply.trim() ||
-    answer.reply.length > 650 ||
-    (answer.plan && !validPlan(answer.plan))
-  )
-    return res
-      .status(502)
-      .json({
-        error: "The coach could not format that response. Please try again.",
-      });
-  res.json({
-    reply: answer.reply,
-    plan: answer.plan ? fitTime(answer.plan, answer.targetMinutes) : null,
-  });
+  const input = coachInput(req.body);
+  if (!input)
+    return res.status(400).json({ error: "Check your workout and request." });
+  const result = await client.chat.completions(completion(input), opts);
+  const answer = coachReply(input, result.choices?.[0]?.message?.content);
+  if (!answer)
+    return res.status(502).json({
+      error: "The coach could not format that response. Please try again.",
+    });
+  res.json(answer);
 });
 app.use("/api", (err, req, res, next) => {
   const status = err.statusCode || err.status;

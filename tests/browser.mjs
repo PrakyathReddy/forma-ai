@@ -1,3 +1,4 @@
+import { checkHabits } from "./habits.mjs";
 import { chromium } from "@playwright/test";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({
@@ -78,6 +79,7 @@ try {
     );
     console.log(width, "navigation, camera, workout, activity passed");
     await page.close();
+    await checkHabits(browser, app, { width, height });
   }
 } finally {
   await browser.close();

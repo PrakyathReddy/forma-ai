@@ -24,6 +24,8 @@ import {
   Flame,
   Timer,
   ScanLine,
+  Moon,
+  Bookmark,
 } from "lucide-react";
 import {
   initial,
@@ -34,12 +36,31 @@ import {
   type Lang,
   type Plan,
 } from "./domain";
-import { Session, clock, type Log } from "./Session";
-import { Coach } from "./Coach";
+import { Session, clock } from "./Session";
+import { Coach, type CoachActions } from "./Coach";
+import {
+  BackupBar,
+  BackupEditor,
+  defaultLimits,
+  type Draft,
+} from "./BackupPanel";
+import { durationSeconds } from "./backup";
+import {
+  repText,
+  dayOf,
+  historyFor,
+  validMemory,
+  sameRoutine,
+  sameBackup,
+  type Memory,
+  type Log,
+  type Backup,
+} from "./memory";
 import { Photo } from "./Photo";
 import { quiet } from "./voice";
 import "@fontsource-variable/manrope";
 import "./style.css";
+import "./habits.css";
 
 const read = <T,>(key: string, defaultValue: T): T => {
   try {
@@ -242,26 +263,141 @@ function Editor({ plan, apply }: { plan: Plan; apply: (p: Plan) => void }) {
 }
 function App() {
   const [page, go] = useState(0),
-    [modal, show] = useState<number | "settings" | "edit" | null>(null),
-    [running, run] = useState(false);
+    [modal, show] = useState<number | "settings" | "edit" | "backup" | null>(
+      null,
+    ),
+    [session, run] = useState<{
+      plan: Plan;
+      choice?: Backup;
+      memoryId?: string;
+    } | null>(null),
+    [sessionSound, setSessionSound] = useState<boolean | null>(null),
+    [draft, setDraft] = useState<Draft>(),
+    [today, setToday] = useState(() => dayOf(Date.now()));
+  const coach = useRef<CoachActions>(null);
+  const running = !!session;
+  useEffect(() => {
+    function refresh() {
+      setToday(dayOf(Date.now()));
+    }
+    const timer = setInterval(refresh, 30000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
   const [plan, setPlan] = useLocal<Plan>("plan", initial),
     [lang, setLang] = useLocal<Lang>("lang", "en-IN"),
     [voice, setVoice] = useLocal("voice", true),
-    [logs, save] = useLocal<Log[]>("activity", []);
+    [logs, save] = useLocal<Log[]>("activity", []),
+    [stored, memorize] = useLocal<Memory | null>("memory", null),
+    [restDay, setRestDay] = useLocal<number | null>("restDay", null);
+  const memory = validMemory(stored) ? stored : null;
+  const history = historyFor(logs, memory, today);
+  const resting = today === restDay;
+  const sound = running ? (sessionSound ?? voice) : voice;
+  function toggleSound(enabled: boolean) {
+    quiet();
+    if (session?.choice?.limits.quiet) setSessionSound(enabled);
+    else setVoice(enabled);
+  }
   const dialog = useRef<HTMLDialogElement>(null);
+  const editingWithCoach = useRef<Backup | null>(null);
   useEffect(() => {
-    if (modal !== null) dialog.current?.showModal();
-    else dialog.current?.close();
+    if (modal !== null) {
+      quiet();
+      dialog.current?.showModal();
+      dialog.current?.scrollTo(0, 0);
+    } else {
+      dialog.current?.close();
+      if (editingWithCoach.current) {
+        coach.current?.adapt(editingWithCoach.current);
+        editingWithCoach.current = null;
+      }
+    }
   }, [modal]);
-  function apply(p: Plan) {
+  function apply(p: Plan, silent = false) {
+    if (silent) toggleSound(false);
     setPlan(p);
     show(null);
     go(0);
     window.scrollTo(0, 0);
   }
-  function start() {
+  function start(choice?: Backup) {
+    quiet();
     show(null);
-    run(true);
+    const memoryId =
+      choice && memory && sameBackup(memory, choice) ? memory.id : undefined;
+    setSessionSound(choice?.limits.quiet ? false : null);
+    run({ plan: choice?.plan ?? plan, choice, memoryId });
+    window.scrollTo(0, 0);
+  }
+  function backupEditor(
+    choice?: Backup,
+    editing = false,
+    completedAt?: number,
+  ) {
+    quiet();
+    setDraft({
+      base: choice?.plan ?? plan,
+      limits: choice?.limits ?? defaultLimits,
+      cue: choice?.cue ?? "",
+      editing,
+      completedAt,
+    });
+    show("backup");
+  }
+  function rememberCompleted(date: number) {
+    if (!session) return;
+    const limits = {
+      ...defaultLimits,
+      seconds: Math.max(15, Math.min(900, durationSeconds(session.plan))),
+    };
+    backupEditor(
+      session.choice ?? { plan: session.plan, limits, cue: "" },
+      false,
+      date,
+    );
+  }
+  function remember(choice: Backup) {
+    const id =
+      memory && sameBackup(memory, choice) ? memory.id : crypto.randomUUID();
+    memorize({ ...choice, id });
+    if (
+      draft?.completedAt &&
+      session &&
+      sameRoutine(session.plan, choice.plan)
+    ) {
+      save(
+        logs.map((l) =>
+          l.date === draft.completedAt && l.complete
+            ? { ...l, memoryId: id }
+            : l,
+        ),
+      );
+    }
+    show(null);
+    run(null);
+    go(0);
+  }
+  function forget() {
+    if (
+      !confirm(
+        "Forget the backup and its note? Your workout history will stay.",
+      )
+    )
+      return;
+    quiet();
+    memorize(null);
+    setDraft(undefined);
+    save(logs.map(({ memoryId, ...entry }) => entry));
+    show(null);
+  }
+  function rest() {
+    quiet();
+    setRestDay(dayOf(Date.now()));
+    show(null);
     window.scrollTo(0, 0);
   }
   const week = <Week logs={logs} open={() => go(2)} />;
@@ -329,14 +465,31 @@ function App() {
         </div>
       </header>
       <div className="wrap content">
-        {running ? (
+        {session ? (
           <Session
-            plan={plan}
+            plan={session.plan}
+            backup={!!session.choice}
+            remember={
+              session.memoryId || durationSeconds(session.plan) > 900
+                ? undefined
+                : rememberCompleted
+            }
             lang={lang}
-            voice={voice}
-            setVoice={setVoice}
-            close={() => run(false)}
-            save={(l) => save([l, ...logs])}
+            voice={sound}
+            setVoice={toggleSound}
+            close={() => run(null)}
+            save={(l) =>
+              save([
+                {
+                  ...l,
+                  memoryId:
+                    session.memoryId === memory?.id
+                      ? session.memoryId
+                      : undefined,
+                },
+                ...logs,
+              ])
+            }
           />
         ) : (
           <>
@@ -348,41 +501,82 @@ function App() {
               </span>
             </div>
             {page === 0 && (
-              <main className="layout">
-                <section className="hero">
-                  <div className="eyebrow">
-                    <span className="dash" />
-                    TODAY’S WORKOUT
-                  </div>
-                  <h2 className={plan.title.length > 21 ? "long" : ""}>
-                    {plan.title}
-                  </h2>
-                  <div className="meta">
-                    <span>
-                      <Clock3 />
-                      {minutes(plan)} min
-                    </span>
-                    <span>
-                      <Dumbbell />
-                      {plan.items.length}{" "}
-                      {plan.items.length === 1 ? "exercise" : "exercises"}
-                    </span>
-                    <span>
-                      <Layers />
-                      {plan.rounds} {plan.rounds === 1 ? "round" : "rounds"}
-                    </span>
-                  </div>
-                  <button className="primary" onClick={start}>
-                    <Play size={17} fill="currentColor" /> Start workout
-                  </button>
-                </section>
-                <Coach
-                  plan={plan}
-                  lang={lang}
-                  voice={voice}
-                  key={lang}
-                  apply={apply}
-                />
+              <main className="layout studio">
+                {resting ? (
+                  <section className="rest-card panel">
+                    <div className="memory-symbol">
+                      <Moon />
+                    </div>
+                    <h2>Rest day</h2>
+                    <p>
+                      Your plans are saved. The studio will be ready again
+                      tomorrow.
+                    </p>
+                    <button
+                      className="secondary"
+                      onClick={() => setRestDay(null)}
+                    >
+                      Undo rest day
+                    </button>
+                  </section>
+                ) : (
+                  <>
+                    <section className="hero">
+                      <div className="eyebrow">
+                        <span className="dash" />
+                        TODAY’S WORKOUT
+                      </div>
+                      <h2 className={plan.title.length > 21 ? "long" : ""}>
+                        {plan.title}
+                      </h2>
+                      <div className="meta">
+                        <span>
+                          <Clock3 />
+                          {minutes(plan)} min
+                        </span>
+                        <span>
+                          <Dumbbell />
+                          {plan.items.length}{" "}
+                          {plan.items.length === 1 ? "exercise" : "exercises"}
+                        </span>
+                        <span>
+                          <Layers />
+                          {plan.rounds} {plan.rounds === 1 ? "round" : "rounds"}
+                        </span>
+                      </div>
+                      <button className="primary" onClick={() => start()}>
+                        <Play size={17} fill="currentColor" /> Start workout
+                      </button>
+                    </section>
+                    <Coach
+                      ref={coach}
+                      blocked={modal !== null}
+                      plan={plan}
+                      lang={lang}
+                      voice={voice}
+                      key={
+                        lang +
+                        (memory?.id ?? "") +
+                        JSON.stringify(plan) +
+                        logs.length
+                      }
+                      apply={apply}
+                      review={(b) => backupEditor(b)}
+                      start={start}
+                      history={history}
+                      memory={memory}
+                      rest={rest}
+                    />
+                    <BackupBar
+                      memory={memory}
+                      history={history}
+                      edit={() => backupEditor(memory ?? undefined, !!memory)}
+                      start={() => start(memory ?? undefined)}
+                      rest={rest}
+                      comeback={() => coach.current?.comeback()}
+                    />
+                  </>
+                )}
                 <section className="panel routine">
                   <div className="row">
                     <h2>Workout plan</h2>
@@ -403,7 +597,7 @@ function App() {
                         <b>{moves[id].name}</b>
                         <small>{moves[id].group}</small>
                       </span>
-                      <span>{reps} reps</span>
+                      <span>{repText(reps)}</span>
                       <ChevronRight size={18} />
                     </button>
                   ))}
@@ -454,11 +648,12 @@ function App() {
                           <b>{l.title}</b>
                           <small>
                             {date(new Date(l.date))} ·{" "}
+                            {l.backup ? "Backup · " : ""}
                             {l.complete ? "Completed" : "Partial"} ·{" "}
                             {clock(l.seconds)}
                           </small>
                         </div>
-                        <b>{l.reps} reps</b>
+                        <b>{repText(l.reps)}</b>
                       </div>
                     ))
                   ) : (
@@ -485,12 +680,15 @@ function App() {
       </div>
       <dialog
         ref={dialog}
+        className={modal === "backup" ? "backup-dialog" : undefined}
         aria-label={
-          modal === "settings"
-            ? "Settings"
-            : modal === "edit"
-              ? "Edit workout"
-              : "Exercise instructions"
+          modal === "backup"
+            ? "Backup workout"
+            : modal === "settings"
+              ? "Settings"
+              : modal === "edit"
+                ? "Edit workout"
+                : "Exercise instructions"
         }
         onCancel={() => show(null)}
         onClick={(e) => {
@@ -505,6 +703,23 @@ function App() {
           >
             <X size={20} />
           </button>
+          {modal === "backup" && draft && (
+            <BackupEditor
+              draft={draft}
+              lang={lang}
+              memory={memory}
+              regular={plan}
+              save={remember}
+              start={start}
+              forget={forget}
+              adapt={(choice) => {
+                run(null);
+                go(0);
+                editingWithCoach.current = choice;
+                show(null);
+              }}
+            />
+          )}
           {modal === "edit" && <Editor plan={plan} apply={apply} />}
           {modal === "settings" && (
             <>
@@ -516,17 +731,43 @@ function App() {
                   className="secondary"
                   onClick={() => {
                     quiet();
-                    setVoice(!voice);
+                    toggleSound(!sound);
                   }}
                 >
-                  {voice ? "On" : "Off"}
+                  {sound ? "On" : "Off"}
                 </button>
               </div>
+              <h3>Personal memory</h3>
+              <p>
+                {memory ? memory.cue || "Saved backup" : "No backup saved."}{" "}
+                {memory
+                  ? "You can use this routine again or forget the note and plan."
+                  : "Use Plan a backup in the studio to save an alternative."}
+              </p>
+              {memory && (
+                <div className="actions">
+                  {!session && !resting && (
+                    <button
+                      className="secondary"
+                      onClick={() => backupEditor(memory, true)}
+                    >
+                      <Bookmark size={15} />
+                      Edit backup
+                    </button>
+                  )}
+                  <button className="link" onClick={forget}>
+                    Forget backup
+                  </button>
+                </div>
+              )}
               <h3>Your data</h3>
               <p>
                 Camera frames stay on your device. Sarvam processes your
-                questions, microphone clips, current plan and spoken cues. A
-                recap sends the session summary only when requested.
+                questions, microphone clips, current plan and spoken cues. Coach
+                requests include a saved backup, its note and completion count
+                when available. Coach me back also shares days since your last
+                session, its type, rep count and completion status. Recaps and
+                translated overviews are requested separately.
               </p>
               <p>
                 Plans and activity are stored in this browser. Rep counts are

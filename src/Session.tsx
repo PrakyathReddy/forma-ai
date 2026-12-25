@@ -16,14 +16,7 @@ import { Camera } from "./Camera";
 import { moves, type Plan, type Lang } from "./domain";
 import { ask, quiet, speak } from "./voice";
 import { Photo } from "./Photo";
-export type Log = {
-  date: number;
-  title: string;
-  seconds: number;
-  reps: number;
-  sets: number;
-  complete: boolean;
-};
+import { repText, type Log } from "./memory";
 export const clock = (n: number) =>
   [Math.floor(n / 60), n % 60].map((x) => String(x).padStart(2, "0")).join(":");
 const cues: Record<Lang, string[]> = {
@@ -68,7 +61,11 @@ export function Session({
   setVoice,
   close,
   save,
+  backup,
+  remember,
 }: {
+  backup: boolean;
+  remember?: (date: number) => void;
   plan: Plan;
   lang: Lang;
   voice: boolean;
@@ -90,6 +87,8 @@ export function Session({
   const previous = useRef(stage),
     saved = useRef<Log | null>(null),
     mounted = useRef(true);
+  const playback = useRef({ voice, lang });
+  playback.current = { voice, lang };
   const previousRep = useRef(0),
     [fast, setFast] = useState(false);
   const slowCue = {
@@ -146,6 +145,7 @@ export function Session({
       reps,
       sets: done ? sets : index,
       complete: done,
+      backup,
     };
     saved.current = entry;
     if (reps) save(entry);
@@ -190,11 +190,24 @@ export function Session({
         "Briefly recap the recorded session and encourage me. Do not infer exercise quality or change the plan.",
         plan,
         lang,
-        JSON.stringify(saved.current),
+        JSON.stringify(saved.current, [
+          "title",
+          "seconds",
+          "reps",
+          "sets",
+          "complete",
+          "backup",
+        ]),
       );
       if (mounted.current) {
         setRecap(r.reply);
-        if (voice) speak(r.reply, lang).catch(() => setWarn(true));
+        if (
+          playback.current.voice &&
+          playback.current.lang === lang &&
+          !document.hidden &&
+          !document.querySelector("dialog[open]")
+        )
+          speak(r.reply, lang).catch(() => setWarn(true));
       }
     } catch (e) {
       setRecap((e as Error).message);
@@ -207,12 +220,17 @@ export function Session({
           <Check />
         </div>
         <h1>
-          {saved.current?.complete ? "Workout complete" : "Workout ended"}
+          {saved.current?.complete
+            ? backup
+              ? "Backup complete"
+              : "Workout complete"
+            : "Workout ended"}
         </h1>
         <p>
-          {plan.title} · {clock(seconds)} · {total} reps
+          {plan.title} · {clock(seconds)} · {repText(total)}
         </p>
         <p>{total ? "Saved to Activity on this device." : "No reps logged."}</p>
+        {backup && <small>Today’s regular plan is unchanged.</small>}
         {recap && <p>{recap}</p>}
         {warn && <small>Voice unavailable.</small>}
         <div className="actions">
@@ -223,6 +241,14 @@ export function Session({
               onClick={summary}
             >
               Get Sarvam recap
+            </button>
+          )}
+          {remember && saved.current?.complete && (
+            <button
+              className="secondary"
+              onClick={() => remember(saved.current!.date)}
+            >
+              Remember what worked
             </button>
           )}
           <button className="primary" onClick={close}>
@@ -269,7 +295,7 @@ export function Session({
         <div className="panel player">
           <div className="row">
             <b className="eyebrow">
-              ROUND {round} / {plan.rounds}
+              {backup ? "BACKUP · " : ""}ROUND {round} / {plan.rounds}
             </b>
             <small>
               Exercise {(index % length) + 1} of {length}
@@ -286,7 +312,7 @@ export function Session({
           </p>
           <small>{move.view} view · Keep your whole body visible.</small>
           <div className="tally">
-            <b>{count}</b> / {item.reps} reps
+            <b>{count}</b> / {repText(item.reps)}
           </div>
           {warn && <small>Voice unavailable. Follow the text cue.</small>}
           {stage === "ready" && (
@@ -306,7 +332,7 @@ export function Session({
                 </button>
               </div>
               <button className="link" onClick={() => add(true)}>
-                Log all {item.reps} reps <ChevronRight size={16} />
+                Log all {repText(item.reps)} <ChevronRight size={16} />
               </button>
             </>
           )}
