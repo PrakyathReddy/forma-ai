@@ -4,6 +4,10 @@ A voice coach for bodyweight workouts. Ask for a routine in the time you have, r
 
 Built from scratch for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon), **Hit the Gym** track.
 
+[Watch the 50-second demo](https://raw.githubusercontent.com/PrakyathReddy/forma-ai/main/docs/forma-day-1.mp4) · [Download MP4](docs/forma-day-1.mp4)
+
+The demo uses a synthetic English microphone input for a five-minute, no-jumping workout. It shows the live Sarvam response in Telugu, a plan you can edit, two manually logged practice reps and a spoken recap. The camera counter is optional and is not shown in this clip.
+
 ![Forma AI workout studio with a workout plan, voice coach and weekly activity](docs/studio.jpg)
 
 ## Run locally
