@@ -30,6 +30,12 @@ import type { CheckIn, Decision } from "./checkIn";
 import { prompts, type CheckInReason } from "./voicePrompts";
 import { estimatePace } from "./voicePlan";
 import { summarizeMotion, type MotionRep } from "./motion";
+import {
+  calibrationSpeech,
+  calibrationText,
+  calibrationTimeoutMs,
+  type CalibrationStatus,
+} from "./calibration";
 import { durationSeconds } from "./backup";
 import {
   draftKey,
@@ -141,6 +147,10 @@ export function Session({
   const [samples, setSamples] = useState<MotionRep[]>([]);
   const completions = useRef<number[]>([]);
   const [handsFree, setHandsFree] = useState(direct);
+  const [calibration, setCalibration] = useState<CalibrationStatus>("waiting");
+  const setupReason = useRef<"ready" | "afterRest" | "manual">("ready");
+  const [retryCalibration, setRetryCalibration] = useState(false);
+  const lastCalibrationHint = useRef(-Infinity);
   const [checkBack, setCheckBack] = useState(false);
   const [check, setCheck] = useState<CheckIn>();
   const [notice, setNotice] = useState("");
@@ -196,7 +206,9 @@ export function Session({
     !controls
       ? undefined
       : stage === "go"
-        ? "moving"
+        ? tracking
+          ? "moving"
+          : undefined
         : stage === "pause"
           ? checkBack
             ? "checkBack"
@@ -220,7 +232,12 @@ export function Session({
     };
   }, []);
   useLayoutEffect(() => {
-    if (stage === "ready" || stage === "connecting") {
+    if (
+      stage === "ready" ||
+      (stage === "connecting" &&
+        setupReason.current === "ready" &&
+        !totalReps(work))
+    ) {
       snapshot.current = null;
       return;
     }
@@ -302,7 +319,8 @@ export function Session({
     if (!canReply && handsFree) {
       setHandsFree(false);
       setCam(false);
-      if (expired && (active || stage === "pause")) return finish(work);
+      if (expired && (active || stage === "pause" || stage === "connecting"))
+        return finish(work);
     }
     if (
       (active && expired) ||
@@ -314,7 +332,9 @@ export function Session({
       setCheck(undefined);
       stageTo("pause");
     } else if (stage === "rest" && !rest) {
-      if (handsFree && canReply && index > 0 && !count) openCheck("afterRest");
+      if (controls && index > 0 && !count) startCalibration("afterRest");
+      else if (handsFree && canReply && index > 0 && !count)
+        openCheck("afterRest");
       else stageTo("go");
     }
   }, [
@@ -372,6 +392,61 @@ export function Session({
     // Abort only this utterance. A gesture or a new set can already own audio.
     return () => job.abort();
   }, [signal, correction, question, lang, voice, blocked, expired]);
+  function startCalibration(nextReason: "ready" | "afterRest" | "manual") {
+    quiet();
+    setupReason.current = nextReason;
+    setRetryCalibration(false);
+    lastCalibrationHint.current = -Infinity;
+    setCalibration("waiting");
+    setCam(true);
+    setHandsFree(true);
+    stageTo("connecting");
+  }
+  function cancelCalibration(message: string) {
+    quiet();
+    setRetryCalibration(true);
+    setHandsFree(false);
+    setCam(false);
+    setCheck(undefined);
+    setNotice(message);
+    stageTo("pause");
+  }
+  useEffect(() => {
+    if (stage !== "connecting" || !controls) return;
+    const timer = window.setTimeout(() => {
+      cancelCalibration(
+        "Camera setup timed out. Your reps are kept. Use manual counting or enable hands-free again.",
+      );
+    }, calibrationTimeoutMs);
+    return () => window.clearTimeout(timer);
+  }, [stage, controls, index]);
+  useEffect(() => {
+    if (stage !== "connecting" || !controls) return;
+    const line = calibrationSpeech(lang, calibration);
+    if (!line) return;
+    const job = new AbortController();
+    // Don't interrupt the user for one noisy frame or send repetitive requests.
+    const wait = Math.max(
+      1600,
+      8000 - (performance.now() - lastCalibrationHint.current),
+    );
+    const timer = window.setTimeout(() => {
+      lastCalibrationHint.current = performance.now();
+      if (!document.hidden)
+        void speakAndWait(line, lang, job.signal).catch(() => {});
+    }, wait);
+    return () => {
+      window.clearTimeout(timer);
+      job.abort();
+    };
+  }, [stage, controls, calibration, lang]);
+  useEffect(() => {
+    if (stage !== "go" || !controls || tracking) return;
+    // Ignore ordinary detector flicker. On sustained loss, pause rather than
+    // letting the idle check start listening before a usable view returns.
+    const timer = window.setTimeout(() => startCalibration("manual"), 3000);
+    return () => window.clearTimeout(timer);
+  }, [stage, controls, tracking, index]);
   function openCheck(reason: CheckInReason, spokenQuestion?: string) {
     if (
       !canReply ||
@@ -489,13 +564,20 @@ export function Session({
   }
   function confirmEnd() {
     if (stage === "confirm") return;
-    if (stage === "ready" || stage === "connecting") return close();
-    if (stage === "check") {
+    if (
+      stage === "ready" ||
+      (stage === "connecting" && setupReason.current === "ready" && !total)
+    )
+      return close();
+    if (stage === "check" || stage === "connecting") {
       setHandsFree(false);
+      setCam(false);
       setCheck(undefined);
     }
     previous.current =
-      stage === "adjust" || stage === "check" ? "pause" : stage;
+      stage === "adjust" || stage === "check" || stage === "connecting"
+        ? "pause"
+        : stage;
     stageTo("confirm");
   }
   function onTracking(v: boolean) {
@@ -660,7 +742,10 @@ export function Session({
       <div className="row sessionbar">
         <button className="secondary" onClick={confirmEnd}>
           <X size={18} />
-          {stage === "ready" || stage === "connecting" ? "Back" : "End workout"}
+          {stage === "ready" ||
+          (stage === "connecting" && setupReason.current === "ready" && !total)
+            ? "Back"
+            : "End workout"}
         </button>
         <strong>{clock(seconds)}</strong>
         <button
@@ -679,14 +764,22 @@ export function Session({
               active={showCamera}
               counting={stage === "go"}
               resetKey={[index, work.banked, total - work.camera].join("-")}
+              calibrate={stage === "connecting"}
+              onCalibration={setCalibration}
               onRep={(sample) => add("camera", sample)}
               onTracking={onTracking}
               onControl={controls ? control : undefined}
               onReady={() => {
-                if (stage === "connecting") openCheck("ready");
+                if (stage === "connecting") openCheck(setupReason.current);
               }}
               onFailure={() => {
                 if (controls) {
+                  if (stage === "connecting") {
+                    cancelCalibration(
+                      "Camera unavailable. Check camera access or count manually.",
+                    );
+                    return;
+                  }
                   quiet();
                   decide({
                     kind: "pause",
@@ -712,9 +805,24 @@ export function Session({
             <b className="eyebrow">HANDS-FREE · MIC OFF</b>
             <h2>Getting ready</h2>
             <p>
-              Allow camera access, then wait for Forma to ask you to start. Keep
-              your whole body in {move.view.toLowerCase()} view.
+              Keep your whole body in {move.view.toLowerCase()} view for{" "}
+              {move.name.toLowerCase()}. Forma will ask before starting when the
+              view is clear.
             </p>
+            {!!total && <small>{repText(total)} kept · counting paused</small>}
+            <p role="status" className="voice-note">
+              {calibrationText[calibration]}
+            </p>
+            <button
+              className="secondary"
+              onClick={() =>
+                cancelCalibration(
+                  "Camera setup skipped. Resume to count manually.",
+                )
+              }
+            >
+              Use manual counting instead
+            </button>
           </section>
         ) : checking && check ? (
           <HandsFree work={work} check={check} decide={decide} />
@@ -858,6 +966,17 @@ export function Session({
                   Resume <Play size={18} />
                 </button>
               ))}
+            {stage === "pause" &&
+              retryCalibration &&
+              canReply &&
+              !handsFree && (
+                <button
+                  className="secondary"
+                  onClick={() => startCalibration(total ? "manual" : "ready")}
+                >
+                  <Cam size={17} /> Retry hands-free camera
+                </button>
+              )}
             {stage === "rest" && (
               <button
                 className="primary"
@@ -940,13 +1059,11 @@ export function Session({
                             className="speak-change"
                             aria-describedby="hands-free-purpose"
                             onClick={() => {
-                              if (stage === "ready" && !cam) {
-                                setCam(true);
-                                setHandsFree(true);
-                                stageTo("connecting");
+                              if (stage === "ready") {
+                                startCalibration("ready");
                                 return;
                               }
-                              openCheck(stage === "ready" ? "ready" : "manual");
+                              openCheck("manual");
                             }}
                           >
                             <Mic size={17} />{" "}

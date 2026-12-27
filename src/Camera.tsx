@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motionTracker, type MotionRep } from "./motion";
 import { maxFrameGapMs } from "./tracker";
+import {
+  calibrationGate,
+  calibrationText,
+  type CalibrationStatus,
+} from "./calibration";
 import { handTestId, moves } from "./domain";
 import { handTracker } from "./hand";
 import { gestureControl, type GestureControl } from "./gestureControl";
@@ -12,6 +17,8 @@ export function Camera({
   active,
   counting,
   resetKey,
+  calibrate = false,
+  onCalibration,
   onRep,
   onTracking,
   onControl,
@@ -22,6 +29,8 @@ export function Camera({
   active: boolean;
   counting: boolean;
   resetKey: string;
+  calibrate?: boolean;
+  onCalibration?: (status: CalibrationStatus) => void;
   onRep: (sample?: MotionRep) => void;
   onTracking?: (available: boolean) => void;
   onControl?: (action: GestureControl) => void;
@@ -42,6 +51,8 @@ export function Camera({
     active,
     counting,
     track,
+    calibrate,
+    onCalibration,
     onRep,
     onTracking,
     onControl,
@@ -133,7 +144,7 @@ export function Camera({
         const connections = hand
           ? GestureRecognizer.HAND_CONNECTIONS
           : PoseLandmarker.POSE_CONNECTIONS;
-        if (current.current.active && !document.hidden)
+        if (hand && current.current.active && !document.hidden)
           current.current.onReady?.();
         let last = -1,
           videoTime = -1,
@@ -141,6 +152,14 @@ export function Camera({
           requested = false,
           read = gestureControl(),
           held: ReturnType<typeof read>;
+        const gate = calibrationGate();
+        let setup = false,
+          setupMove = -1,
+          setupReady = false;
+        const resetSetup = () => {
+          gate.reset();
+          setupReady = false;
+        };
         // Body workouts sample hands on the same stream at most 8 times a
         // second. A missing optional model must never disable pose counting.
         function limitedControls() {
@@ -170,10 +189,18 @@ export function Camera({
               counting,
               id: move,
               track,
+              calibrate,
+              onCalibration,
               onRep,
               onControl,
             } = current.current;
+            if (setup !== calibrate || setupMove !== move) {
+              resetSetup();
+              setup = calibrate;
+              setupMove = move;
+            }
             if (!active || document.hidden) {
+              resetSetup();
               report(false);
               setNote("Tracking paused");
               return;
@@ -181,7 +208,9 @@ export function Camera({
             if (t - last < 50) return;
             if (v.readyState < 2 || v.currentTime === videoTime) {
               if (t - last > maxFrameGapMs) {
+                resetSetup();
                 report(false);
+                if (calibrate) onCalibration?.("waiting");
                 setNote("Waiting for camera frames…");
               }
               return;
@@ -230,6 +259,8 @@ export function Camera({
                 y: k.y * c.height,
               })) || [];
             if (held) {
+              resetSetup();
+              if (calibrate) onCalibration?.("waiting");
               // Discard a partial cycle as soon as a command pose appears.
               if (hand) track.hand(undefined, undefined, t);
               else track.pose([], t);
@@ -258,6 +289,18 @@ export function Camera({
                         reopen: "Open your hand again",
                       }[frame.step],
               );
+            } else if (calibrate) {
+              // Do not bank a preview movement or open a microphone window from
+              // a transient detection. Stop gestures still work at setup time.
+              report(false);
+              track.pose([], t);
+              const status = gate.frame(move, result.landmarks[0] || [], t);
+              onCalibration?.(status);
+              setNote(calibrationText[status]);
+              if (status === "ready" && !setupReady) {
+                setupReady = true;
+                current.current.onReady?.();
+              }
             } else {
               const frame = track.pose(pts, t);
               report(frame.available);

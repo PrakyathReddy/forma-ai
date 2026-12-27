@@ -1,3 +1,4 @@
+import { checkCalibration } from "./calibration.mjs";
 import { checkRecovery } from "./recovery.mjs";
 import { checkInterruptions } from "./interruptions.mjs";
 import { checkMovement } from "./movement.mjs";
@@ -111,6 +112,7 @@ try {
     await checkInterruptions(browser, app, { width, height });
     await checkHandPractice(browser, app, { width, height });
   }
+  await checkCalibration(browser, app);
   await Promise.all([
     checkVoicePrivacy(browser, app, { width: 390, height: 844 }),
     checkVoiceDecisions(browser, app),
