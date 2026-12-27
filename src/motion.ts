@@ -15,6 +15,7 @@ type MotionFrame = {
   available: boolean;
   rep: boolean;
   angleDeg?: number;
+  needsStart?: boolean;
   sample?: MotionRep;
 };
 const median = (a: number, b: number, c: number) =>
@@ -73,7 +74,13 @@ function side(points: Point[], first: number) {
 // a camera stall, or a change of viewpoint from one side to the other.
 export function motionTracker(id: number) {
   const first = id === 0 ? 23 : id === 1 ? 11 : null;
-  let count = counter();
+  // A check-in or a lost view can end while a joint is still bent. Wait
+  // for the same stable starting pose the counter needs before showing "live".
+  let anchored = false;
+  const armed = () => {
+    anchored = true;
+  };
+  let count = counter(armed);
   let last: number | undefined, locked: number | undefined;
   const angles: number[] = [];
   let top = 0,
@@ -87,7 +94,8 @@ export function motionTracker(id: number) {
     start = end = -1;
   }
   function lost(): MotionFrame {
-    count = counter();
+    anchored = false;
+    count = counter(armed);
     locked = undefined;
     angles.length = 0;
     clearCycle();
@@ -124,6 +132,7 @@ export function motionTracker(id: number) {
       angleDeg: Math.round(degrees),
       rep: count(stage, now),
     };
+    if (!anchored) result.needsStart = true;
     if (stage !== "ready") {
       if (top > 0) {
         if (start < 0) start = now;

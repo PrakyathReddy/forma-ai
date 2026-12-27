@@ -1,4 +1,5 @@
 import { languages, moves, validPlan } from "./src/domain.ts";
+import { decimalDigits } from "./coach.mjs";
 
 // Only the confirmed sequence and counts leave this device. Never translate a
 // model's description of a plan which the local time check may have changed.
@@ -31,11 +32,14 @@ export function addPreview(app, client, opts) {
       return res.status(400).json({ error: "Check the routine and language." });
     const input = instructions(plan);
     if (lang === "en-IN") return res.json({ text: input });
-    const numbers = (s) => s.match(/\d+/g)?.join(",");
+    const numbers = (s) =>
+      decimalDigits(s)
+        .match(/\p{Nd}+/gu)
+        ?.join(",");
     // Some translations spell out individual numbers even with international
     // numerals requested. Try the alternate translator before showing an error.
     for (const model of ["mayura:v1", "sarvam-translate:v1"]) {
-      const { translated_text } = await client.text.translate(
+      const result = await client.text.translate(
         {
           model,
           input,
@@ -46,15 +50,13 @@ export function addPreview(app, client, opts) {
         },
         opts,
       );
-      const text = translated_text?.trim();
+      if (typeof result?.translated_text !== "string") continue;
+      const text = result.translated_text.trim();
       if (text && text.length <= 650 && numbers(text) === numbers(input))
         return res.json({ text });
     }
-    return res
-      .status(502)
-      .json({
-        error:
-          "Couldn’t verify the translated counts. Follow the exercise list.",
-      });
+    return res.status(502).json({
+      error: "Couldn’t verify the translated counts. Follow the exercise list.",
+    });
   });
 }

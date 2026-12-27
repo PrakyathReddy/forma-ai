@@ -128,6 +128,12 @@ test("common stop, pain and rest requests bypass the planner in all coaching lan
     ["hi-IN", "रुको", "घुटने में दर्द है", "आराम", /\p{Script=Devanagari}/u],
     ["ta-IN", "நிறுத்து", "வலி", "ஓய்வு", /\p{Script=Tamil}/u],
     ["kn-IN", "ನಿಲ್ಲಿಸಿ", "ನೋವು", "ವಿಶ್ರಾಂತಿ", /\p{Script=Kannada}/u],
+    ["bn-IN", "থামুন", "হাঁটুতে ব্যথা", "বিশ্রাম", /\p{Script=Bengali}/u],
+    ["mr-IN", "थांबा", "गुडघा दुखत आहे", "विश्रांती", /\p{Script=Devanagari}/u],
+    ["gu-IN", "રોકો", "ઘૂંટણ દુખે છે", "આરામ", /\p{Script=Gujarati}/u],
+    ["pa-IN", "ਰੁਕੋ", "ਗੋਡੇ ਵਿੱਚ ਦਰਦ", "ਆਰਾਮ", /\p{Script=Gurmukhi}/u],
+    ["ml-IN", "നിർത്തൂ", "മുട്ടിൽ വേദന", "വിശ്രമം", /\p{Script=Malayalam}/u],
+    ["od-IN", "ରୁହନ୍ତୁ", "ଆଣ୍ଠୁରେ ଯନ୍ତ୍ରଣା", "ବିଶ୍ରାମ", /\p{Script=Oriya}/u],
   ]) {
     for (const text of [stop, pain, rest]) {
       const { calls, data } = await run(text, { kind: "adjust" }, { lang });
@@ -137,6 +143,71 @@ test("common stop, pain and rest requests bypass the planner in all coaching lan
       assert.deepEqual(data.limits, prior);
       assert.match(data.reply, script);
     }
+    const mixed = await run(
+      "Okay, " + stop + ", 60 seconds",
+      { kind: "adjust", limits: { seconds: 60 } },
+      { lang, handsFree: true },
+    );
+    assert.equal(mixed.calls.length, 0, lang);
+    assert.equal(mixed.data.kind, "stop", lang);
+    assert.match(mixed.data.reply, script);
+  }
+});
+
+test("mixed-language budgets count the requested break inside the remaining time", async () => {
+  for (const [lang, remaining, rest, skip, tired, minute] of [
+    ["bn-IN", "৯০ সেকেন্ড", "১০ সেকেন্ডের বিশ্রাম", "লাফ নয়", "ক্লান্ত", "১ মিনিট"],
+    ["mr-IN", "९० सेकंद", "१० सेकंद विश्रांती", "उड्या नको", "दमलो", "१ मिनिट"],
+    ["gu-IN", "૯૦ સેકન્ડ", "૧૦ સેકન્ડ આરામ", "કૂદકા નહીં", "થાક", "૧ મિનિટ"],
+    ["pa-IN", "੯੦ ਸਕਿੰਟ", "੧੦ ਸਕਿੰਟ ਆਰਾਮ", "ਛਾਲਾਂ ਨਹੀਂ", "ਥੱਕ ਗਿਆ", "੧ ਮਿੰਟ"],
+    [
+      "ml-IN",
+      "൯൦ സെക്കൻഡ്",
+      "൧൦ സെക്കൻഡ് വിശ്രമം",
+      "ചാട്ടം വേണ്ട",
+      "ക്ഷീണം",
+      "൧ മിനിറ്റ്",
+    ],
+    ["od-IN", "୯୦ ସେକେଣ୍ଡ", "୧୦ ସେକେଣ୍ଡ ବିଶ୍ରାମ", "ଡେଇଁବା ନାହିଁ", "ଥକିଗଲି", "୧ ମିନିଟ୍"],
+  ]) {
+    const options = { lang, handsFree: true };
+    const model = {
+      kind: "adjust",
+      limits: { seconds: 500 },
+      breakSeconds: 30,
+    };
+    const text = [remaining, rest, skip].join(", ");
+    const result = await run(text, model, options);
+    assert.equal(result.data.kind, "adjust", lang);
+    assert.equal(result.data.breakSeconds, 10, lang);
+    assert.deepEqual(
+      result.data.limits,
+      { ...prior, seconds: 90, avoid: [2] },
+      lang,
+    );
+    assert.equal(JSON.parse(result.calls[0].messages[1].content).request, text);
+    const pause = await run(rest, model, options);
+    assert.equal(pause.calls.length, 0, lang);
+    assert.equal(pause.data.kind, "rest", lang);
+    assert.equal(pause.data.breakSeconds, 10, lang);
+    assert.equal(pause.data.timed, false);
+    const typed = await run(rest, model, { lang });
+    assert.equal(typed.calls.length, 0, lang);
+    assert.equal(typed.data.kind, "rest", lang);
+    assert.equal(typed.data.breakSeconds, undefined);
+    const short = await run(tired + ", " + minute, model, options);
+    assert.equal(short.data.breakSeconds, 10, lang);
+    assert.equal(short.data.limits.seconds, 60, lang);
+    const long = await run(
+      rest.replace(/^[^ ]+ [^ ]+/, minute),
+      model,
+      options,
+    );
+    assert.equal(long.data.kind, "rest", lang);
+    assert.equal(long.data.breakSeconds, undefined);
+    const correction = await run(skip, model, options);
+    assert.equal(correction.data.timed, false);
+    assert.deepEqual(correction.data.limits, { ...prior, avoid: [2] });
   }
 });
 

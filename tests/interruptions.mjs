@@ -11,7 +11,8 @@ export async function checkInterruptions(browser, app, viewport) {
     await page.getByLabel("Change my workout").fill(text);
     await click("Send adjustment");
   };
-  const errors = [];
+  const errors = [],
+    skipped = [];
   let uploads = 0,
     spoken = 0;
   page.on("pageerror", (e) => errors.push(e.message));
@@ -19,7 +20,18 @@ export async function checkInterruptions(browser, app, viewport) {
   await page.route("**/api/**", (route) => {
     const r = route.request();
     if (r.url().endsWith("/adjust")) {
-      const { text, prior } = r.postDataJSON();
+      const { text, prior, currentId } = r.postDataJSON();
+      if (text === "skip this") {
+        skipped.push(currentId);
+        return route.fulfill({
+          json: {
+            kind: "adjust",
+            reply: "Check your changes.",
+            timed: false,
+            limits: { ...prior, avoid: [...prior.avoid, currentId] },
+          },
+        });
+      }
       const kind =
         text === "stop" ? "stop" : text === "rest" ? "rest" : "adjust";
       return route.fulfill({
@@ -34,7 +46,10 @@ export async function checkInterruptions(browser, app, viewport) {
         },
       });
     }
-    if (r.url().endsWith("/listen")) uploads++;
+    if (r.url().endsWith("/listen")) {
+      uploads++;
+      return route.fulfill({ json: { text: "skip this" } });
+    }
     if (r.url().endsWith("/speak")) spoken++;
     return route.fulfill({
       status: 503,
@@ -55,6 +70,42 @@ export async function checkInterruptions(browser, app, viewport) {
     await click("Close");
     await click("Resume");
     assert.equal(uploads, 0);
+    await click("Adjust workout");
+    // A recorder can stop itself before the device's ended event arrives.
+    // Neither signal alone authorizes sending a partial clip.
+    await page.evaluate(() => {
+      const start = MediaRecorder.prototype.start;
+      MediaRecorder.prototype.start = function (...args) {
+        window.recorder = this;
+        return start.apply(this, args);
+      };
+    });
+    for (const event of ["ended", "stop"]) {
+      await click("Speak to Forma");
+      await see("Listening… tap to send");
+      await page.evaluate((event) => {
+        const rec = window.recorder;
+        if (event === "stop") rec.stop();
+        else rec.stream.getAudioTracks()[0].dispatchEvent(new Event("ended"));
+      }, event);
+      await see("Microphone disconnected. Try again or type below.");
+      assert.equal(
+        await page.evaluate(() => window.recorder.stream.active),
+        false,
+      );
+      assert.equal(uploads, 0);
+    }
+    await send("skip this");
+    const firstMove = page.locator(".review-change .row span").first();
+    await firstMove.filter({ hasText: /^Push-ups$/ }).waitFor();
+    await click("Speak to Forma");
+    await see("Listening… tap to send");
+    await click("Stop recording");
+    await firstMove.filter({ hasText: /^Reverse lunges$/ }).waitFor();
+    assert.deepEqual(skipped, [0, 1]);
+    assert.equal(uploads, 1);
+    assert.equal((await state("inProgress")).adapted, false);
+    await click("Back to paused workout");
     await click("Adjust workout");
     await send("90 seconds, quiet please");
     await see("Use this finish");
@@ -109,7 +160,7 @@ export async function checkInterruptions(browser, app, viewport) {
     assert.deepEqual(errors, []);
     console.log(
       viewport.width,
-      "mic cancellation, stale review, timeout, rest and stop passed",
+      "mic cancellation and disconnect, reviewed exercise swaps, timeout, rest and stop passed",
     );
   } finally {
     await page.close();

@@ -202,3 +202,132 @@ test("a qualified reply never restarts a test or skips a break", () => {
     assert.ok([null, "uncertain"].includes(voiceCommand(reply)), reply);
   }
 });
+
+test("new coaching languages recognize local and romanized controls offline", () => {
+  for (const [intent, lines] of Object.entries({
+    accept: [
+      "হ্যাঁ।",
+      "हो",
+      "હા",
+      "ശരി",
+      "ਹਾਂ ਜੀ",
+      "ହଁ",
+      "thik ache",
+      "thik aahe",
+      "thik chhe",
+      "sheri",
+      "haanji",
+      "thik achhi",
+    ],
+    decline: ["না", "नको", "ના", "വേണ്ട", "ਨਹੀਂ", "ନା"],
+    resume: [
+      "চালিয়ে যান",
+      "पुढे चला",
+      "ચાલુ રાખો",
+      "തുടരൂ",
+      "ਜਾਰੀ ਰੱਖੋ",
+      "ଜାରି ରଖ",
+      "shuru korun",
+      "suru kara",
+      "sharu karo",
+      "thudangam",
+      "shuru kro",
+      "arambha kara",
+    ],
+    pause: [
+      "অপেক্ষা করুন",
+      "विराम",
+      "રાહ જુઓ",
+      "കാത്തിരിക്കൂ",
+      "ਉਡੀਕੋ",
+      "ଅପେକ୍ଷା କର",
+      "opekkha korun",
+      "viram",
+      "raah juo",
+      "kaathirikku",
+      "udeeko",
+      "apeksha kara",
+    ],
+    rest: ["বিশ্রাম", "विश्रांती", "આરામ", "വിശ്രമം", "ਆਰਾਮ", "ବିଶ୍ରାମ"],
+    mute: [
+      "মাইক বন্ধ করুন",
+      "माईक बंद करा",
+      "માઇક બંધ કરો",
+      "മൈക്ക് നിർത്തൂ",
+      "ਮਾਈਕ ਬੰਦ ਕਰੋ",
+      "ମାଇକ୍ ବନ୍ଦ କରନ୍ତୁ",
+      "ଚୁପ୍ ରୁହନ୍ତୁ",
+      "chup ruha",
+    ],
+    repeat: [
+      "আবার",
+      "पुन्हा",
+      "ફરી",
+      "വീണ്ടും",
+      "ਦੁਬਾਰਾ",
+      "ଆଉ ଥରେ",
+      "abar",
+      "punha",
+      "fari",
+      "veendum",
+      "fer",
+      "au thare",
+    ],
+    stop: [
+      "শেষ",
+      "संपलं",
+      "પૂરું",
+      "മതി",
+      "ਬੱਸ",
+      "ସରିଲା",
+      "thamun",
+      "thamba",
+      "roko",
+      "nirthu",
+      "ruko",
+      "ruhantu",
+    ],
+    uncertain: [
+      "থামবেন না",
+      "थांबू नका",
+      "રોકો નહીં",
+      "നിർത്തരുത്",
+      "ਨਾ ਰੁਕੋ",
+      "ବନ୍ଦ କର ନାହିଁ",
+    ],
+  })) {
+    for (const line of lines) assert.equal(voiceCommand(line), intent, line);
+  }
+});
+
+test("stop and discomfort override yes, mute and code-switched changes", () => {
+  for (const line of [
+    "হ্যাঁ, থামুন।",
+    "হাঁটুতে ব্যথা হচ্ছে",
+    "মাথা ঘুরছে",
+    "हो, थांबा",
+    "गुडघा दुखतोय",
+    "मला चक्कर येतेय",
+    "હા, રોકો",
+    "ઘૂંટણ દુખે છે",
+    "ચક્કર આવે છે",
+    "ശരി, നിർത്തൂ",
+    "മുട്ടിൽ വേദന",
+    "തല ചുറ്റുന്നു",
+    "ਹਾਂ, ਰੁਕੋ",
+    "ਗੋਡੇ ਵਿੱਚ ਦਰਦ ਹੈ",
+    "ਮੈਨੂੰ ਚੱਕਰ ਆ ਰਹੇ ਹਨ",
+    "ହଁ, ରୁହନ୍ତୁ",
+    "ଆଣ୍ଠୁରେ ଯନ୍ତ୍ରଣା ହେଉଛି",
+    "ମୁଣ୍ଡ ବୁଲୁଛି",
+  ]) {
+    assert.equal(voiceCommand("mute, " + line + ", 30 seconds"), "stop", line);
+  }
+});
+
+test("a question or a mixed-language condition never confirms a change", () => {
+  for (const line of ["হ্যাঁ", "हो", "હા", "ശരി", "ਹਾਂ", "ହଁ"]) {
+    assert.equal(voiceCommand(line + "?"), "uncertain", line);
+    assert.equal(voiceCommand(line + ", no jumping"), null, line);
+  }
+});

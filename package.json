@@ -14,8 +14,10 @@
     "postinstall": "node assets.mjs",
     "test:browser": "node tests/browser.mjs",
     "test:sarvam": "node tests/sarvam.mjs",
+    "test:live-languages": "node tests/live-languages.mjs",
     "test:live-adjust": "node tests/live-adjust.mjs",
-    "test:live-hands-free": "node tests/live-hands-free.mjs"
+    "test:live-hands-free": "node tests/live-hands-free.mjs",
+    "test:video": "node tests/recorded-movement.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^6.0.0",

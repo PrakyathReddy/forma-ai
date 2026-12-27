@@ -1,3 +1,4 @@
+import { checkRecovery } from "./recovery.mjs";
 import { checkInterruptions } from "./interruptions.mjs";
 import { checkMovement } from "./movement.mjs";
 import { checkHandPractice } from "./handPractice.mjs";
@@ -100,6 +101,7 @@ try {
     );
     console.log(width, "navigation, camera, workout, activity passed");
     await page.close();
+    await checkRecovery(browser, app, { width, height });
     await checkHabits(browser, app, { width, height });
     await checkMovement(browser, app, { width, height });
     await checkInterruptions(browser, app, { width, height });

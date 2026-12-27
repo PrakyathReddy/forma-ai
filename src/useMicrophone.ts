@@ -15,10 +15,16 @@ export function useMicrophone(
     cancel: AbortController;
     recorder?: MediaRecorder;
     timer?: number;
+    send?: boolean;
   };
   const active = useRef<Job | null>(null);
   const latest = useRef({ onText, onError });
   latest.current = { onText, onError };
+  function requestSend(job: Job) {
+    if (job.recorder?.state !== "recording") return;
+    job.send = true;
+    job.recorder.stop();
+  }
   function discard() {
     const job = active.current;
     if (!job) return;
@@ -56,8 +62,7 @@ export function useMicrophone(
   async function toggle() {
     if (blocked || document.hidden) return;
     if (active.current) {
-      const rec = active.current.recorder;
-      if (rec?.state === "recording") rec.stop();
+      requestSend(active.current);
       return;
     }
     quiet();
@@ -72,9 +77,19 @@ export function useMicrophone(
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
+      const [track] = stream.getAudioTracks();
+      if (track?.readyState !== "live") throw Error("Microphone unavailable");
       const rec = (job.recorder = new MediaRecorder(stream));
       const parts: Blob[] = [];
       const started = Date.now();
+      const disconnected = () => {
+        if (active.current !== job) return;
+        discard();
+        latest.current.onError(
+          "Microphone disconnected. Try again or type below.",
+        );
+      };
+      track.addEventListener("ended", disconnected, { signal: cancel.signal });
       rec.ondataavailable = (e) => {
         if (e.data.size) parts.push(e.data);
       };
@@ -85,9 +100,13 @@ export function useMicrophone(
         }
       };
       rec.onstop = async () => {
-        window.clearTimeout(job.timer);
-        rec.stream.getTracks().forEach((t) => t.stop());
         if (cancel.signal.aborted) return;
+        // Losing the input can stop MediaRecorder before track.ended fires.
+        if (!job.send || track.readyState !== "live") return disconnected();
+        if (document.hidden) return discard();
+        window.clearTimeout(job.timer);
+        track.removeEventListener("ended", disconnected);
+        rec.stream.getTracks().forEach((t) => t.stop());
         setState("reading");
         try {
           const text = await listen(
@@ -109,9 +128,7 @@ export function useMicrophone(
       };
       rec.start();
       setState("recording");
-      job.timer = window.setTimeout(() => {
-        if (rec.state === "recording") rec.stop();
-      }, 22000);
+      job.timer = window.setTimeout(() => requestSend(job), 22000);
     } catch {
       stream?.getTracks().forEach((t) => t.stop());
       if (!cancel.signal.aborted) {

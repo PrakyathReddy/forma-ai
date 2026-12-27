@@ -18,6 +18,8 @@ export type Workout = {
   backup: boolean;
   adapted: boolean;
   deadline?: number;
+  // Only present when the user finished but the Activity write failed.
+  pendingAt?: number;
   index: number;
   count: number;
   banked: number;
@@ -93,7 +95,11 @@ export function recover(value: unknown, logs: Log[]): Workout | null {
       w.rest,
       w.priorSets,
     ].every(whole) ||
-    w.index >= w.plan.items.length * w.plan.rounds ||
+    w.index > w.plan.items.length * w.plan.rounds ||
+    (w.pendingAt !== undefined &&
+      (!whole(w.pendingAt) || w.pendingAt > 8.64e15 || !totalReps(w))) ||
+    (finished(w) &&
+      (w.pendingAt === undefined || w.count !== 0 || w.rest !== 0)) ||
     w.count >= exercise(w).reps ||
     w.rest > 30 ||
     w.priorSets + w.index > 24 ||
@@ -133,6 +139,12 @@ export function logWorkout(w: Workout, now: number): Log {
     backup: w.backup,
     memoryId: w.memoryId,
   };
+}
+
+// Display the partial second in which a rep still counts. Planning uses only
+// whole available seconds, so it can never promise time that does not exist.
+export function countdown(deadline: number, now: number) {
+  return Math.max(0, Math.ceil((deadline - now) / 1000));
 }
 
 export function timeLeft(deadline: number, now: number) {

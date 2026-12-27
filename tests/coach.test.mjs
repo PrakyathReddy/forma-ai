@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { coachInput, completion, coachReply } from "../coach.mjs";
-import { initial } from "../src/domain.ts";
+import { initial, languages } from "../src/domain.ts";
 import { buildBackup, durationSeconds } from "../src/backup.ts";
 
 const request = {
@@ -211,7 +211,7 @@ test("only a verified repeat can be announced as a previous success", () => {
   const changed = coach({ ...output, limits: { seconds: 20 } }, { context });
   assert.doesNotMatch(changed.reply, /completed/);
   assert.match(changed.reply, /About 20 seconds/);
-  for (const lang of ["te-IN", "en-IN", "hi-IN", "ta-IN", "kn-IN"]) {
+  for (const lang of Object.keys(languages)) {
     const translated = coach(
       { ...output, cue: "Different cue" },
       { lang, context },
@@ -219,6 +219,86 @@ test("only a verified repeat can be announced as a previous success", () => {
     assert.ok(translated.reply.trim().length);
     assert.notEqual(translated.reply, output.reply);
     assert.doesNotMatch(translated.reply, /undefined/);
+    const duration = durationSeconds(backup.plan);
+    assert.deepEqual(translated.reply.match(/\d+/g).map(Number), [
+      context.last.reps,
+      Math.floor(duration / 60),
+      duration % 60,
+      context.wins,
+    ]);
+  }
+});
+
+test("a user's coaching language is independent of the language of the request", () => {
+  for (const [lang, script] of [
+    ["en-IN", /[a-z]/],
+    ["te-IN", /\p{Script=Telugu}/u],
+    ["hi-IN", /\p{Script=Devanagari}/u],
+    ["ta-IN", /\p{Script=Tamil}/u],
+    ["kn-IN", /\p{Script=Kannada}/u],
+    ["bn-IN", /\p{Script=Bengali}/u],
+    ["mr-IN", /\p{Script=Devanagari}/u],
+    ["gu-IN", /\p{Script=Gujarati}/u],
+    ["ml-IN", /\p{Script=Malayalam}/u],
+    ["pa-IN", /\p{Script=Gurmukhi}/u],
+    ["od-IN", /\p{Script=Oriya}/u],
+  ]) {
+    const input = { lang, text: "Give me 90 seconds, no jumping." };
+    const prompt = completion(coachInput({ ...request, ...input }));
+    assert.ok(prompt.messages[0].content.includes(languages[lang]));
+    const plan = coach(
+      { kind: "normal", plan: initial, targetMinutes: 5 },
+      input,
+    );
+    assert.match(plan.reply, script, lang);
+    assert.ok(durationSeconds(plan.plan) <= 90);
+    assert.ok(plan.plan.items.every((i) => i.id !== 2));
+    const short = coach(
+      { kind: "backup" },
+      { ...input, text: "Only 9 seconds" },
+    );
+    assert.equal(short.kind, "clarify", lang);
+    assert.equal(short.plan, null);
+    assert.match(short.reply, script, lang);
+  }
+});
+
+test("explicit seconds take precedence over a fractional minute estimate", () => {
+  const answer = { kind: "normal", plan: initial, targetMinutes: 1.5 };
+  for (const [lang, text, seconds] of [
+    ["en-IN", "Give me 90 seconds, no jumping.", 90],
+    ["mr-IN", "९० सेकंद, उड्या नको.", 90],
+    ["bn-IN", "৩০ সেকেন্ড, লাফ নয়।", 30],
+  ]) {
+    const result = coach(
+      { ...answer, targetMinutes: seconds / 60 },
+      { lang, text },
+    );
+    assert.equal(result.kind, "normal", text);
+    assert.ok(durationSeconds(result.plan) <= seconds, text);
+    assert.ok(result.plan.items.every((i) => i.id !== 2), text);
+  }
+  for (const text of ["Only 9 seconds", "Give me a workout"]) {
+    assert.equal(coach(answer, { text }).kind, "clarify", text);
+  }
+});
+
+test("explicit constraints in regional languages survive an incomplete interpretation", () => {
+  const expected = { seconds: 90, quiet: true, standing: true, avoid: [2] };
+  for (const text of [
+    "৯০ সেকেন্ড, চুপচাপ, দাঁড়িয়ে, লাফ নয়।",
+    "९० सेकंद, आवाज न करता, उभे राहून, उड्या नको.",
+    "૯૦ સેકન્ડ, અવાજ ન થાય, ઊભા રહીને, કૂદકા નહીં.",
+    "੯੦ ਸਕਿੰਟ, ਚੁੱਪ, ਖੜ੍ਹੇ ਹੋ ਕੇ, ਛਾਲਾਂ ਨਹੀਂ।",
+    "൯൦ സെക്കൻഡ്, ശബ്ദമില്ലാതെ, നിന്നുകൊണ്ട്, ചാട്ടം വേണ്ട.",
+    "୯୦ ସେକେଣ୍ଡ, ନୀରବରେ, ଠିଆ ହୋଇ, ଡେଇଁବା ନାହିଁ।",
+  ]) {
+    const result = coach(
+      { kind: "backup", limits: { seconds: 300 } },
+      { text },
+    );
+    assert.deepEqual(result.limits, expected, text);
+    assert.deepEqual(result.plan, buildBackup(initial, expected));
   }
 });
 

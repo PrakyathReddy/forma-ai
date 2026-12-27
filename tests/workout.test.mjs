@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { initial } from "../src/domain.ts";
 import { durationSeconds } from "../src/backup.ts";
 import {
+  countdown,
+  timeLeft,
   exercise,
   finished,
   fits,
@@ -114,4 +116,40 @@ test("invalid or finished snapshots are ignored and no second-round work is repl
   assert.equal(finish.priorSets, 5);
   assert.equal(exercise(finish).id, 4);
   assert.equal(totalReps(finish), 62);
+});
+
+test("display the last fraction of a second without spending it in a proposal", () => {
+  assert.equal(timeLeft(60000, 59001), 0);
+  assert.equal(countdown(60000, 59001), 1);
+  assert.equal(countdown(60000, 59999), 1);
+  assert.equal(countdown(60000, 60000), 0);
+  assert.equal(countdown(60000, 60001), 0);
+});
+
+test("only an unlogged pending finish can reopen at the final count", () => {
+  const work = startWorkout({
+    title: "Quick",
+    rounds: 1,
+    items: [{ id: 0, reps: 3 }],
+  });
+  const end = record(record(work, "camera"), "all");
+  const pending = { ...end, pendingAt: 1750000000000 };
+  assert.equal(reload(end), null);
+  const restored = reload(pending);
+  assert.equal(restored.pendingAt, pending.pendingAt);
+  const log = logWorkout(restored, restored.pendingAt);
+  assert.deepEqual(log, logWorkout(end, pending.pendingAt));
+  assert.equal(log.complete, true);
+  assert.equal(log.reps, 3);
+  assert.equal(log.camera, 1);
+  assert.equal(recover(pending, [log]), null);
+  for (const invalid of [
+    { count: 1 },
+    { rest: 1 },
+    { index: 2 },
+    { pendingAt: -1 },
+    { pendingAt: "123" },
+  ])
+    assert.equal(reload({ ...pending, ...invalid }), null);
+  assert.equal(reload({ ...work, pendingAt: 100 }), null);
 });

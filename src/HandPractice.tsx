@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   Camera as Cam,
@@ -44,6 +44,7 @@ export function HandPractice({
   const [mode, setMode] = useState<Mode>("off");
   const [check, setCheck] = useState<CheckIn>();
   const [note, setNote] = useState("");
+  const frame = useRef<HTMLDivElement>(null);
   const reps = totalReps(work);
   const target = work.banked + work.plan.items[0].reps;
   const done = finished(work);
@@ -54,6 +55,11 @@ export function HandPractice({
     active && !check && !work.rest && (mode === "go" || mode === "camera");
   const tick = useRepSound(enabled);
   useKeepAwake(enabled);
+  // A long spoken prompt can scroll the preview away on a short screen.
+  // Bring it back only when counting starts, never on each rep.
+  useLayoutEffect(() => {
+    if (counting) frame.current?.scrollIntoView({ block: "nearest" });
+  }, [counting]);
   const expired = () =>
     work.deadline !== undefined && !timeLeft(work.deadline, Date.now());
 
@@ -181,7 +187,7 @@ export function HandPractice({
         </small>
       </div>
       <div className="layout">
-        <div className="frame">
+        <div className="frame" ref={frame}>
           {active ? (
             <Camera
               id={handTestId}
@@ -251,15 +257,6 @@ export function HandPractice({
                 </p>
               )}
               {active && !!work.rest && <strong>Rest · {work.rest}s</strong>}
-              {enabled && (
-                <div className="hands-option enabled">
-                  <b>Hands-free · Mic off</b>
-                  <GestureHelp
-                    paused={paused}
-                    checkBack={mode === "checkBack"}
-                  />
-                </div>
-              )}
               {active ? (
                 <div className="actions">
                   {paused || work.rest ? (
@@ -317,6 +314,15 @@ export function HandPractice({
                     <span aria-hidden="true">· No voice</span>
                   </button>
                 </>
+              )}
+              {enabled && (
+                <div className="hands-option enabled">
+                  <b>Hands-free · Mic off</b>
+                  <GestureHelp
+                    paused={paused}
+                    checkBack={mode === "checkBack"}
+                  />
+                </div>
               )}
               <small>
                 Only your hand needs to be visible. Test reps stay out of

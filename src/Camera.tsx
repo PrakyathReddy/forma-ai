@@ -265,13 +265,15 @@ export function Camera({
               setNote(
                 !frame.available
                   ? moves[move].view + " view · Step fully into frame"
-                  : frame.angleDeg == null
-                    ? "Tracking movement"
-                    : "Tracking movement · " +
-                      (move === 0 ? "Knee" : "Elbow") +
-                      " ~" +
-                      frame.angleDeg +
-                      "°",
+                  : counting && frame.needsStart
+                    ? "Return to the starting position to count"
+                    : frame.angleDeg == null
+                      ? "Tracking movement"
+                      : "Tracking movement · " +
+                        (move === 0 ? "Knee" : "Elbow") +
+                        " ~" +
+                        frame.angleDeg +
+                        "°",
               );
             }
             ctx.lineWidth = 4;

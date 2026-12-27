@@ -58,7 +58,7 @@ export function phase(id: number, p: Point[]): Phase {
   );
   return bendPhase(id, Math.min(...bends));
 }
-export function counter() {
+export function counter(onReady?: () => void) {
   let state: Phase = "missing",
     candidate: Phase = "missing",
     since = -1,
@@ -84,6 +84,7 @@ export function counter() {
     const rep = state === "effort" && next === "ready" && now - start >= 220;
     if (next === "effort") start = now;
     state = next;
+    if (state === "ready") onReady?.();
     return rep;
   };
 }

@@ -29,7 +29,7 @@
 }
 .frame-state {
   position: absolute;
-  bottom: 20px;
+  top: 12px;
   display: inline-flex;
   align-items: center;
   gap: 9px;
@@ -333,11 +333,42 @@
     padding: 12px;
     font-size: 13px;
   }
-  .checking .frame-state {
+  .frame-state {
     top: 10px;
-    bottom: auto;
     font-size: 12px;
     padding: 6px 10px;
+  }
+}
+@media (max-width: 550px) and (max-height: 700px) {
+  .session .sessionbar {
+    padding: 8px 0;
+  }
+  .session .player {
+    gap: 8px;
+  }
+  .session .player p[lang] {
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  .session:not(.checking) .frame:has(.camera) {
+    height: min(30svh, 68vw);
+  }
+  .session .voice-check {
+    padding: 12px;
+    scroll-margin: 8px;
+  }
+  .voice-check h2:not(:lang(en)) {
+    font-size: 17px;
+    line-height: 1.5;
+  }
+  .voice-check .heard {
+    font-size: 13px;
+    max-height: 3.1em;
+    overflow: auto;
+  }
+  .voice-check .review-change {
+    padding: 10px;
+    gap: 7px;
   }
 }
 
@@ -478,6 +509,15 @@
     font-size: 11px;
   }
 }
+@media (max-width: 360px) {
+  .workout-start button {
+    flex: 1 1 auto;
+    padding: 0 5px;
+    gap: 4px;
+    font-size: 12px;
+    min-height: 46px;
+  }
+}
 @media (max-width: 850px) {
   .hand-test .frame {
     height: min(33svh, 60vw);
@@ -510,5 +550,23 @@
   .library .hand-link {
     gap: 12px;
     padding: 13px;
+  }
+}
+@media (max-width: 550px) and (max-height: 700px) {
+  .hand-test .frame:has(.hand-guide) {
+    height: max(104px, 18svh);
+  }
+  .hand-guide div {
+    gap: 6px;
+  }
+  .hand-guide div svg {
+    width: 50px;
+    padding: 10px;
+  }
+  .hand-test .hand-details {
+    gap: 8px;
+  }
+  .hand-test .hands-option.enabled {
+    padding: 10px;
   }
 }

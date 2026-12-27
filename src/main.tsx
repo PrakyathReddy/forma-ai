@@ -40,7 +40,14 @@ import {
 } from "./domain";
 import { Session, clock } from "./Session";
 import { HandPractice } from "./HandPractice";
-import { recover, startWorkout, type Workout } from "./workout";
+import {
+  draftKey,
+  logWorkout,
+  recover,
+  startWorkout,
+  totalReps,
+  type Workout,
+} from "./workout";
 import { Coach, type CoachActions } from "./Coach";
 import {
   BackupBar,
@@ -268,9 +275,9 @@ function Editor({ plan, apply }: { plan: Plan; apply: (p: Plan) => void }) {
 }
 function App() {
   const [page, go] = useState(0),
-    [modal, show] = useState<number | "settings" | "edit" | "backup" | null>(
-      null,
-    ),
+    [modal, show] = useState<
+      number | "settings" | "edit" | "backup" | "replace" | null
+    >(null),
     [sessionSound, setSessionSound] = useState<boolean | null>(null),
     [draft, setDraft] = useState<Draft>(),
     [today, setToday] = useState(() => dayOf(Date.now()));
@@ -288,11 +295,15 @@ function App() {
     };
   }, []);
   const [plan, setPlan] = useLocal<Plan>("plan", initial),
-    [lang, setLang] = useLocal<Lang>("lang", "en-IN"),
+    [storedLang, setLang] = useLocal<Lang>("lang", "en-IN"),
     [voice, setVoice] = useLocal("voice", true),
-    [logs, save] = useLocal<Log[]>("activity", []),
+    [logs, setLogs] = useState<Log[]>(() => read("activity", [])),
     [stored, memorize] = useLocal<Memory | null>("memory", null),
     [restDay, setRestDay] = useLocal<number | null>("restDay", null);
+  const lang =
+    typeof storedLang === "string" && Object.hasOwn(languages, storedLang)
+      ? storedLang
+      : "en-IN";
   const memory = validMemory(stored) ? stored : null;
   const history = historyFor(logs, memory, today);
   const resting = today === restDay;
@@ -310,6 +321,31 @@ function App() {
       !session && new URLSearchParams(location.search).get("test") === "hand",
   );
   const [paused, setPaused] = useState<Workout | null>(null);
+  const snapshot = useRef<Workout | null>(null);
+  const pending = useRef<{ choice?: Backup; handsFree: boolean } | null>(null);
+  const [writeFailed, setWriteFailed] = useState(false);
+  // Finish the write before allowing the session to delete its recovery copy.
+  function save(next: Log[]) {
+    try {
+      localStorage.setItem("forma.activity", JSON.stringify(next));
+    } catch {
+      setWriteFailed(true);
+      return false;
+    }
+    setWriteFailed(false);
+    setLogs(next);
+    return true;
+  }
+  function saveSession(log: Log) {
+    const entry = {
+      ...log,
+      memoryId: log.memoryId === memory?.id ? log.memoryId : undefined,
+    };
+    return save([
+      entry,
+      ...logs.filter((x) => x.sessionId !== entry.sessionId),
+    ]);
+  }
   const running = !!session || practice;
   const sound = session
     ? (sessionSound ??
@@ -323,7 +359,7 @@ function App() {
   function navigate(destination: number) {
     quiet();
     if (session) {
-      setPaused(recover(read("inProgress", null), logs));
+      setPaused(recover(snapshot.current, logs));
       run(null);
     }
     setPractice(false);
@@ -357,8 +393,26 @@ function App() {
     go(0);
     window.scrollTo(0, 0);
   }
+  function resumePaused() {
+    if (!paused) return;
+    quiet();
+    show(null);
+    setSessionSound(null);
+    run({ initial: paused, restored: true });
+    setPaused(null);
+    window.scrollTo(0, 0);
+  }
   function start(choice?: Backup, handsFree = false) {
     quiet();
+    if (paused?.pendingAt !== undefined) return resumePaused();
+    if (paused && totalReps(paused)) {
+      pending.current = { choice, handsFree };
+      show("replace");
+      return;
+    }
+    begin(choice, handsFree);
+  }
+  function begin(choice?: Backup, handsFree = false) {
     show(null);
     setPaused(null);
     const memoryId =
@@ -440,7 +494,7 @@ function App() {
   const langSelect = (
     <label className="language">
       <Globe2 size={17} />
-      <span>{languages[lang]}</span>
+      <span lang={lang}>{languages[lang]}</span>
       <ChevronDown size={15} />
       <select
         aria-label="Coaching language"
@@ -451,7 +505,7 @@ function App() {
         }}
       >
         {Object.entries(languages).map(([code, name]) => (
-          <option key={code} value={code}>
+          <option key={code} value={code} lang={code}>
             {name}
           </option>
         ))}
@@ -514,16 +568,8 @@ function App() {
             voice={sound}
             setVoice={toggleSound}
             close={() => navigate(0)}
-            save={(l) => {
-              const entry = {
-                ...l,
-                memoryId: l.memoryId === memory?.id ? l.memoryId : undefined,
-              };
-              save((old) => [
-                entry,
-                ...old.filter((x) => x.sessionId !== l.sessionId),
-              ]);
-            }}
+            save={saveSession}
+            snapshot={snapshot}
           />
         ) : (
           <>
@@ -545,17 +591,11 @@ function App() {
               )}
               <span>
                 {page === 0 && paused ? (
-                  <button
-                    className="secondary"
-                    onClick={() => {
-                      quiet();
-                      setSessionSound(null);
-                      run({ initial: paused, restored: true });
-                      setPaused(null);
-                      window.scrollTo(0, 0);
-                    }}
-                  >
-                    <Play size={16} /> Resume workout
+                  <button className="secondary" onClick={resumePaused}>
+                    <Play size={16} />{" "}
+                    {paused.pendingAt !== undefined
+                      ? "Review unsaved workout"
+                      : "Resume workout"}
                   </button>
                 ) : (
                   <>
@@ -740,6 +780,11 @@ function App() {
               <main className="layout">
                 <section className="panel history">
                   <h2>Workout history</h2>
+                  {writeFailed && (
+                    <p role="alert">
+                      Activity could not be updated. Check your browser storage.
+                    </p>
+                  )}
                   {logs.length ? (
                     logs.map((l) => (
                       <div key={l.date} className="row">
@@ -793,13 +838,15 @@ function App() {
         ref={dialog}
         className={modal === "backup" ? "backup-dialog" : undefined}
         aria-label={
-          modal === "backup"
-            ? "Backup workout"
-            : modal === "settings"
-              ? "Settings"
-              : modal === "edit"
-                ? "Edit workout"
-                : "Exercise instructions"
+          modal === "replace"
+            ? "Paused workout"
+            : modal === "backup"
+              ? "Backup workout"
+              : modal === "settings"
+                ? "Settings"
+                : modal === "edit"
+                  ? "Edit workout"
+                  : "Exercise instructions"
         }
         onCancel={() => show(null)}
         onClick={(e) => {
@@ -814,6 +861,45 @@ function App() {
           >
             <X size={20} />
           </button>
+          {modal === "replace" && paused && (
+            <>
+              <h2>Keep your progress</h2>
+              <p>
+                You have {repText(totalReps(paused))} in {paused.plan.title}.
+                Resume it or save those reps to Activity as a partial workout
+                before starting a new one.
+              </p>
+              {writeFailed && (
+                <p role="alert">
+                  Couldn’t save to Activity. Your workout is still paused.
+                </p>
+              )}
+              <div className="actions">
+                <button className="primary" onClick={resumePaused}>
+                  Resume workout
+                </button>
+                <button
+                  className="secondary"
+                  onClick={() => {
+                    if (
+                      !pending.current ||
+                      !saveSession(logWorkout(paused, Date.now()))
+                    )
+                      return;
+                    try {
+                      localStorage.removeItem(draftKey);
+                    } catch {
+                      /* recover() also checks the saved session ID. */
+                    }
+                    begin(pending.current.choice, pending.current.handsFree);
+                    pending.current = null;
+                  }}
+                >
+                  Save partial and start new
+                </button>
+              </div>
+            </>
+          )}
           {modal === "backup" && draft && (
             <BackupEditor
               draft={draft}
@@ -835,6 +921,11 @@ function App() {
           {modal === "settings" && (
             <>
               <h2>Settings</h2>
+              {writeFailed && (
+                <p role="alert">
+                  Activity could not be updated. Check your browser storage.
+                </p>
+              )}
               <div className="row option">Coaching language{langSelect}</div>
               <div className="row option">
                 Voice guidance

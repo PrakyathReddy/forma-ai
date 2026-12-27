@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { handTestId, initial, languages } from "../src/domain.ts";
 import { prompts } from "../src/voicePrompts.ts";
+import { voiceCommand } from "../src/voiceIntent.ts";
 import { adjustedFinish, record, startWorkout } from "../src/workout.ts";
 
 test("hand prompts speak the actual count before and after changing the target", () => {
@@ -42,5 +43,56 @@ test("the post-rest prompt asks for readiness for the actual next exercise", () 
     const ready = question("ready", next);
     assert.ok(line.endsWith(ready) && line.length > ready.length, line);
     assert.doesNotMatch(line, /undefined/);
+  }
+});
+
+test("every phrase the hand test teaches is recognized locally", () => {
+  for (const [lang, start, yes, pause, again, stop] of [
+    ["en-IN", "start", "yes", "pause", "again", "done"],
+    ["te-IN", "స్టార్ట్", "సరే", "ఆగండి", "మళ్లీ", "ఆపండి"],
+    ["hi-IN", "शुरू", "हाँ", "ठहरो", "फिर से", "रुकिए"],
+    ["ta-IN", "தொடங்கு", "சரி", "காத்திரு", "மீண்டும்", "நிறுத்து"],
+    ["kn-IN", "ಪ್ರಾರಂಭಿಸಿ", "ಹೌದು", "ಕಾಯಿರಿ", "ಮತ್ತೆ", "ನಿಲ್ಲಿಸಿ"],
+    ["bn-IN", "শুরু", "হ্যাঁ", "অপেক্ষা করুন", "আবার", "থামুন"],
+    ["mr-IN", "सुरू करा", "हो", "विराम", "पुन्हा", "थांबा"],
+    ["gu-IN", "શરૂ કરો", "હા", "રાહ જુઓ", "ફરી", "રોકો"],
+    ["ml-IN", "തുടങ്ങാം", "ശരി", "കാത്തിരിക്കൂ", "വീണ്ടും", "നിർത്തൂ"],
+    ["pa-IN", "ਸ਼ੁਰੂ ਕਰੋ", "ਹਾਂ", "ਉਡੀਕੋ", "ਫਿਰ", "ਰੁਕੋ"],
+    ["od-IN", "ଆରମ୍ଭ କର", "ହଁ", "ଅପେକ୍ଷା କର", "ଆଉ ଥରେ", "ରୁହନ୍ତୁ"],
+  ]) {
+    const p = prompts(lang);
+    for (const [line, cue, intent] of [
+      [p.handStart(3), start, "resume"],
+      [p.handContinue(2, 1), yes, "accept"],
+      [p.handContinue(2, 1), pause, "pause"],
+      [p.handAgain(3), again, "repeat"],
+      [p.handAgain(3), stop, "stop"],
+    ]) {
+      assert.ok(line.includes(cue), lang + " missing " + cue);
+      assert.equal(voiceCommand(cue), intent, lang + " " + cue);
+    }
+  }
+});
+
+test("localized voice reviews preserve completed reps, rest and proposed work", () => {
+  const original = record(record(startWorkout(initial), "camera"), "camera");
+  const finish = adjustedFinish(
+    { ...original, rest: 10 },
+    [{ id: 0, reps: 3 }],
+    original.limits,
+  );
+  for (const lang of Object.keys(languages)) {
+    const p = prompts(lang);
+    const proposal = p.review(finish);
+    assert.ok(proposal.includes(p.moves[0]), lang);
+    assert.deepEqual(proposal.match(/\d+/g).map(Number), [2, 10, 3], proposal);
+    if (lang !== "en-IN") {
+      assert.doesNotMatch(proposal, /[A-Za-z]/u, lang);
+      assert.doesNotMatch(
+        p.manual + p.clarify + p.resting(10) + p.complete(3),
+        /[A-Za-z]/u,
+        lang,
+      );
+    }
   }
 });

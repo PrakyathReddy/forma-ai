@@ -4,6 +4,12 @@ export const languages = {
   "hi-IN": "हिन्दी",
   "ta-IN": "தமிழ்",
   "kn-IN": "ಕನ್ನಡ",
+  "bn-IN": "বাংলা",
+  "mr-IN": "मराठी",
+  "gu-IN": "ગુજરાતી",
+  "ml-IN": "മലയാളം",
+  "pa-IN": "ਪੰਜਾਬੀ",
+  "od-IN": "ଓଡ଼ିଆ",
 };
 export type Lang = keyof typeof languages;
 export const moves = [

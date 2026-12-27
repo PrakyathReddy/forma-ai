@@ -140,3 +140,16 @@ test("compare two sustained changes against the medians of the first three reps"
   assert.equal(cue(smaller, smaller, base[0]), null);
   assert.equal(cue(rep(84, 1590), rep(85, 1570)), null);
 });
+
+test("reacquiring a bent elbow prompts a reset without awarding a partial rep", () => {
+  const { hold, frame } = feed(1);
+  const bent = limb(11, 80);
+  const ready = limb(11, 170);
+  assert.ok(hold(bent).every((f) => f.needsStart && !f.rep));
+  const top = hold(ready);
+  assert.equal(reps(top).length, 0);
+  assert.ok(!top.at(-1).needsStart);
+  assert.equal(reps([...hold(bent), ...hold(ready)]).length, 1);
+  frame([]);
+  assert.ok(hold(bent).every((f) => f.needsStart && !f.rep));
+});

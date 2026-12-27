@@ -1063,6 +1063,31 @@ progress {
     border-radius: 20px;
   }
 }
+/* Keep both start options above the fixed navigation on short phones. */
+@media (max-width: 550px) and (max-height: 640px) {
+  .intro:has(> div) {
+    margin: 14px 0;
+  }
+  .intro p {
+    font-size: 13px;
+    line-height: 1.45;
+    margin: 6px 0 0;
+  }
+  .intro:has(> div) > span:not(:has(button)) {
+    display: none;
+  }
+  .hero {
+    padding: 16px;
+    min-height: 0;
+  }
+  .hero h2 {
+    font-size: 34px;
+    margin: 13px 0 12px;
+  }
+  .meta {
+    margin-bottom: 15px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;

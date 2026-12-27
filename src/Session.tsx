@@ -1,3 +1,4 @@
+import { cues, feedback } from "./sessionCopy";
 import { useLayoutEffect, useEffect, useState, useRef } from "react";
 import {
   ArrowRight,
@@ -36,74 +37,12 @@ import {
   finished,
   logWorkout,
   record,
-  timeLeft,
+  countdown,
   totalReps,
   type Workout,
 } from "./workout";
 export const clock = (n: number) =>
   [Math.floor(n / 60), n % 60].map((x) => String(x).padStart(2, "0")).join(":");
-const cues: Record<Lang, string[]> = {
-  "en-IN": moves.map((x) => x.name + ". " + x.tip),
-  "te-IN": [
-    "స్క్వాట్స్. పాదాలు నేలపై ఉంచి నెమ్మదిగా కూర్చుని పైకి లేవండి.",
-    "పుష్ అప్స్. శరీరాన్ని నిటారుగా ఉంచండి.",
-    "జంపింగ్ జాక్స్. కాళ్లు దూరంగా జరుపుతూ చేతులు పైకి ఎత్తండి.",
-    "ఒక్కో మోకాలిని పైకి ఎత్తుతూ మార్చి చేయండి.",
-    "రివర్స్ లంజెస్. ఒక అడుగు వెనక్కి వేసి మోకాళ్లు వంచండి.",
-    "చేతులు పక్కలకు భుజాల ఎత్తు వరకు ఎత్తండి.",
-  ],
-  "hi-IN": [
-    "स्क्वाट्स। पैर ज़मीन पर रखें और धीरे से उठें।",
-    "पुश अप्स। शरीर सीधा रखें।",
-    "जंपिंग जैक्स। पैर फैलाते हुए हाथ ऊपर उठाएँ।",
-    "एक बार में एक घुटना ऊपर उठाएँ।",
-    "रिवर्स लंज। एक कदम पीछे लें और दोनों घुटने मोड़ें।",
-    "दोनों हाथ बगल से कंधों तक उठाएँ।",
-  ],
-  "ta-IN": [
-    "ஸ்குவாட்ஸ். பாதங்களை தரையில் வைத்து மெதுவாக எழுங்கள்.",
-    "புஷ் அப். உடலை நேராக வையுங்கள்.",
-    "ஜம்பிங் ஜாக்ஸ். கால்களை விரித்து கைகளை மேலே உயர்த்துங்கள்.",
-    "முழங்கால்களை மாறி மாறி உயர்த்துங்கள்.",
-    "ஒரு அடி பின்னால் வைத்து முழங்கால்களை மடியுங்கள்.",
-    "கைகளை பக்கவாட்டில் தோள் வரை உயர்த்துங்கள்.",
-  ],
-  "kn-IN": [
-    "ಸ್ಕ್ವಾಟ್ಸ್. ಪಾದಗಳನ್ನು ನೆಲದ ಮೇಲಿಟ್ಟು ನಿಧಾನವಾಗಿ ಎದ್ದೇಳಿ.",
-    "ಪುಷ್ ಅಪ್ಸ್. ದೇಹವನ್ನು ನೇರವಾಗಿ ಇರಿಸಿ.",
-    "ಜಂಪಿಂಗ್ ಜ್ಯಾಕ್ಸ್. ಕಾಲುಗಳನ್ನು ಅಗಲಿಸಿ ಕೈಗಳನ್ನು ಮೇಲೆತ್ತಿ.",
-    "ಒಂದೊಂದು ಮೊಣಕಾಲನ್ನು ಮೇಲಕ್ಕೆ ಎತ್ತಿ.",
-    "ಒಂದು ಹೆಜ್ಜೆ ಹಿಂದೆ ಇಟ್ಟು ಮೊಣಕಾಲುಗಳನ್ನು ಬಗ್ಗಿಸಿ.",
-    "ಕೈಗಳನ್ನು ಬದಿಗೆ ಭುಜದ ಎತ್ತರಕ್ಕೆ ಎತ್ತಿ.",
-  ],
-};
-const feedback = {
-  "en-IN": {
-    fast: "Try a slower, controlled pace.",
-    range: "Less movement in the last two reps. Want a break?",
-    pace: "Those last two reps took longer. Want a break?",
-  },
-  "te-IN": {
-    fast: "కొంచెం నెమ్మదిగా, నియంత్రణతో చేయండి.",
-    range: "చివరి రెండు సార్లు కదలిక తగ్గింది. కాసేపు విశ్రాంతి తీసుకుందామా?",
-    pace: "చివరి రెండు సార్లు ఎక్కువ సమయం పట్టింది. కాసేపు విశ్రాంతి తీసుకుందామా?",
-  },
-  "hi-IN": {
-    fast: "थोड़ा धीमे और नियंत्रण से करें।",
-    range: "पिछली दो बार हरकत थोड़ी कम हुई। थोड़ा आराम करें?",
-    pace: "पिछली दो बार ज़्यादा समय लगा। थोड़ा आराम करें?",
-  },
-  "ta-IN": {
-    fast: "சற்று மெதுவாக, கட்டுப்பாட்டுடன் செய்யுங்கள்.",
-    range: "கடைசி இரண்டு முறையும் அசைவு குறைந்தது. சிறிது ஓய்வெடுக்கலாமா?",
-    pace: "கடைசி இரண்டு முறையும் அதிக நேரம் எடுத்தது. சிறிது ஓய்வெடுக்கலாமா?",
-  },
-  "kn-IN": {
-    fast: "ಸ್ವಲ್ಪ ನಿಧಾನವಾಗಿ ಮತ್ತು ನಿಯಂತ್ರಣದಿಂದ ಮಾಡಿ.",
-    range: "ಕೊನೆಯ ಎರಡು ಬಾರಿ ಚಲನೆ ಕಡಿಮೆಯಾಗಿದೆ. ಸ್ವಲ್ಪ ವಿಶ್ರಾಂತಿ ಬೇಕೇ?",
-    pace: "ಕೊನೆಯ ಎರಡು ಬಾರಿ ಹೆಚ್ಚು ಸಮಯ ಹಿಡಿಯಿತು. ಸ್ವಲ್ಪ ವಿಶ್ರಾಂತಿ ಬೇಕೇ?",
-  },
-};
 function MotionSummary({
   samples,
   tracking,
@@ -174,6 +113,7 @@ export function Session({
   blocked,
   close,
   save,
+  snapshot,
   remember,
 }: {
   initial: Workout;
@@ -184,13 +124,15 @@ export function Session({
   setVoice: (v: boolean) => void;
   blocked: boolean;
   close: () => void;
-  save: (l: Log) => void;
+  save: (l: Log) => boolean;
+  snapshot: { current: Workout | null };
   remember: (date: number, work: Workout) => void;
 }) {
   const [work, update] = useState(initial);
+  const retry = restored && initial.pendingAt !== undefined;
   const direct = startHandsFree && !restored && voice && !initial.limits.quiet;
   const [stage, stageTo] = useState<Stage>(
-    restored ? "pause" : direct ? "connecting" : "ready",
+    retry ? "done" : restored ? "pause" : direct ? "connecting" : "ready",
   );
   const [cam, setCam] = useState(direct),
     [tracking, setTracking] = useState(false);
@@ -206,9 +148,12 @@ export function Session({
   const [recap, setRecap] = useState(""),
     [warn, setWarn] = useState(false);
   const [storageError, setStorageError] = useState(false);
+  const [unsaved, setUnsaved] = useState(retry);
   const [now, setNow] = useState(Date.now);
   const previous = useRef<Stage>("pause"),
-    saved = useRef<Log | null>(null),
+    saved = useRef<Log | null>(
+      retry ? logWorkout(initial, initial.pendingAt!) : null,
+    ),
     mounted = useRef(true);
   const playback = useRef({ voice, lang });
   playback.current = { voice, lang };
@@ -219,7 +164,7 @@ export function Session({
     move = moves[item.id],
     cue = cues[lang][item.id];
   const total = totalReps(work);
-  const left = deadline === undefined ? undefined : timeLeft(deadline, now);
+  const left = deadline === undefined ? undefined : countdown(deadline, now);
   // While paused for speech the most recent spoken deadline belongs to
   // runCheckIn. The saved workout keeps its old limit until confirmation.
   const expired = left === 0 && stage !== "check";
@@ -235,6 +180,11 @@ export function Session({
   const checking =
     stage === "check" && check && check.lang === lang && handsFree && canReply;
   const controls = handsFree && canReply && cam;
+  const frame = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (active && cam && !blocked)
+      frame.current?.scrollIntoView({ block: "nearest" });
+  }, [stage, cam, blocked, active]);
   useKeepAwake(controls);
   const tick = useRepSound(controls && stage !== "done");
   useHandsFreeWait(
@@ -265,14 +215,30 @@ export function Session({
     };
   }, []);
   useLayoutEffect(() => {
-    if (stage === "ready" || stage === "connecting") return;
+    if (stage === "ready" || stage === "connecting") {
+      snapshot.current = null;
+      return;
+    }
+    // Keep the latest count through in-app navigation even if storage is full.
+    snapshot.current = stage === "done" && !unsaved ? null : work;
     try {
-      if (stage === "done") localStorage.removeItem(draftKey);
-      else localStorage.setItem(draftKey, JSON.stringify(work));
+      if (snapshot.current)
+        localStorage.setItem(draftKey, JSON.stringify(work));
+      else localStorage.removeItem(draftKey);
+      setStorageError(false);
     } catch {
       setStorageError(true);
     }
-  }, [stage, work]);
+  }, [stage, work, unsaved, snapshot]);
+  useEffect(() => {
+    if (!storageError || (stage === "done" && !unsaved)) return;
+    function warnBeforeLeaving(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener("beforeunload", warnBeforeLeaving);
+    return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
+  }, [storageError, stage, unsaved]);
   useEffect(() => {
     function pause() {
       quiet();
@@ -375,7 +341,7 @@ export function Session({
     if (
       !canReply ||
       document.hidden ||
-      (deadline !== undefined && !timeLeft(deadline, Date.now()))
+      (deadline !== undefined && Date.now() >= deadline)
     )
       return;
     quiet();
@@ -433,8 +399,9 @@ export function Session({
     setCheck(undefined);
     if (handsFree && entry.complete)
       acknowledgement.current = prompts(lang).complete(entry.reps);
-    if (entry.reps) save(entry);
-    update(w);
+    const failed = entry.reps > 0 && !save(entry);
+    setUnsaved(failed);
+    update(failed ? { ...w, pendingAt: entry.date } : w);
     stageTo("done");
   }
   function add(source: "all" | "manual" | "camera", sample?: MotionRep) {
@@ -442,7 +409,7 @@ export function Session({
       stage !== "go" ||
       blocked ||
       document.hidden ||
-      (deadline !== undefined && !timeLeft(deadline, Date.now()))
+      (deadline !== undefined && Date.now() >= deadline)
     )
       return;
     if (source === "camera" && (item.id === 4 || item.id === 5)) {
@@ -564,10 +531,16 @@ export function Session({
         <p>
           {!total
             ? "No reps logged."
-            : storageError
-              ? "Device storage is unavailable. This session may be lost when you reload."
+            : unsaved
+              ? "Couldn’t save to Activity. Check browser storage and try again before leaving."
               : "Saved to Activity on this device."}
         </p>
+        {storageError && unsaved && (
+          <small role="alert">
+            Recovery storage is also full or unavailable. Keep this tab open
+            until you retry.
+          </small>
+        )}
         {(backup || adapted) && (
           <small>Today’s regular plan is unchanged.</small>
         )}
@@ -583,7 +556,36 @@ export function Session({
               Get Sarvam recap
             </button>
           )}
-          {!work.memoryId &&
+          {unsaved && (
+            <button
+              className="secondary"
+              onClick={() => {
+                if (saved.current) setUnsaved(!save(saved.current));
+              }}
+            >
+              Retry save
+            </button>
+          )}
+          {unsaved && (
+            <button
+              className="secondary"
+              onClick={() => {
+                if (!confirm("Discard this unsaved workout and its reps?"))
+                  return;
+                try {
+                  localStorage.removeItem(draftKey);
+                } catch {
+                  /* Storage may be blocked entirely for this tab. */
+                }
+                snapshot.current = null;
+                close();
+              }}
+            >
+              Discard unsaved workout
+            </button>
+          )}
+          {!unsaved &&
+            !work.memoryId &&
             saved.current?.complete &&
             durationSeconds(plan) <= 900 && (
               <button
@@ -630,7 +632,7 @@ export function Session({
         </button>
       </div>
       <div className="layout">
-        <div className="frame">
+        <div className="frame" ref={frame}>
           {showCamera ? (
             <Camera
               id={item.id}
@@ -745,13 +747,6 @@ export function Session({
                 )}
               </div>
             )}
-            {showCamera && measuring && (
-              <MotionSummary
-                id={item.id}
-                samples={samples}
-                tracking={tracking}
-              />
-            )}
             {signal && !expired && (
               <button className="secondary" onClick={takeBreak}>
                 Rest 30 sec
@@ -833,6 +828,13 @@ export function Session({
               >
                 Skip rest <SkipForward size={18} />
               </button>
+            )}
+            {showCamera && measuring && (
+              <MotionSummary
+                id={item.id}
+                samples={samples}
+                tracking={tracking}
+              />
             )}
             {stage === "confirm" ? (
               <>
