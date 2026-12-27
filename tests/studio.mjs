@@ -113,7 +113,11 @@ export async function checkStudio(browser, app) {
     await page.keyboard.press("Enter");
     await button("1 rep").waitFor();
     await button("End workout").click();
-    await page.keyboard.press("Tab");
+    // macOS WebKit uses Option-Tab to include buttons in keyboard navigation.
+    const macWebKit =
+      process.platform === "darwin" && browser.browserType().name() === "webkit";
+    await page.keyboard.press(macWebKit ? "Alt+Tab" : "Tab");
+    await expect(button("End")).toBeFocused();
     await page.keyboard.press("Enter");
     await page.getByText("Workout ended", { exact: true }).waitFor();
     assert.equal(
