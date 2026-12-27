@@ -973,9 +973,13 @@ export function Session({
             )}
             {stage === "confirm" ? (
               <>
-                <p>End now? Completed reps will be saved.</p>
+                <p id="end-confirmation">
+                  End now? Completed reps will be saved.
+                </p>
                 <div className="actions">
                   <button
+                    autoFocus
+                    aria-describedby="end-confirmation"
                     className="secondary"
                     onClick={() => stageTo(previous.current)}
                   >

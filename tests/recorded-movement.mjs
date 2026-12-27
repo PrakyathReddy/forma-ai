@@ -16,20 +16,17 @@ import {
 const [move, file, begin, finish, expected] = process.argv.slice(2);
 const calibrated = move === "--calibration";
 const benchmark = move === "--benchmark" || calibrated;
-assert.ok(
-  !calibrated || file,
-  "Provide the local directory of benchmark clips.",
-);
 const fixture = (name) =>
   new URL("./fixtures/" + name + ".json", import.meta.url);
 const loadJSON = async (path) => JSON.parse(await readFile(path, "utf8"));
 if (benchmark && !file) {
   const report = scoreReplay(
     await loadJSON(fixture("movement")),
-    await loadJSON(fixture("observations")),
+    await loadJSON(fixture(calibrated ? "calibrated" : "observations")),
   );
   console.log(
-    "Saved replay · Chrome " +
+    (calibrated ? "Calibrated counter" : "Original counter") +
+      " · saved replay · Chrome " +
       report.browser +
       " · " +
       report.sampleRate +

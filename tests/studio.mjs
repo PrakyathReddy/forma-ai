@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { expect } from "@playwright/test";
 import { moves } from "../src/domain.ts";
 
 export async function checkStudio(browser, app) {
@@ -93,10 +94,38 @@ export async function checkStudio(browser, app) {
       await page.evaluate(() => localStorage.getItem("forma.inProgress")),
       null,
     );
+    // The exit prompt follows the movement guide and can open below the fold.
+    await page.setViewportSize({ width: 320, height: 568 });
+    await button("Toggle voice cues").click();
+    await button("Begin set").click();
+    await button("1 rep").click();
+    await button("Adjust workout").click();
+    await button("90 sec").click();
+    await button("Use this finish").click();
+    await button("End workout").click();
+    await expect(button("Go back")).toBeFocused();
+    for (const target of [
+      page.getByText("End now? Completed reps will be saved."),
+      button("Go back"),
+      button("End"),
+    ])
+      await expect(target).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Enter");
+    await button("1 rep").waitFor();
+    await button("End workout").click();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+    await page.getByText("Workout ended", { exact: true }).waitFor();
+    assert.equal(
+      await page.evaluate(
+        () => JSON.parse(localStorage["forma.activity"])[0].reps,
+      ),
+      1,
+    );
     assert.deepEqual(requests, []);
     assert.deepEqual(errors, []);
     console.log(
-      "Responsive studio, exercise filters, six interactive guides, reduced motion and local-only previews passed",
+      "Responsive studio, exercise filters, six interactive guides, local previews and mobile workout exit passed",
     );
   } finally {
     await page.close();

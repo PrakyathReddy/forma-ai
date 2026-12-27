@@ -21,7 +21,9 @@ The table above preserves the original detector run. We subsequently used the sa
 
 Replaying the 43 recordings with the [active counter](../src/calibration.ts) produced **117 matched returns, 33 misses and zero extra detections**. All 117 matched timestamps stayed the same. Only the early hand-release detection in `pu11` disappeared. It still missed the actual return. All four controls stayed at zero. The tight push-up crop and the side-on high knees never reached a usable starting position.
 
-Run `npm run --silent test:calibration -- /path/to/clips > calibrated.json` with the development server running. This uses the same excerpt hashes, sample rate and labels. The 795 unavailable samples in this mode include frames waiting for a valid starting position as well as lost tracking. The original detector's 212 unavailable samples only measure tracking loss.
+Run `npm run test:calibration` to rescore the [saved calibrated detections](../tests/fixtures/calibrated.json) offline. Compare them to the original run with `npm run test:benchmark`. Both use the same excerpt hashes, sample rate and labels. The 795 unavailable samples in calibrated mode include frames waiting for a valid starting position as well as lost tracking. The original detector's 212 unavailable samples only measure tracking loss.
+
+To run the calibrated counter on the source clips again, start the development server and run `npm run --silent test:calibration -- /path/to/clips > calibrated.json`.
 
 This is an in-sample regression check. The footage cannot respond to spoken instructions. To measure the benefit of calibration, test whether new participants can correct the camera position, start without touching the screen and retain their first full rep.
 

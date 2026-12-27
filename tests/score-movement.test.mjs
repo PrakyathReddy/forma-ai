@@ -25,6 +25,18 @@ test("published replays match the documented counts and exact recordings", () =>
   assert.equal(total.extra, 1);
   assert.equal(positive.exactCounts, 23);
   assert.equal(positive.exactEvents, 22);
+  const current = scoreReplay(labels, fixture("calibrated.json"));
+  assert.equal(current.total.clips, 43);
+  assert.equal(current.total.matched, 117);
+  assert.equal(current.total.missed, 33);
+  assert.equal(current.total.extra, 0);
+  assert.equal(current.total.unavailable, 795);
+  assert.equal(current.controls.extra, 0);
+  for (const clip of current.clips) {
+    const original = observations.clips.find((item) => item.id === clip.id);
+    const extras = compareReps(clip.returns, original.times).extra;
+    assert.deepEqual(clip.times, original.times.filter((t) => !extras.includes(t)), clip.id);
+  }
   const { clips } = observations;
   const check = (clips) => scoreReplay(labels, { ...observations, clips });
   assert.throws(() => check(clips.slice(1)));

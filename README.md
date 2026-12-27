@@ -12,9 +12,15 @@ Built from scratch for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/yea
 
 The [demo](docs/forma-day-3.mp4) uses prerecorded movement at 0.75× speed, synthetic microphone input and live Sarvam responses. MediaPipe counts all five reps locally. [Recording details and credits](docs/visuals.md#day-3-screen-recording).
 
-**Coaching languages** include Telugu, Hindi, Tamil, Kannada, Bengali, Marathi, Gujarati, Malayalam, Punjabi, Odia and English. The interface is in English.
+## Try Forma without signing in
 
-**[43-clip movement benchmark](docs/benchmark.md)** · Forma matched 117 of 150 visually labeled reps within 0.6 seconds. See where it missed reps, how to replay the test and why camera framing matters.
+**No camera or microphone needed.** [Open Studio](https://forma.beyondmatter.ai/), choose **తెలుగు** (Telugu) in the top bar and select **Plan a backup**. Set **Time available** to **1 min 30 sec** and turn on **Quiet** and **Standing only**. With the default workout, expect seven squats, a 30-second rest and seven reverse lunges. That totals 86 seconds at four seconds per rep. Choose **Preview in తెలుగు** to check the instructions and tap the speaker to hear them.
+
+**Try the camera from your chair.** Open the [hand test](https://forma.beyondmatter.ai/?test=hand) and choose **Start camera**. Show an open palm, make a loose fist and reopen your hand. Repeat for three reps. This silent test leaves the microphone off and your activity history unchanged.
+
+**Coaching in [10 Indian languages](docs/validation.md#speech-and-constraints) plus English.** Choose Telugu, Hindi, Tamil, Kannada, Bengali, Marathi, Gujarati, Malayalam, Punjabi or Odia for replies, spoken cues and translated instructions. The interface is in English.
+
+**[43-clip movement benchmark](docs/benchmark.md#camera-calibration)** · On the clips used for tuning, the calibrated counter matched 117 of 150 visually labeled reps within 0.6 seconds, missed 33 and recorded no extra detections.
 
 ![Forma Studio with a hands-free start, exercise plan, voice coach and weekly progress](docs/studio.jpg)
 
@@ -104,6 +110,7 @@ Set `SARVAM_API_KEY` in `.env` using your own [Indus key](https://indus.sarvam.a
 | Capability | Implementation |
 | --- | --- |
 | Mixed-language speech | [Saaras v4](https://docs.sarvam.ai/api/getting-started/building-for-india) in `codemix` mode transcribes short voice clips with automatic language detection. |
+| Break or finish | [Sarvam Prism](https://docs.sarvam.ai/api/token-factory/models/sarvam-prism) helps distinguish “I’d like a breather before the next set” from “ఈ రోజుకి ఇంతే చాలు” (enough for today). Direct stop commands take priority locally. [Try both replies](docs/validation.md#break-or-finish). |
 | Dialogue and planning | [Sarvam 105B Conversations](https://docs.sarvam.ai/api/getting-started/welcome) interprets obstacles and changes, extracts time and movement constraints, and handles workout planning, questions and optional recaps. |
 | Backup and return | [The local planner](src/backup.ts) filters the routine and fits the remaining movements within a 15–900 second budget. If none fit, it can offer arm raises when permitted. Spoken plan confirmations use checked times and recorded completion counts. |
 | Translated instructions | [Mayura v1](https://docs.sarvam.ai/api/getting-started/building-for-india) translates the checked sequence on request. If the ordered digits differ, Forma tries Sarvam Translate v1 and withholds output if the check still fails. This checks numbers only. |
@@ -130,7 +137,7 @@ With the deployment account configured and Python 3 with boto3 available, run th
 
 - `npm test` checks planning, time limits, memory, calendar gaps, translation verification, coach responses and pose tracking.
 - `npm run test:benchmark` rescores the [43 saved replays](docs/benchmark.md) offline. The report includes missed reps, extra detections and zero-rep controls. Running the detector again requires local clips.
-- With the development server running, `npm run --silent test:calibration -- /path/to/clips` replays those recordings through the active camera's framing and counting logic. See the [calibration comparison](docs/benchmark.md#camera-calibration).
+- `npm run test:calibration` scores the [calibrated counter’s saved detections](docs/benchmark.md#camera-calibration) offline. With the development server running, add `-- /path/to/clips` to rerun the detector.
 - With `npm run dev` running, `npm run test:video -- pushup /path/to/clip.mp4 3 12 5` checks for five reps between 3 and 12 seconds in a local video. See [replay results and limitations](docs/validation.md#movement-replays).
 - **Optional paid test** — `npm run test:live-languages` checks synthetic speech, time and movement constraints and translated instructions in all ten Indian languages through the local server.
 - `npm run build && npm start` runs the production bundle locally.

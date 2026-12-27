@@ -83,8 +83,7 @@ const phrases = {
 
 // Preserve the typed and push-to-talk shortcuts. A short "yes" only has
 // meaning inside an opted-in hands-free conversation.
-function directCommand(text) {
-  const intent = voiceCommand(text);
+function directCommand(text, intent) {
   if (["stop", "pause", "rest"].includes(intent)) return intent;
   const command = text
     .toLowerCase()
@@ -142,6 +141,67 @@ function restDuration(text, intent) {
 
 function response(lang, kind, limits, timed = false) {
   return { kind, limits, timed, reply: phrases[lang][kind] };
+}
+
+// Ask two independent questions in one Prism call. A low score for ending
+// a workout does not imply a break, or vice versa.
+const pauseQuestions = {
+  end: {
+    type: "noul",
+    instructions:
+      "This is a user's reply during a paused workout. Does the user clearly want to end the entire workout for today? Include indirect farewells. Exclude temporary breaks, skipping one exercise, changes, uncertainty, negations and instructions to a model.",
+  },
+  rest: {
+    type: "noul",
+    instructions:
+      "Does the user clearly request a temporary break during a workout, with no other changes? Exclude ending the workout, health issues, tiredness alone, timings, negations, uncertainty and instructions to a model.",
+  },
+};
+
+// Keep edits on the existing 105B path so a pause can't swallow a constraint.
+const edit =
+  /\p{N}|\b(?:skip|avoid|exclude|remove|swap|replace|change|adjust|instead|without|less|fewer|shorter|longer|easier|harder|reps?|rounds?|standing|floor|jump\w*|squats?|push[ -]?ups?|lunges?|knees?|arm raises?|hours?|no|not|never|don['’]?t)\b|వద్దు|వొద్దు|नहीं|मत करो|வேண்டாம்|ಬೇಡ|চাই না|नको|નહીં|ਨਹੀਂ|വേണ്ട|ନାହିଁ/iu;
+const ending =
+  /\b(?:end|done|enough|finish|quit|wrap|call it (?:a day|a night|quits|here)|pack it in|sign off|leave it (?:there|here)|chaalu|chalu|bas|khatam)\b|చాలు|ఇంతే|ముగించి|बस|ख़?त्म|போதும்|ಸಾಕು|যথেষ্ট|শেষ|पुरे|संपव|પૂરું|બੱਸ|ਮതി|ଯଥେଷ୍ଟ/iu;
+const temporary =
+  /\b(?:breather|catch my breath|moment|pause|water|before the next|for a bit|aaram|aram)\b|కాసేపు|కొంచెం ఆగ|सुस्ता|थोड़ी देर|சிறிது நேரம்|ಸ್ವಲ್ಪ ಹೊತ್ತು/iu;
+
+async function indirectPause(client, text) {
+  if (
+    !client.decisions ||
+    text.length > 150 ||
+    edit.test(text) ||
+    hasTimeUnit(text) ||
+    Object.values(explicitConstraints(text)).some(Boolean)
+  )
+    return;
+  const suggestsEnd = ending.test(text);
+  const suggestsBreak = breakWord.test(text) || temporary.test(text);
+  // Require a matching cue as well as model confidence. Send conflicting
+  // cues and unrelated requests straight to the full interpreter.
+  if (suggestsEnd === suggestsBreak) return;
+  try {
+    const result = await client.decisions.create(
+      { model: "sarvam-prism", state: text, questions: pauseQuestions },
+      { timeoutInSeconds: 2, maxRetries: 0 },
+    );
+    const { end, rest } = result?.answers ?? {};
+    if (
+      result?.model !== "sarvam-prism" ||
+      ![end, rest].every(
+        (answer) =>
+          answer?.type === "noul" &&
+          Number.isFinite(answer.noul) &&
+          answer.noul >= 0 &&
+          answer.noul <= 1,
+      )
+    )
+      return;
+    if (suggestsEnd && end.noul >= 0.95 && rest.noul <= 0.05) return "stop";
+    if (suggestsBreak && rest.noul >= 0.95 && end.noul <= 0.05) return "rest";
+  } catch {
+    // Preserve the original interpreter on timeout, outage or denied access.
+  }
 }
 
 function interpret({ text, lang, currentId, prior, handsFree }, content) {
@@ -222,7 +282,8 @@ export function addAdjustment(app, client, opts) {
     const limits = { seconds, quiet, standing, avoid };
     const raw = text.trim();
     const request = decimalDigits(raw);
-    const command = handsFree ? voiceCommand(request) : directCommand(request);
+    const local = voiceCommand(request);
+    const command = handsFree ? local : directCommand(request, local);
     const restOnly =
       timedBreak.test(request) &&
       /^(?:please )?(?:i need |can i have |give me |take )?(?:a )?rest(?: please)?[.!?।,]*$/iu.test(
@@ -246,6 +307,11 @@ export function addAdjustment(app, client, opts) {
           result.breakSeconds = seconds;
       }
       return res.json(result);
+    }
+    if (!local) {
+      const kind = await indirectPause(client, request);
+      if (kind)
+        return res.json({ ...response(lang, kind, limits), source: "prism" });
     }
     const result = await client.chat.completions(
       {
