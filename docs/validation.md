@@ -10,6 +10,10 @@ The camera input is [prerecorded footage](visuals.md#day-3-screen-recording) pla
 
 ## Movement replays
 
+The [43-clip benchmark](benchmark.md) expands the five-source pilot below and includes the updated push-up detector. It scores individual rep times and includes four clips where the expected count is zero.
+
+## Five-source pilot
+
 Separately, [the replay test](../tests/recorded-movement.mjs) samples each local video 15 times per source second and feeds those timestamps to the browser’s pose model and [rep counter](../src/motion.ts). This makes it possible to distinguish a tracking failure from a browser struggling to keep up during playback. Unavailable frames are samples where the tracker lacked a usable view.
 
 | Video and movement | Interval | Reps counted | Unavailable frames | Observation |

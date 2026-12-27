@@ -17,7 +17,8 @@
     "test:live-languages": "node tests/live-languages.mjs",
     "test:live-adjust": "node tests/live-adjust.mjs",
     "test:live-hands-free": "node tests/live-hands-free.mjs",
-    "test:video": "node tests/recorded-movement.mjs"
+    "test:video": "node tests/recorded-movement.mjs",
+    "test:benchmark": "node tests/recorded-movement.mjs --benchmark"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^6.0.0",

@@ -126,7 +126,15 @@ export function motionTracker(id: number) {
       angles.length === 3
         ? median(angles[0], angles[1], angles[2])
         : joint.degrees;
-    const stage = bendPhase(id, degrees);
+    let stage = bendPhase(id, degrees);
+    // A plank with a hand lift can bend one elbow while the supporting arm
+    // stays locked. Only use the other arm to veto that conflicting evidence.
+    // An occluded far arm is normal in a side view.
+    if (id === 1 && stage === "effort") {
+      const opposite = side(points, locked === 11 ? 12 : 11);
+      if (opposite && bendPhase(id, opposite.degrees) === "ready")
+        stage = "middle";
+    }
     const result: MotionFrame = {
       available: true,
       angleDeg: Math.round(degrees),

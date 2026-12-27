@@ -1,0 +1,585 @@
+{
+  "browser": "159.0.8154.113",
+  "sampleRate": 15,
+  "clips": [
+    {
+      "id": "sq01",
+      "move": "squat",
+      "sha256": "ee9f3f3efae068d29e4060fae051a65847baa5637398c3bb5fb20a8d48c63a75",
+      "duration": 17,
+      "frames": 254,
+      "missing": 0,
+      "measured": 5,
+      "times": [
+        4.07,
+        7.07,
+        10.13,
+        13.07,
+        16.13
+      ]
+    },
+    {
+      "id": "sq02",
+      "move": "squat",
+      "sha256": "bd0a173cfae902f1faf61e89662b7ce93b7f55ad53404c34a4a514833dfe9a0c",
+      "duration": 20,
+      "frames": 299,
+      "missing": 1,
+      "measured": 5,
+      "times": [
+        6.87,
+        9.73,
+        13.07,
+        16.07,
+        19.4
+      ]
+    },
+    {
+      "id": "sq03",
+      "move": "squat",
+      "sha256": "7bbf62153a99812a0efacecf04277ca7401088d2749c73bb5c414a4502b356a7",
+      "duration": 14,
+      "frames": 209,
+      "missing": 1,
+      "measured": 3,
+      "times": [
+        6.47,
+        9.87,
+        13.27
+      ]
+    },
+    {
+      "id": "sq04",
+      "move": "squat",
+      "sha256": "e3f61aa09f97a765583a4439fe40e79f17686607e04b1e85df12bb16a8060d68",
+      "duration": 19,
+      "frames": 284,
+      "missing": 1,
+      "measured": 5,
+      "times": [
+        5.73,
+        8.73,
+        11.67,
+        14.6,
+        17.93
+      ]
+    },
+    {
+      "id": "sq05",
+      "move": "squat",
+      "sha256": "1cf2bb0e51c4d66ec44896ce5ff89688b70f3e4f1fd730a94c2269dee5e4f5c4",
+      "duration": 10,
+      "frames": 149,
+      "missing": 0,
+      "measured": 3,
+      "times": [
+        2.73,
+        5.8,
+        9.07
+      ]
+    },
+    {
+      "id": "sq06",
+      "move": "squat",
+      "sha256": "2737383fb42c91654b5a1dd3126555f16cbe988d9f2293d2ad945cc6e7f334a8",
+      "duration": 6,
+      "frames": 89,
+      "missing": 21,
+      "measured": 0,
+      "times": []
+    },
+    {
+      "id": "sq07",
+      "move": "squat",
+      "sha256": "c1af714218b4d6213c316496baec73d93ce8a603bcc17da941fb008d57e8aaa3",
+      "duration": 15,
+      "frames": 224,
+      "missing": 0,
+      "measured": 3,
+      "times": [
+        7.8,
+        11,
+        14.13
+      ]
+    },
+    {
+      "id": "sq08",
+      "move": "squat",
+      "sha256": "6ccd27fab004e466212a76bca9a847ae81b0b824f5cfc1a9fd424eba39c941e9",
+      "duration": 5.52,
+      "frames": 82,
+      "missing": 28,
+      "measured": 1,
+      "times": [
+        4.47
+      ]
+    },
+    {
+      "id": "sq09",
+      "move": "squat",
+      "sha256": "3f8ee00248e49dfd0a8482cf277ad77e4e6beed63286ee63402174c997b70800",
+      "duration": 7.04,
+      "frames": 104,
+      "missing": 14,
+      "measured": 0,
+      "times": []
+    },
+    {
+      "id": "sq10",
+      "move": "squat",
+      "sha256": "addba2e0b023d57995005aa1d2f09a439b21c3562cbad21b2db38735ab1a4e0b",
+      "duration": 14,
+      "frames": 209,
+      "missing": 0,
+      "measured": 3,
+      "times": [
+        4.53,
+        8.73,
+        12.87
+      ]
+    },
+    {
+      "id": "sq11",
+      "move": "squat",
+      "sha256": "1e98b26e9fd2af83a584511ec60cf4d8398986f981d235046adc51eb78be1e52",
+      "duration": 11,
+      "frames": 164,
+      "missing": 0,
+      "measured": 4,
+      "times": [
+        2.53,
+        5.13,
+        7.8,
+        10.6
+      ]
+    },
+    {
+      "id": "sq12",
+      "move": "squat",
+      "sha256": "b49695385b035b569900ffcc2933a64bba934a253788df5e9c9d95b5a3897d06",
+      "duration": 14.48,
+      "frames": 216,
+      "missing": 1,
+      "measured": 1,
+      "times": [
+        13.07
+      ]
+    },
+    {
+      "id": "sq13",
+      "move": "squat",
+      "sha256": "e6780fe7edc9c0d4b7e531b2e122446d124499ec38d84484435ced6dbd08b1b7",
+      "duration": 2.16,
+      "frames": 31,
+      "missing": 0,
+      "measured": 0,
+      "times": []
+    },
+    {
+      "id": "pu01",
+      "move": "pushup",
+      "sha256": "7f16a6e2ef0349258e918eaaad92d46f4da100fe679888ebf60d6cb445eda95d",
+      "duration": 9,
+      "frames": 134,
+      "missing": 0,
+      "measured": 5,
+      "times": [
+        3.07,
+        4.47,
+        5.8,
+        7.13,
+        8.6
+      ]
+    },
+    {
+      "id": "pu02",
+      "move": "pushup",
+      "sha256": "ab7ec3915ff08dcf35a427f90c188b7ca96f12abed72c7709f52d4ff90f7d3af",
+      "duration": 6.68,
+      "frames": 99,
+      "missing": 0,
+      "measured": 4,
+      "times": [
+        1.53,
+        2.87,
+        4.33,
+        5.87
+      ]
+    },
+    {
+      "id": "pu03",
+      "move": "pushup",
+      "sha256": "64ae541859b97d11f069f8d25f6974b437d731e8a601228ff98e313fce5b71f6",
+      "duration": 7.8,
+      "frames": 116,
+      "missing": 75,
+      "measured": 0,
+      "times": []
+    },
+    {
+      "id": "pu04",
+      "move": "pushup",
+      "sha256": "2f3cb0744aad4f889a74ae6bf958f684f9af10968bdb5cf0fdd86979c54320f8",
+      "duration": 5.96,
+      "frames": 88,
+      "missing": 0,
+      "measured": 1,
+      "times": [
+        3
+      ]
+    },
+    {
+      "id": "pu05",
+      "move": "pushup",
+      "sha256": "499cd603bdf9671029b72d96d354181b0c86346741066a3408b904f04fbdcfea",
+      "duration": 6.2,
+      "frames": 92,
+      "missing": 0,
+      "measured": 0,
+      "times": []
+    },
+    {
+      "id": "pu06",
+      "move": "pushup",
+      "sha256": "f0a4a1d05f6fa172f7a362e93cb197cb2151072fff6e09baf1b55913440f9140",
+      "duration": 15.96,
+      "frames": 238,
+      "missing": 0,
+      "measured": 3,
+      "times": [
+        5.6,
+        10.4,
+        14.87
+      ]
+    },
+    {
+      "id": "pu07",
+      "move": "pushup",
+      "sha256": "0dea3d1525dff01d6fac61716669f9a6942bf6de16b4335502ac32d52280ed18",
+      "duration": 8.6,
+      "frames": 128,
+      "missing": 0,
+      "measured": 3,
+      "times": [
+        3.07,
+        5.67,
+        8.13
+      ]
+    },
+    {
+      "id": "pu08",
+      "move": "pushup",
+      "sha256": "c39412ef25d9e4766e7267a1f8dc9725a41e95be02e12d27c35eb12a15df973e",
+      "duration": 16,
+      "frames": 239,
+      "missing": 0,
+      "measured": 6,
+      "times": [
+        1.87,
+        4.53,
+        7.13,
+        9.47,
+        12.33,
+        14.33
+      ]
+    },
+    {
+      "id": "pu09",
+      "move": "pushup",
+      "sha256": "a02119c292d00519caf2d2c895e13fbd768c662ae420d5a7d1122ab59b1e2ca3",
+      "duration": 4.08,
+      "frames": 60,
+      "missing": 0,
+      "measured": 1,
+      "times": [
+        3.67
+      ]
+    },
+    {
+      "id": "pu10",
+      "move": "pushup",
+      "sha256": "da993f69e4f496e8c8c7e0372accc4c63fba74cc985eb3359b03dbc5b81cae42",
+      "duration": 4,
+      "frames": 59,
+      "missing": 1,
+      "measured": 0,
+      "times": []
+    },
+    {
+      "id": "pu11",
+      "move": "pushup",
+      "sha256": "9451bb9d929b8558b2042245bfed8a86c66e712dabd08484985c435b8d0e2aae",
+      "duration": 2.64,
+      "frames": 38,
+      "missing": 0,
+      "measured": 1,
+      "times": [
+        1.47
+      ]
+    },
+    {
+      "id": "pu12",
+      "move": "pushup",
+      "sha256": "88732392beaca68e957e7d41b4c149ad5dbe96bf8e54bd08fa22a2ce833c0607",
+      "duration": 4.36,
+      "frames": 64,
+      "missing": 25,
+      "measured": 0,
+      "times": []
+    },
+    {
+      "id": "pu13",
+      "move": "pushup",
+      "sha256": "07539fb94fddc5974bfdc56a53c7c87f0e49de480cc0398eb9414a7afcb7e820",
+      "duration": 8.4,
+      "frames": 125,
+      "missing": 0,
+      "measured": 5,
+      "times": [
+        1.27,
+        2.87,
+        5.27,
+        6.67,
+        8.07
+      ]
+    },
+    {
+      "id": "pu14",
+      "move": "pushup",
+      "sha256": "a2017f49a2453ec0ce882dcce6aa2de1f79ea911574eaf91ad205603be9d4ecb",
+      "duration": 18.52,
+      "frames": 277,
+      "missing": 0,
+      "measured": 8,
+      "times": [
+        2.2,
+        4.27,
+        6.33,
+        8.93,
+        11,
+        13.33,
+        15.47,
+        18.13
+      ]
+    },
+    {
+      "id": "l1",
+      "move": "lunge",
+      "sha256": "b8045ba796ff2bef696b9bad846d01c4c61255d535da45406eea419021e5fb30",
+      "duration": 13,
+      "frames": 194,
+      "missing": 0,
+      "measured": 0,
+      "times": [
+        3.2,
+        6.27,
+        9.2,
+        12.07
+      ]
+    },
+    {
+      "id": "l2",
+      "move": "lunge",
+      "sha256": "ec38be5401073d2f53c7457b0745732961b12f14dab825d13275e2bf9078a459",
+      "duration": 14.4,
+      "frames": 215,
+      "missing": 0,
+      "measured": 0,
+      "times": [
+        3.8,
+        7,
+        10.33,
+        13.67
+      ]
+    },
+    {
+      "id": "l3",
+      "move": "lunge",
+      "sha256": "027fb75d2dc6c672f88bae84322ba2b2fcf097b16325dde8e85203e78c755fb4",
+      "duration": 14.5,
+      "frames": 216,
+      "missing": 0,
+      "measured": 0,
+      "times": [
+        3.87,
+        7.27,
+        10.53,
+        13.8
+      ]
+    },
+    {
+      "id": "l4",
+      "move": "lunge",
+      "sha256": "c15838af9fa7b71cc4e9d9050f74324bfedcace100b9a220c2eb1191280a66b0",
+      "duration": 14,
+      "frames": 209,
+      "missing": 0,
+      "measured": 0,
+      "times": [
+        3.13,
+        6.6,
+        9.73,
+        13.07
+      ]
+    },
+    {
+      "id": "l5",
+      "move": "lunge",
+      "sha256": "d1fc07e0670b53b0fdd62c481a7eb02c007b42a594c5ca5304e81510d337a9d2",
+      "duration": 11,
+      "frames": 164,
+      "missing": 0,
+      "measured": 0,
+      "times": [
+        3.07,
+        6.53,
+        9.8
+      ]
+    },
+    {
+      "id": "l6",
+      "move": "lunge",
+      "sha256": "a6bcbb985973a94dbfd813994fe1481d26b05cbf33e49f89f8be6643821505c6",
+      "duration": 11,
+      "frames": 164,
+      "missing": 0,
+      "measured": 0,
+      "times": [
+        2.6,
+        5.4,
+        7.87,
+        10.4
+      ]
+    },
+    {
+      "id": "j1",
+      "move": "jack",
+      "sha256": "9c711391e98c912ae93cdbb11d0de5aa54b5eb056c5311945dffd335cf481de1",
+      "duration": 7.333,
+      "frames": 109,
+      "missing": 0,
+      "measured": 0,
+      "times": [
+        0.87,
+        1.8,
+        2.67,
+        3.6,
+        4.47,
+        5.4,
+        6.27,
+        7.13
+      ]
+    },
+    {
+      "id": "j4",
+      "move": "jack",
+      "sha256": "1184982bd46d794e191d7f7e6b907fdebbe8a69fea9228bc8f17dc83c98f7457",
+      "duration": 3,
+      "frames": 44,
+      "missing": 0,
+      "measured": 0,
+      "times": [
+        1.27,
+        2.2
+      ]
+    },
+    {
+      "id": "j5",
+      "move": "jack",
+      "sha256": "407a74ce85ee61af4c0983988ba559058e6425777993267c1ab290849b17ed73",
+      "duration": 6.6,
+      "frames": 98,
+      "missing": 0,
+      "measured": 0,
+      "times": [
+        1.2,
+        2.07,
+        3,
+        3.87,
+        4.8,
+        5.6
+      ]
+    },
+    {
+      "id": "k1",
+      "move": "knee",
+      "sha256": "199bcda15b2dd285192cf0ef7cb64a9e322d0f39bd8769857d88f47069bc32cd",
+      "duration": 3.033,
+      "frames": 44,
+      "missing": 20,
+      "measured": 0,
+      "times": []
+    },
+    {
+      "id": "c1",
+      "move": "pushup",
+      "sha256": "a9ab22d8f4a6b8ace816e313ad2da0d55ce6169fde8addf2c66bfc6d67975578",
+      "duration": 10,
+      "frames": 149,
+      "missing": 0,
+      "measured": 0,
+      "times": []
+    },
+    {
+      "id": "c2",
+      "move": "pushup",
+      "sha256": "8cc588248b5d62e3e04063067418cc9da1d26e3362f0e408bfc3fa830ebcf74f",
+      "duration": 12,
+      "frames": 179,
+      "missing": 8,
+      "measured": 0,
+      "times": []
+    },
+    {
+      "id": "c3",
+      "move": "pushup",
+      "sha256": "994c666d3045b68b523054705a59ddd94b4227b65f87320a8863dad3600aaeb5",
+      "duration": 9,
+      "frames": 134,
+      "missing": 16,
+      "measured": 0,
+      "times": []
+    },
+    {
+      "id": "r1",
+      "move": "raise",
+      "sha256": "dff48ec27389ef3378274a6a45a911d4593090668227d111404520e2afd761e7",
+      "duration": 12,
+      "frames": 179,
+      "missing": 0,
+      "measured": 0,
+      "times": []
+    },
+    {
+      "id": "w184",
+      "move": "raise",
+      "sha256": "5012cb615d44f997f18050701ed24caa71c22e6911d534050ab45e0c7b6057f0",
+      "duration": 9.567,
+      "frames": 142,
+      "missing": 0,
+      "measured": 0,
+      "times": [
+        2.07,
+        3.87,
+        5.67,
+        7.4,
+        9.2
+      ]
+    },
+    {
+      "id": "w145",
+      "move": "squat",
+      "sha256": "7038bf8d37fd74865b619a9719715863bf2f82c0ef4739a08c454e6e3b8c0d2f",
+      "duration": 20,
+      "frames": 299,
+      "missing": 0,
+      "measured": 4,
+      "times": [
+        5.07,
+        9.13,
+        13.47,
+        17.33
+      ]
+    }
+  ]
+}

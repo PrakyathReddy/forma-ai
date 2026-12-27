@@ -107,6 +107,21 @@ test("starting a new set halfway through a rep cannot credit it", () => {
   assert.equal(reps(next.hold(limb(11, 170))).length, 0);
 });
 
+test("an arm lift with a clearly straight supporting arm is not a two-arm push-up", () => {
+  const { hold } = feed(1);
+  const arms = (left, right, confidence = 0.9) =>
+    limb(11, left, 0.99, limb(12, right, confidence));
+  const cycle = (bottom) =>
+    reps([
+      ...hold(arms(170, 170)),
+      ...hold(bottom, 6),
+      ...hold(arms(170, 170)),
+    ]);
+  assert.equal(cycle(arms(82, 173)).length, 0);
+  assert.equal(cycle(arms(82, 110)).length, 1);
+  assert.equal(cycle(arms(82, 170, 0.4)).length, 1);
+});
+
 test("long holds and non-calibrated exercises count without movement samples", () => {
   for (const [id, frames] of [
     [0, 155],

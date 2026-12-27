@@ -14,6 +14,8 @@ The [demo](docs/forma-day-3.mp4) uses prerecorded movement at 0.75× speed, synt
 
 **Coaching languages** include Telugu, Hindi, Tamil, Kannada, Bengali, Marathi, Gujarati, Malayalam, Punjabi, Odia and English. The interface is in English.
 
+**[43-clip movement benchmark](docs/benchmark.md)** · Forma matched 117 of 150 visually labeled reps within 0.6 seconds. See where it missed reps, how to replay the test and why camera framing matters.
+
 ![Forma workout studio with a saved backup for late workdays](docs/studio.jpg)
 
 ## Test with one hand
@@ -29,7 +31,7 @@ Only your hand needs to be in frame. [MediaPipe Gesture Recognizer](https://ai.g
 ## Try hands-free coaching
 
 1. Select your coaching language, leave **Voice guidance** on, then choose **Start hands-free** in Studio. Allow camera and microphone access when your browser asks. This opts in for this session only. **Start workout** → **Begin set** starts an ordinary workout.
-2. Wait for the **Listening** countdown after Forma finishes speaking. Say “yes” to start, or ask for a change. For squats or push-ups, use the side view. A change in range or movement time over two measured reps can trigger a check-in. Forma pauses counting while you talk. It also checks in before the next set after a scheduled rest.
+2. Wait for the **Listening** countdown after Forma finishes speaking. Say “yes” to start, or ask for a change. For squats or push-ups, use the side view. When Forma asks about a change in movement, it keeps counting with the mic off. If your next measured rep clears the warning, Forma cancels the question, even during playback. Otherwise it pauses counting to listen once the question ends. It also checks in before the next set after a scheduled rest.
 3. To ask for a change, hold a V sign or wait 15 seconds without a counted rep. Try “కొంచెం tired గా ఉంది. ఇంకో minute మాత్రమే ఉంది.” Forma can propose a short rest and one final set, keeping all earlier reps. Say “okay” or “సరే” to accept, or correct it with “skip this one”. Each revision needs fresh approval.
 4. During **Listening**, “continue” resumes the current set, “pause” pauses counting and prompts a single follow-up after 15 seconds, and “stop” ends the workout and saves completed reps. A completed hands-free workout saves automatically and speaks the total. An approved timed finish ends at its deadline with the actual reps counted.
 
@@ -51,7 +53,9 @@ The [voice planner](src/voicePlan.ts) considers the first eligible unfinished ex
 
 Use **Use camera to count** with a side view of bodyweight squats or push-ups. The [motion tracker](src/motion.ts) estimates the knee or elbow angle from a single 2D view. The panel displays the last measured range and movement time alongside the median of the first three well-tracked reps of this set.
 
-Two consecutive measured reps with substantially less motion or longer movement time can trigger a spoken check-in. These comparisons describe what the camera saw. They do not establish fatigue, diagnose a condition or evaluate safe technique. Very shallow movement may go uncounted. Losing the view, pausing, changing sets or logging a manual rep resets the comparison. Raw video, joint positions and movement samples stay out of storage.
+Two consecutive measured reps with substantially less motion or longer movement time can trigger a spoken check-in. After recovery, two new deviations are needed for the same warning. Losing the view, pausing, changing sets or logging a manual rep resets the comparison. Raw video, joint positions and movement samples stay out of storage.
+
+For push-ups, a clearly visible straight supporting arm helps Forma distinguish a plank with a hand lift from a two-arm press. Very shallow movement may go uncounted. These comparisons describe what the camera saw. They do not establish fatigue, diagnose a condition or evaluate safe technique.
 
 ## Try the backup and comeback flow
 
@@ -115,6 +119,7 @@ With the deployment account configured and Python 3 with boto3 available, run th
 ## Verification
 
 - `npm test` checks planning, time limits, memory, calendar gaps, translation verification, coach responses and pose tracking.
+- `npm run test:benchmark` rescores the [43 saved replays](docs/benchmark.md) offline. The report includes missed reps, extra detections and zero-rep controls. Running the detector again requires local clips.
 - With `npm run dev` running, `npm run test:video -- pushup /path/to/clip.mp4 3 12 5` checks for five reps between 3 and 12 seconds in a local video. See [replay results and limitations](docs/validation.md#movement-replays).
 - **Optional paid test** — `npm run test:live-languages` checks synthetic speech, time and movement constraints and translated instructions in all ten Indian languages through the local server.
 - `npm run build && npm start` runs the production bundle locally.

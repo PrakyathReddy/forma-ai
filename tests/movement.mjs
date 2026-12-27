@@ -4,6 +4,18 @@ import assert from "node:assert/strict";
 // Only replace pose inference. The real Camera, angle tracker and session run.
 export const vision = `
   export const FilesetResolver = { forVisionTasks() {} };
+  export class GestureRecognizer {
+    static createFromOptions() { return new GestureRecognizer(); }
+    close() {}
+    recognizeForVideo() {
+      if (!window.commandGesture) return { gestures: [] };
+      return {
+        gestures: [[{ categoryName: window.commandGesture, score: 0.99 }]],
+        handedness: [[{ categoryName: "Right" }]],
+        landmarks: [Array.from({length:21}, () => ({x:0.5,y:0.5}))]
+      };
+    }
+  }
   export class PoseLandmarker {
     static POSE_CONNECTIONS = [];
     static createFromOptions() { return new PoseLandmarker(); }

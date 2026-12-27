@@ -1,0 +1,77 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  compareReps,
+  scoreReplay,
+  validateClips,
+  summarizeClips,
+} from "./score-movement.mjs";
+
+test("published replays match the documented counts and exact recordings", () => {
+  const fixture = (file) =>
+    JSON.parse(readFileSync(new URL("./fixtures/" + file, import.meta.url), "utf8"));
+  const labels = fixture("movement.json");
+  const observations = fixture("observations.json");
+  const { total, positive, controls } = scoreReplay(labels, observations);
+  assert.equal(total.clips, 43);
+  assert.equal(positive.clips, 39);
+  assert.equal(controls.clips, 4);
+  assert.equal(controls.extra, 0);
+  assert.equal(total.expected, 150);
+  assert.equal(total.counted, 118);
+  assert.equal(total.matched, 117);
+  assert.equal(total.missed, 33);
+  assert.equal(total.extra, 1);
+  assert.equal(positive.exactCounts, 23);
+  assert.equal(positive.exactEvents, 22);
+  const { clips } = observations;
+  const check = (clips) => scoreReplay(labels, { ...observations, clips });
+  assert.throws(() => check(clips.slice(1)));
+  assert.throws(() => check([clips[1], ...clips.slice(1)]), /Missing observation/);
+  assert.throws(
+    () => check([{ ...clips[0], sha256: "changed" }, ...clips.slice(1)]),
+    /video changed/,
+  );
+});
+
+test("a duplicate cannot compensate for a miss, even with the same total", () => {
+  const returns = [1, 3, 6],
+    times = [1.2, 1.5, 6.6];
+  const result = compareReps(returns, times);
+  assert.deepEqual(result, { matched: 2, missed: [3], extra: [1.5] });
+  const sum = summarizeClips([
+    { returns, times, ...result, frames: 99, missing: 3 },
+  ]);
+  assert.equal(sum.exactCounts, 1);
+  assert.equal(sum.exactEvents, 0);
+});
+test("controls, dropped tracking, ties and adjacent rep windows", () => {
+  assert.deepEqual(compareReps([], [1]).extra, [1]);
+  assert.deepEqual(compareReps([2, 3], []).missed, [2, 3]);
+  assert.equal(compareReps([1, 1.7], [1.5, 2.1]).matched, 2);
+  assert.equal(compareReps([1], [1.601]).matched, 0);
+  assert.throws(() => compareReps([2, 1], [1]));
+});
+test("benchmark validation rejects reused sources and invalid annotation windows", () => {
+  const clip = {
+    id: "a",
+    move: "squat",
+    file: "a.mp4",
+    source: "https://example.org/a",
+    start: 4,
+    end: 9,
+    returns: [1, 3],
+  };
+  validateClips([clip]);
+  assert.throws(() =>
+    validateClips([clip, { ...clip, id: "b", file: "b.mp4" }]),
+  );
+  for (const c of [
+    { returns: [6] },
+    { returns: [0, 0] },
+    { file: "../bad.mp4" },
+    { move: "invalid" },
+  ])
+    assert.throws(() => validateClips([{ ...clip, ...c }]));
+});

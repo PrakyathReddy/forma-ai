@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { Camera } from "./Camera";
 import { moves, type Lang } from "./domain";
-import { ask, quiet, speak } from "./voice";
+import { ask, quiet, speak, speakAndWait } from "./voice";
 import { Photo } from "./Photo";
 import { repText, type Log } from "./memory";
 import { AdjustWorkout } from "./AdjustWorkout";
@@ -171,7 +171,7 @@ export function Session({
   const active = stage === "go" || stage === "rest";
   const measuring = item.id === 0 || item.id === 1;
   const signal =
-    tracking && stage === "go"
+    cam && tracking && stage === "go"
       ? fast
         ? "fast"
         : summarizeMotion(samples)?.cue
@@ -180,6 +180,11 @@ export function Session({
   const checking =
     stage === "check" && check && check.lang === lang && handsFree && canReply;
   const controls = handsFree && canReply && cam;
+  const question =
+    controls && (signal === "range" || signal === "pace")
+      ? prompts(lang).question(signal, work)
+      : undefined;
+  const correction = signal && (question ?? feedback[lang][signal]);
   const frame = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (active && cam && !blocked)
@@ -285,8 +290,15 @@ export function Session({
     const timer = window.setInterval(() => setNow(Date.now()), 300);
     return () => clearInterval(timer);
   }, [deadline, stage]);
+  useLayoutEffect(() => {
+    if (stage !== "go") {
+      completions.current = [];
+      lastRep.current = 0;
+      setFast(false);
+      setSamples((list) => (list.length ? [] : list));
+    }
+  }, [stage]);
   useEffect(() => {
-    if (stage !== "go") completions.current = [];
     if (!canReply && handsFree) {
       setHandsFree(false);
       setCam(false);
@@ -317,7 +329,7 @@ export function Session({
     index,
     count,
   ]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     setWarn(false);
     if (!expired && voice && !blocked && !document.hidden) {
       const line = acknowledgement.current;
@@ -327,17 +339,40 @@ export function Session({
     }
     return quiet;
   }, [stage, voice, lang, cue, index, blocked, expired]);
-  useEffect(() => {
-    if (signal && voice && !blocked && !document.hidden) {
-      if (handsFree && canReply && signal !== "fast") {
-        openCheck(signal);
-        return;
-      }
-      void addVoice(feedback[lang][signal]);
-      return quiet;
-    }
-  }, [signal, lang, voice, blocked, handsFree, canReply]);
-  function openCheck(reason: CheckInReason) {
+  // Count through a movement question with the mic off. The next measured
+  // rep may resolve it before the network responds or while speech plays.
+  // Keep the same job across ticks and repeated evidence of the same change.
+  useLayoutEffect(() => {
+    if (
+      !signal ||
+      !correction ||
+      !voice ||
+      blocked ||
+      expired ||
+      document.hidden
+    )
+      return;
+    const job = new AbortController();
+    void speakAndWait(correction, lang, job.signal)
+      .then(() => {
+        if (question && signal !== "fast" && !job.signal.aborted)
+          openCheck(signal, question);
+      })
+      .catch((error) => {
+        if (job.signal.aborted || error?.name === "AbortError") return;
+        if (question)
+          decide({
+            kind: "pause",
+            off: true,
+            message:
+              "Voice playback failed. Check your sound or use the controls below.",
+          });
+        else setWarn(true);
+      });
+    // Abort only this utterance. A gesture or a new set can already own audio.
+    return () => job.abort();
+  }, [signal, correction, question, lang, voice, blocked, expired]);
+  function openCheck(reason: CheckInReason, spokenQuestion?: string) {
     if (
       !canReply ||
       document.hidden ||
@@ -347,7 +382,12 @@ export function Session({
     quiet();
     setCheckBack(false);
     setNotice("");
-    setCheck({ reason, lang, pace: estimatePace(completions.current) });
+    setCheck({
+      reason,
+      lang,
+      spokenQuestion,
+      pace: estimatePace(completions.current),
+    });
     setSamples([]);
     setFast(false);
     setHandsFree(true);
@@ -718,7 +758,7 @@ export function Session({
                 aria-live="polite"
                 lang={lang}
               >
-                {signal ? feedback[lang][signal] : cue}
+                {correction || cue}
               </p>
             )}
             {stage === "ready" && (
@@ -865,7 +905,8 @@ export function Session({
                         <>
                           <div className="row">
                             <b>
-                              <MicOff size={16} /> Hands-free · Mic off
+                              <MicOff size={16} />{" "}
+                              {question ? "Counting" : "Hands-free"} · Mic off
                             </b>
                             <button
                               className="link"

@@ -3,7 +3,11 @@ import { checkInterruptions } from "./interruptions.mjs";
 import { checkMovement } from "./movement.mjs";
 import { checkHandPractice } from "./handPractice.mjs";
 import { checkVoicePrivacy } from "./voicePrivacy.mjs";
-import { checkHandsFree, checkVoiceDecisions } from "./handsFree.mjs";
+import {
+  checkAdaptiveCues,
+  checkHandsFree,
+  checkVoiceDecisions,
+} from "./handsFree.mjs";
 import { checkHabits } from "./habits.mjs";
 import { chromium } from "@playwright/test";
 import assert from "node:assert/strict";
@@ -110,6 +114,7 @@ try {
   await Promise.all([
     checkVoicePrivacy(browser, app, { width: 390, height: 844 }),
     checkVoiceDecisions(browser, app),
+    checkAdaptiveCues(browser, app),
     checkHandsFree(browser, app, { width: 390, height: 844 }),
   ]);
 } finally {

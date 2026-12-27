@@ -11,6 +11,8 @@ export type CheckIn = {
   reason: CheckInReason;
   pace?: number;
   lang: Lang;
+  // A movement question can finish while the rep counter is still live.
+  spokenQuestion?: string;
 };
 export type Turn = {
   phase: "speaking" | "opening" | "listening" | "transcribing" | "planning";
@@ -50,7 +52,7 @@ const timedSignal = (signal: AbortSignal) =>
 // draft leaves this conversation except the current request for interpretation.
 export async function runCheckIn(
   work: Workout,
-  { reason, lang, pace }: CheckIn,
+  { reason, lang, pace, spokenQuestion }: CheckIn,
   signal: AbortSignal,
   show: (turn: Turn) => void,
 ): Promise<Decision> {
@@ -106,8 +108,12 @@ export async function runCheckIn(
       const view = { line, heard, offer, pace: offerPace(), deadline };
       failure =
         "Voice playback failed. Check your sound or use the controls below.";
-      show({ ...view, phase: "speaking" });
-      await speakAndWait(line, lang, signal);
+      // Only the exact movement question that finished playing may hand
+      // over directly to listening. A request to repeat still plays it.
+      if (turn !== 0 || action !== "rest" || spokenQuestion !== line) {
+        show({ ...view, phase: "speaking" });
+        await speakAndWait(line, lang, signal);
+      }
       ensureActive();
       if (outOfTime()) return pause(noTime);
       failure =

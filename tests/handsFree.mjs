@@ -63,7 +63,7 @@ async function simulateDevices(page, live) {
   );
 }
 
-async function squat(page, depth) {
+async function squat(page, depth, hold = 430) {
   // Wait for the actual frame processor, never click a rep button.
   await page.evaluate((angle) => {
     window.knee = angle;
@@ -72,12 +72,210 @@ async function squat(page, depth) {
     .locator(".camera span")
     .filter({ hasText: new RegExp(depth + "°") })
     .waitFor();
-  await page.waitForTimeout(430);
+  await page.waitForTimeout(hold);
   await page.evaluate(() => {
     window.knee = 175;
   });
   await page.locator(".camera span").filter({ hasText: /175°/ }).waitFor();
   await page.waitForTimeout(230);
+}
+
+// Keep a microphone audit and exercise real browser playback, including
+// cancellation while fetching and while playing an extended silent WAV.
+export async function checkAdaptiveCues(browser, app) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  page.setDefaultTimeout(7000);
+  const errors = [],
+    corrections = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const longPrompt = Buffer.concat([prompt, Buffer.alloc(16_000 * 15)]);
+  longPrompt.writeUInt32LE(longPrompt.length - 8, 4);
+  longPrompt.writeUInt32LE(longPrompt.length - 44, 40);
+  let release;
+  const holdFirst = new Promise((resolve) => {
+    release = resolve;
+  });
+  const micCount = () => page.evaluate(() => window.opened.length);
+  const playing = () =>
+    page.waitForFunction(
+      () => window.lastAudio.duration > 1 && !window.lastAudio.paused,
+    );
+  const count = () => page.locator(".tally b").innerText();
+  const pauseButton = page.getByRole("button", { name: "Pause", exact: true });
+  try {
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "forma.plan",
+        JSON.stringify({
+          title: "Range check",
+          rounds: 1,
+          items: [
+            { id: 0, reps: 25 },
+            { id: 4, reps: 6 },
+          ],
+        }),
+      );
+      const play = HTMLAudioElement.prototype.play;
+      HTMLAudioElement.prototype.play = function () {
+        window.lastAudio = this;
+        return play.call(this);
+      };
+      const send = window.fetch;
+      window.fetch = (url, init) => {
+        if (url === "/api/speak") window.lastSpeech = init.signal;
+        return send(url, init);
+      };
+    });
+    await page.route("**/api/**", async (route) => {
+      const req = route.request();
+      if (req.url().endsWith("/listen"))
+        return route.fulfill({ json: { text: "continue" } });
+      if (!req.url().endsWith("/speak")) {
+        errors.push("Unexpected API call");
+        return route.abort();
+      }
+      const line = req.postDataJSON().text;
+      const correction =
+        line.includes("30-second break") ||
+        line.includes("slower, controlled pace");
+      if (correction) {
+        corrections.push(line);
+        if (corrections.length === 1) await holdFirst;
+      }
+      return route.fulfill({
+        contentType: "audio/wav",
+        body: correction ? longPrompt : prompt,
+      });
+    });
+    await page.goto(app);
+    await simulateDevices(page, false);
+    await page
+      .getByRole("button", { name: "Start hands-free", exact: true })
+      .click();
+    await pauseButton.waitFor();
+    await page.locator(".camera span").filter({ hasText: /175°/ }).waitFor();
+    await page.waitForTimeout(350);
+
+    // Two smaller movements, then a recovery before synthesis finishes.
+    for (const angle of [75, 75, 75, 110, 110]) await squat(page, angle);
+    assert.equal(corrections.length, 1);
+    assert.equal(await micCount(), 1);
+    await squat(page, 75);
+    await page.waitForFunction(() => window.lastSpeech.aborted);
+    release();
+    assert.equal(await count(), "6");
+    assert.equal(await page.locator(".pace").count(), 0);
+
+    // Same issue again. This time the next full rep should interrupt playback.
+    for (const angle of [110, 110]) await squat(page, angle);
+    await playing();
+    assert.equal(corrections.length, 2);
+    await squat(page, 75);
+    assert.ok(
+      await page.evaluate(
+        () => window.lastAudio.paused && !window.lastAudio.ended,
+      ),
+    );
+    assert.equal(await count(), "9");
+    assert.equal(await micCount(), 1);
+
+    // Slow reps, then a lost view. Discard the old comparison completely.
+    for (let i = 0; i < 2; i++) await squat(page, 75, 1200);
+    await playing();
+    assert.match(corrections[2], /longer/);
+    await page.evaluate(() => {
+      window.knee = null;
+    });
+    await page.waitForFunction(() => window.lastAudio.paused);
+    assert.equal(await page.locator(".pace").count(), 0);
+    assert.equal(await micCount(), 1);
+    await page.evaluate(() => {
+      window.knee = 175;
+    });
+    await page.locator(".camera span").filter({ hasText: /175°/ }).waitFor();
+    await page.waitForTimeout(350);
+
+    // Count one more small rep during speech. The completed question opens
+    // exactly one reply window with the updated count and no second playback.
+    for (const angle of [75, 75, 75, 110, 110, 110]) await squat(page, angle);
+    await playing();
+    assert.equal(await count(), "17");
+    assert.equal(await micCount(), 1);
+    await page.evaluate(() => {
+      window.lastAudio.currentTime = window.lastAudio.duration - 0.1;
+    });
+    await page.locator('[data-phase="listening"]').waitFor();
+    await page.getByText("17 reps counted", { exact: true }).waitFor();
+    assert.equal(await micCount(), 2);
+    assert.equal(corrections.length, 4);
+    await pauseButton.waitFor();
+    await page.waitForTimeout(350);
+
+    // Thumbs down must stop immediately, even mid-correction.
+    for (const angle of [75, 75, 75, 110, 110]) await squat(page, angle);
+    await playing();
+    await page.evaluate(() => {
+      window.commandGesture = "Thumb_Down";
+    });
+    await page.getByRole("heading", { name: "Workout ended" }).waitFor();
+    assert.equal(await micCount(), 2);
+    assert.ok(
+      await page.evaluate(
+        () => window.lastAudio.paused && !window.lastAudio.ended,
+      ),
+    );
+    const [log] = await page.evaluate(() =>
+      JSON.parse(localStorage["forma.activity"]),
+    );
+    assert.equal(log.camera, 22);
+    assert.equal(log.complete, false);
+
+    // Outside hands-free mode a pace reminder also stops when the next
+    // reverse lunge slows down, without opening the microphone.
+    for (const name of [
+      "Back to studio",
+      "Start workout",
+      "Begin set",
+      "Log all 25 reps",
+      "Skip rest",
+      "Use camera to count",
+    ])
+      await page.getByRole("button", { name, exact: true }).click();
+    await page
+      .locator(".camera span")
+      .filter({ hasText: /Tracking movement/ })
+      .waitFor();
+    await page.waitForTimeout(350);
+    for (const hold of [380, 380, 1200]) {
+      if (hold > 1000) {
+        await playing();
+        assert.match(corrections.at(-1), /slower/);
+      }
+      await page.evaluate(() => {
+        window.knee = 85;
+      });
+      await page.waitForTimeout(hold);
+      await page.evaluate(() => {
+        window.knee = 175;
+      });
+      await page.waitForTimeout(330);
+    }
+    assert.equal(await count(), "3");
+    assert.equal(await page.locator(".pace").count(), 0);
+    assert.ok(
+      await page.evaluate(
+        () => window.lastAudio.paused && !window.lastAudio.ended,
+      ),
+    );
+    assert.equal(await micCount(), 2);
+    assert.deepEqual(errors, []);
+    console.log(
+      "Hands-free recovery cancels delayed and playing cues, tracking loss resets, one reply window, local stop wins",
+    );
+  } finally {
+    release();
+    await page.close();
+  }
 }
 
 export async function checkHandsFree(

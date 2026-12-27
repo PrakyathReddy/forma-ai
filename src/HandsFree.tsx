@@ -90,7 +90,7 @@ export function HandsFree({
     };
   }, [work, check]);
 
-  const phase = turn?.phase ?? "speaking";
+  const phase = turn?.phase ?? (check.spokenQuestion ? "opening" : "speaking");
   const closing = check.reason === "handAgain";
   const recording = phase === "listening";
   const offer = turn?.offer;
