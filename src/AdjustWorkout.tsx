@@ -9,7 +9,7 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import { moves, type Lang } from "./domain";
+import { moves, htmlLang, type Lang } from "./domain";
 import { durationSeconds, type Limits } from "./backup";
 import { durationText, repText } from "./memory";
 import { adjust, quiet, speak, type Adjustment } from "./voice";
@@ -256,7 +256,9 @@ export function AdjustWorkout({
       {review && !pending && !error && (
         <div className="review-change">
           {review.question && <small>“{review.question}”</small>}
-          {review.result.reply && <p lang={lang}>{review.result.reply}</p>}
+          {review.result.reply && (
+            <p lang={htmlLang(lang)}>{review.result.reply}</p>
+          )}
           {kind === "adjust" && (
             <>
               {plan ? (

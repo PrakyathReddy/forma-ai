@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import {
   initial,
+  htmlLang,
   languages,
   minutes,
   moves,
@@ -68,11 +69,14 @@ import {
   type Backup,
 } from "./memory";
 import { Photo } from "./Photo";
+import { MovementGuide } from "./MovementGuide";
 import { quiet } from "./voice";
 import "@fontsource-variable/manrope";
+import "@fontsource/anton/latin-400.css";
 import "./style.css";
 import "./habits.css";
 import "./training.css";
+import "./studio.css";
 
 const read = <T,>(key: string, defaultValue: T): T => {
   try {
@@ -274,6 +278,7 @@ function Editor({ plan, apply }: { plan: Plan; apply: (p: Plan) => void }) {
   );
 }
 function App() {
+  const [group, filter] = useState("All");
   const [page, go] = useState(0),
     [modal, show] = useState<
       number | "settings" | "edit" | "backup" | "replace" | null
@@ -357,6 +362,7 @@ function App() {
     else setVoice(enabled);
   }
   function navigate(destination: number) {
+    if (destination !== 1) filter("All");
     quiet();
     if (session) {
       setPaused(recover(snapshot.current, logs));
@@ -494,7 +500,7 @@ function App() {
   const langSelect = (
     <label className="language">
       <Globe2 size={17} />
-      <span lang={lang}>{languages[lang]}</span>
+      <span lang={htmlLang(lang)}>{languages[lang]}</span>
       <ChevronDown size={15} />
       <select
         aria-label="Coaching language"
@@ -505,7 +511,7 @@ function App() {
         }}
       >
         {Object.entries(languages).map(([code, name]) => (
-          <option key={code} value={code} lang={code}>
+          <option key={code} value={code} lang={htmlLang(code)}>
             {name}
           </option>
         ))}
@@ -514,7 +520,7 @@ function App() {
   );
   return (
     <>
-      <header>
+      <header className={running ? "in-workout" : undefined}>
         <div className="wrap header">
           <button
             className="brand"
@@ -573,18 +579,16 @@ function App() {
           />
         ) : (
           <>
-            <div className="row intro">
+            <div
+              className={
+                "row intro" + (page === 0 && !resting ? " welcome" : "")
+              }
+            >
               {page === 0 && !resting ? (
                 <div>
                   <h1>
                     Precision personal training. <em>Completely hands-free.</em>
                   </h1>
-                  <p>
-                    Forma sees how you move, listens to how you feel, and adapts
-                    to your goals. Powered by biomechanics and conversational
-                    AI, your coaching evolves with you, rep by rep, session by
-                    session.
-                  </p>
                 </div>
               ) : (
                 <h1>{["Workout studio", "Exercises", "Activity"][page]}</h1>
@@ -627,6 +631,53 @@ function App() {
                 ) : (
                   <>
                     <section className="hero">
+                      <svg
+                        className="cover"
+                        viewBox="0 0 852 363"
+                        preserveAspectRatio="xMidYMid slice"
+                        aria-hidden="true"
+                      >
+                        <image
+                          href="/strength.jpg"
+                          width="852"
+                          height="363"
+                          preserveAspectRatio="none"
+                        />
+                        <g className="joint-print" fill="none">
+                          <path
+                            d="M700 269 665 153 629 222 538 154"
+                            stroke="currentColor"
+                            strokeWidth="1.3"
+                          />
+                          <path
+                            d="M603 203 A32 32 0 0 1 644 193 L629 222Z"
+                            fill="currentColor"
+                            fillOpacity=".22"
+                          />
+                          <path
+                            d="M603 203 A32 32 0 0 1 644 193"
+                            stroke="currentColor"
+                            strokeWidth="1.7"
+                          />
+                          {[
+                            [700, 269],
+                            [665, 153],
+                            [629, 222],
+                            [538, 154],
+                          ].map(([x, y]) => (
+                            <g key={x}>
+                              <circle
+                                cx={x}
+                                cy={y}
+                                r="7"
+                                stroke="currentColor"
+                                strokeOpacity=".8"
+                              />
+                              <circle cx={x} cy={y} r="3" fill="currentColor" />
+                            </g>
+                          ))}
+                        </g>
+                      </svg>
                       <div className="eyebrow">
                         <span className="dash" />
                         TODAY’S WORKOUT
@@ -650,23 +701,26 @@ function App() {
                         </span>
                       </div>
                       <div className="workout-start">
-                        <button className="primary" onClick={() => start()}>
-                          <Play size={17} fill="currentColor" /> Start workout
-                        </button>
                         {voice && (
                           <button
-                            className="secondary"
+                            className="primary"
                             aria-describedby="studio-consent"
                             onClick={() => start(undefined, true)}
                           >
                             <Mic size={17} /> Start hands-free
                           </button>
                         )}
+                        <button
+                          className={voice ? "secondary" : "primary"}
+                          onClick={() => start()}
+                        >
+                          <Play size={16} fill="currentColor" /> Start workout
+                        </button>
                       </div>
                       {voice && (
                         <small id="studio-consent">
-                          Hands-free uses your camera. Sarvam processes mic
-                          replies for up to 8 seconds after each prompt.
+                          Camera stays on device. Sarvam processes voice replies
+                          for up to 8 seconds after each prompt.
                         </small>
                       )}
                     </section>
@@ -713,16 +767,30 @@ function App() {
                       key={id}
                       onClick={() => show(id)}
                     >
-                      <span className="index">0{i + 1}</span>
+                      <span className="index">
+                        {String(i + 1).padStart(2, "0")}
+                      </span>
                       <Photo id={id} />
                       <span className="desc">
                         <b>{moves[id].name}</b>
-                        <small>{moves[id].group}</small>
+                        <small>
+                          {moves[id].group} · {moves[id].view} view
+                        </small>
                       </span>
                       <span>{repText(reps)}</span>
-                      <ChevronRight size={18} />
+                      <Play aria-label="Movement guide" size={15} />
                     </button>
                   ))}
+                  <div className="plan-footer">
+                    <span>
+                      {repText(
+                        plan.items.reduce((sum, it) => sum + it.reps, 0) *
+                          plan.rounds,
+                      )}{" "}
+                      total
+                    </span>
+                    <span>30s rest between sets</span>
+                  </div>
                 </section>
                 <div className="side">
                   {week}
@@ -743,6 +811,23 @@ function App() {
             )}
             {page === 1 && (
               <main className="library">
+                <div
+                  className="filters"
+                  role="group"
+                  aria-label="Filter exercises"
+                >
+                  {["All", ...new Set(moves.map((move) => move.group))].map(
+                    (label) => (
+                      <button
+                        key={label}
+                        aria-pressed={group === label}
+                        onClick={() => filter(label)}
+                      >
+                        {label}
+                      </button>
+                    ),
+                  )}
+                </div>
                 <button
                   className="panel hand-link"
                   aria-label="Hand test"
@@ -760,24 +845,27 @@ function App() {
                   </span>
                   <ChevronRight size={19} />
                 </button>
-                {moves.map((m, i) => (
-                  <button className="panel" key={i} onClick={() => show(i)}>
-                    <Photo id={i} />
-                    <div className="row">
-                      <div className="desc">
-                        <b>{m.name}</b>
-                        <small>
-                          {m.group} · {m.view} view
-                        </small>
-                      </div>
-                      <ArrowUpRight size={19} />
-                    </div>
-                  </button>
-                ))}
+                {moves.map(
+                  (m, i) =>
+                    (group === "All" || group === m.group) && (
+                      <button className="panel" key={i} onClick={() => show(i)}>
+                        <Photo id={i} />
+                        <div className="row">
+                          <div className="desc">
+                            <b>{m.name}</b>
+                            <small>
+                              {m.group} · {m.view} view
+                            </small>
+                          </div>
+                          <Play size={18} />
+                        </div>
+                      </button>
+                    ),
+                )}
               </main>
             )}
             {page === 2 && (
-              <main className="layout">
+              <main className="layout activity">
                 <section className="panel history">
                   <h2>Workout history</h2>
                   {writeFailed && (
@@ -836,7 +924,13 @@ function App() {
       </div>
       <dialog
         ref={dialog}
-        className={modal === "backup" ? "backup-dialog" : undefined}
+        className={
+          modal === "backup"
+            ? "backup-dialog"
+            : typeof modal === "number"
+              ? "study-dialog"
+              : undefined
+        }
         aria-label={
           modal === "replace"
             ? "Paused workout"
@@ -1004,7 +1098,7 @@ function App() {
           {typeof modal === "number" && (
             <>
               <h2>{moves[modal].name}</h2>
-              <Photo id={modal} />
+              <MovementGuide key={modal} id={modal} />
               <b>
                 {moves[modal].group} · {moves[modal].view} view
               </b>

@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { ask, quiet, speak } from "./voice";
 import { useMicrophone } from "./useMicrophone";
-import { moves, minutes, type Lang, type Plan } from "./domain";
+import { moves, minutes, htmlLang, type Lang, type Plan } from "./domain";
 import {
   contextFor,
   durationText,
@@ -203,7 +203,7 @@ export function Coach({
       {answer ? (
         <section className="reply" aria-live="polite">
           <small>{question}</small>
-          <p lang={lang}>
+          <p lang={htmlLang(lang)}>
             {answer}{" "}
             <button
               aria-label="Play reply"
@@ -302,7 +302,7 @@ export function Coach({
                 ? question
                 : draft
                   ? "Adjust your backup · Try “Just 90 seconds”"
-                  : "“I’m home late. Five quiet minutes?”"}
+                  : "Or type a request"}
           </p>
         </div>
       )}
@@ -316,6 +316,36 @@ export function Coach({
           <Mic size={14} />
           Speak again
         </button>
+      )}
+      {!draft && !answer && !busy && !recording && (
+        <>
+          <div className="shortcut-label">
+            What would you like to change today?
+          </div>
+          <div
+            className="shortcuts"
+            role="group"
+            aria-label="Coach suggestions"
+          >
+            {[
+              ["5 minutes", "I have five minutes. Make a shorter workout."],
+              ["No jumping", "Keep it quiet today. No jumping, please."],
+              ["Standing only", "I only have space for standing exercises."],
+            ].map(([name, example]) => (
+              <button
+                type="button"
+                key={name}
+                aria-label={"Use suggestion · " + name}
+                onClick={() => {
+                  setText(example);
+                  field.current?.focus();
+                }}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+        </>
       )}
       <form
         className="ask"

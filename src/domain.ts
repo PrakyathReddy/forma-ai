@@ -12,6 +12,8 @@ export const languages = {
   "od-IN": "ଓଡ଼ିଆ",
 };
 export type Lang = keyof typeof languages;
+// HTML uses the BCP 47 language tag. Sarvam requests keep the API code.
+export const htmlLang = (code: string) => (code === "od-IN" ? "or-IN" : code);
 export const moves = [
   {
     name: "Bodyweight squats",

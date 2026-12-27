@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { motionTracker, type MotionRep } from "./motion";
+import type { MotionRep } from "./motion";
+import { calibratedTracker, type Alignment } from "./calibration";
+import { framingSpeech } from "./framingCopy";
+import { poseOverlay } from "./poseOverlay";
 import { maxFrameGapMs } from "./tracker";
 import { handTestId, moves } from "./domain";
 import { handTracker } from "./hand";
 import { gestureControl, type GestureControl } from "./gestureControl";
 import type { GestureRecognizer as HandDetector } from "@mediapipe/tasks-vision";
-import { CameraOff } from "lucide-react";
+import { CameraOff, ScanLine, CircleCheck } from "lucide-react";
 type Detector = import("@mediapipe/tasks-vision").PoseLandmarker | HandDetector;
 export function Camera({
   id,
@@ -13,7 +16,8 @@ export function Camera({
   counting,
   resetKey,
   onRep,
-  onTracking,
+  onAlignment,
+  mode = "preview",
   onControl,
   onReady,
   onFailure,
@@ -23,7 +27,8 @@ export function Camera({
   counting: boolean;
   resetKey: string;
   onRep: (sample?: MotionRep) => void;
-  onTracking?: (available: boolean) => void;
+  onAlignment?: (state: Alignment | null) => void;
+  mode?: "preview" | "setup" | "paused";
   onControl?: (action: GestureControl) => void;
   onReady?: () => void;
   onFailure?: () => void;
@@ -34,8 +39,13 @@ export function Camera({
   // Preview, pauses and set changes invalidate partial reps. Keep the
   // detector and stream alive when only the counting state changes.
   const track = useMemo(
-    () => ({ pose: motionTracker(id), hand: handTracker() }),
-    [id, resetKey, active, counting],
+    () => ({
+      pose: calibratedTracker(id, counting),
+      hand: handTracker(),
+      notified: false,
+      draw: poseOverlay(),
+    }),
+    [id, resetKey, active, counting, mode],
   );
   const props = {
     id,
@@ -43,7 +53,8 @@ export function Camera({
     counting,
     track,
     onRep,
-    onTracking,
+    onAlignment,
+    mode,
     onControl,
     onReady,
     onFailure,
@@ -53,6 +64,7 @@ export function Camera({
   const [note, setNote] = useState("Opening camera…");
   const [bad, setBad] = useState(false);
   const [limited, setLimited] = useState(false);
+  const [alignment, setAlignment] = useState<Alignment | null>(null);
   useEffect(() => {
     let done = false,
       stream: MediaStream | undefined,
@@ -62,16 +74,17 @@ export function Camera({
     const v = video.current!,
       c = canvas.current!,
       ctx = c.getContext("2d")!;
-    let available = false;
-    function report(next: boolean) {
+    let available: Alignment | null = null;
+    function report(next: Alignment | null) {
       if (available === next) return;
       available = next;
       if (!next) ctx.clearRect(0, 0, c.width, c.height);
-      current.current.onTracking?.(next);
+      setAlignment(next);
+      current.current.onAlignment?.(next);
     }
     const release = () => {
       done = true;
-      report(false);
+      report(null);
       stream?.getTracks().forEach((t) => {
         t.removeEventListener("ended", lost);
         t.stop();
@@ -130,10 +143,7 @@ export function Camera({
               numPoses: 1,
             });
         if (done) return release();
-        const connections = hand
-          ? GestureRecognizer.HAND_CONNECTIONS
-          : PoseLandmarker.POSE_CONNECTIONS;
-        if (current.current.active && !document.hidden)
+        if (hand && current.current.active && !document.hidden)
           current.current.onReady?.();
         let last = -1,
           videoTime = -1,
@@ -172,16 +182,17 @@ export function Camera({
               track,
               onRep,
               onControl,
+              mode,
             } = current.current;
             if (!active || document.hidden) {
-              report(false);
+              report(null);
               setNote("Tracking paused");
               return;
             }
             if (t - last < 50) return;
             if (v.readyState < 2 || v.currentTime === videoTime) {
               if (t - last > maxFrameGapMs) {
-                report(false);
+                report(null);
                 setNote("Waiting for camera frames…");
               }
               return;
@@ -232,7 +243,17 @@ export function Camera({
             if (held) {
               // Discard a partial cycle as soon as a command pose appears.
               if (hand) track.hand(undefined, undefined, t);
-              else track.pose([], t);
+              else {
+                track.draw(
+                  ctx,
+                  [],
+                  move,
+                  track.pose([], t, c.width, c.height),
+                  t,
+                  true,
+                );
+                report(null);
+              }
               setNote(
                 held.latched ? "Release gesture" : "Hold to " + held.action,
               );
@@ -245,7 +266,6 @@ export function Camera({
                 result.handedness[0]?.[0]?.categoryName,
                 t,
               );
-              report(visible);
               if (counting && frame.rep) onRep();
               setNote(
                 !counting
@@ -258,30 +278,45 @@ export function Camera({
                         reopen: "Open your hand again",
                       }[frame.step],
               );
+            } else if (mode === "paused") {
+              report(null);
+              setNote("Counting paused");
             } else {
-              const frame = track.pose(pts, t);
-              report(frame.available);
+              const frame = track.pose(pts, t, c.width, c.height);
+              track.draw(ctx, pts, move, frame, t, true);
+              report(frame.status);
+              const ready = frame.status === "ready";
+              if (ready && mode === "setup" && !track.notified) {
+                track.notified = true;
+                current.current.onReady?.();
+              }
               if (counting && frame.rep) onRep(frame.sample);
+              const hint =
+                frame.status === "steady"
+                  ? "Hold still for a moment"
+                  : framingSpeech("en-IN", move, frame.status);
               setNote(
-                !frame.available
-                  ? moves[move].view + " view · Step fully into frame"
-                  : counting && frame.needsStart
-                    ? "Return to the starting position to count"
-                    : frame.angleDeg == null
-                      ? "Tracking movement"
-                      : "Tracking movement · " +
-                        (move === 0 ? "Knee" : "Elbow") +
-                        " ~" +
-                        frame.angleDeg +
-                        "°",
+                !ready
+                  ? frame.status === "empty"
+                    ? moves[move].view + " view · Step fully into frame"
+                    : hint
+                  : (counting ? "Tracking movement" : "Camera ready") +
+                      (frame.angleDeg == null
+                        ? ""
+                        : " · " +
+                          (move === 0 ? "Knee" : "Elbow") +
+                          " ~" +
+                          frame.angleDeg +
+                          "°"),
               );
+              if (!ready || !counting) drawGuide(ctx, frame.progress);
             }
+            if (!hand) return;
             ctx.lineWidth = 4;
-            ctx.strokeStyle = "#ff7641";
+            ctx.strokeStyle = "#d3fa58";
             ctx.fillStyle = "#fff";
-            for (const { start, end } of connections) {
+            for (const { start, end } of GestureRecognizer.HAND_CONNECTIONS) {
               if (
-                (!hand && (start < 11 || end < 11)) ||
                 !pts[start] ||
                 !pts[end] ||
                 pts[start].visibility < 0.55 ||
@@ -311,14 +346,58 @@ export function Camera({
     return release;
   }, [hand]);
   return (
-    <div className="camera">
+    <div className="camera" data-alignment={alignment ?? undefined}>
       <video muted playsInline ref={video} />
       <canvas ref={canvas} />
-      <span>
+      <span aria-hidden="true">
         {bad && <CameraOff size={16} />}
+        {alignment &&
+          (alignment === "ready" ? (
+            <CircleCheck size={17} />
+          ) : (
+            <ScanLine size={17} />
+          ))}
         {note}
         {limited && onControl && !bad && " · Hand controls unavailable"}
       </span>
+      <div className="spoken-status" role="status">
+        {alignment === "ready"
+          ? counting
+            ? "Tracking movement"
+            : "Camera ready"
+          : note}
+        {limited && onControl && !bad && " · Hand controls unavailable"}
+      </div>
     </div>
   );
+}
+
+// Paint in the video coordinate system. The preview can be letterboxed.
+function drawGuide(ctx: CanvasRenderingContext2D, progress: number) {
+  const { width: w, height: h } = ctx.canvas;
+  const unit = Math.min(w, h),
+    d = unit * 0.04,
+    len = unit * 0.08;
+  ctx.save();
+  ctx.strokeStyle = progress === 1 ? "#d3fa58" : "#fff";
+  ctx.lineWidth = Math.max(2, unit * 0.005);
+  ctx.lineCap = "round";
+  for (const i of [-1, 1])
+    for (const j of [-1, 1]) {
+      const x = i > 0 ? d : w - d,
+        y = j > 0 ? d : h - d;
+      ctx.beginPath();
+      ctx.moveTo(x + i * len, y);
+      ctx.lineTo(x, y);
+      ctx.lineTo(x, y + j * len);
+      ctx.stroke();
+    }
+  if (progress > 0) {
+    ctx.strokeStyle = "#d3fa58";
+    ctx.beginPath();
+    ctx.moveTo(w / 2 - unit * 0.18 * progress, d);
+    ctx.lineTo(w / 2 + unit * 0.18 * progress, d);
+    ctx.stroke();
+  }
+  ctx.restore();
 }

@@ -14,7 +14,12 @@ import {
 } from "./score-movement.mjs";
 
 const [move, file, begin, finish, expected] = process.argv.slice(2);
-const benchmark = move === "--benchmark";
+const calibrated = move === "--calibration";
+const benchmark = move === "--benchmark" || calibrated;
+assert.ok(
+  !calibrated || file,
+  "Provide the local directory of benchmark clips.",
+);
 const fixture = (name) =>
   new URL("./fixtures/" + name + ".json", import.meta.url);
 const loadJSON = async (path) => JSON.parse(await readFile(path, "utf8"));
@@ -90,7 +95,7 @@ if (benchmark && !file) {
       await page.goto(app.href);
       assert.equal(new URL(page.url()).origin, app.origin);
       const stats = await page.evaluate(
-        async ({ exerciseId, start, end, fps }) => {
+        async ({ exerciseId, start, end, fps, calibrated }) => {
           const { motionTracker } = await import("/src/motion.ts");
           const { FilesetResolver, PoseLandmarker } =
             await import("/node_modules/@mediapipe/tasks-vision/vision_bundle.mjs");
@@ -112,7 +117,11 @@ if (benchmark && !file) {
           canvas.width = video.videoWidth;
           canvas.height = video.videoHeight;
           const ctx = canvas.getContext("2d");
-          const tracker = motionTracker(exerciseId);
+          const tracker = calibrated
+            ? (await import("/src/calibration.ts")).calibratedTracker(
+                exerciseId,
+              )
+            : motionTracker(exerciseId);
           const pose = await PoseLandmarker.createFromOptions(
             await FilesetResolver.forVisionTasks("/wasm"),
             {
@@ -146,9 +155,15 @@ if (benchmark && !file) {
                   visibility:
                     x >= 0 && x <= 1 && y >= 0 && y <= 1 ? visibility : 0,
                 })) || [];
-              const reading = tracker(points, t * 1000);
+              const reading = tracker(
+                points,
+                t * 1000,
+                canvas.width,
+                canvas.height,
+              );
               frames++;
-              if (!reading.available) missing++;
+              if (calibrated ? reading.status !== "ready" : !reading.available)
+                missing++;
               if (reading.rep) times.push(+t.toFixed(2));
               if (reading.sample) measured++;
             }
@@ -170,6 +185,7 @@ if (benchmark && !file) {
           start: benchmark ? 0 : start,
           end: benchmark || !Number.isFinite(end) ? null : end,
           fps: sampleRate,
+          calibrated,
         },
       );
       await page.close();

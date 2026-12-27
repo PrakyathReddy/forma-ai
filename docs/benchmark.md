@@ -15,6 +15,16 @@ Forma matched **117 of 150 labeled reps** in 39 exercise clips. It missed 33 ret
 
 The [scorer](../tests/score-movement.mjs) pairs a detection with at most one labeled return within ±0.60 seconds in the same clip, in time order. On this set, recall was 117/150 (78%) and precision was 117/118 (99.2%). Counts agreed in 23 of 39 exercise clips. Timing agreed for every rep in 22. For example, the hand-release push-up in `pu11` registered at 1.47 s. The visual label was 2.54 s. The count was one in both cases, but the early detection and missed return both matter.
 
+## Camera calibration
+
+The table above preserves the original detector run. We subsequently used the same recordings to tune the camera check. Requiring a long, stationary hold during a workout lost fast jumping jacks. The hands-free start now waits for 450 ms of stable positioning. After an explicit start, the counter can recognize a shorter neutral interval across fresh frames. The [calibration tests](../tests/calibration.test.mjs) cover motion during setup, camera rotation, dropped frames, stance changes and fast take-offs.
+
+Replaying the 43 recordings with the [active counter](../src/calibration.ts) produced **117 matched returns, 33 misses and zero extra detections**. All 117 matched timestamps stayed the same. Only the early hand-release detection in `pu11` disappeared. It still missed the actual return. All four controls stayed at zero. The tight push-up crop and the side-on high knees never reached a usable starting position.
+
+Run `npm run --silent test:calibration -- /path/to/clips > calibrated.json` with the development server running. This uses the same excerpt hashes, sample rate and labels. The 795 unavailable samples in this mode include frames waiting for a valid starting position as well as lost tracking. The original detector's 212 unavailable samples only measure tracking loss.
+
+This is an in-sample regression check. The footage cannot respond to spoken instructions. To measure the benefit of calibration, test whether new participants can correct the camera position, start without touching the screen and retain their first full rep.
+
 ## Where Forma struggled
 
 - A tight push-up crop (`pu03`) hid much of the body and all five reps went uncounted. A fast, traveling side view of high knees (`k1`) cropped the feet and missed all nine. This was the only high-knee clip. A front-facing march still needs separate testing.

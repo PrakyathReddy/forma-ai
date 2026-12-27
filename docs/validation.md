@@ -2,6 +2,12 @@
 
 These checks were run on 27 December 2026. [Try the hand test](https://forma.beyondmatter.ai/?test=hand) without setting up a local project. Choose **Start camera** for a silent test. Open your hand, close it into a loose fist and open it again three times. The test leaves your workout history untouched.
 
+## Camera setup and movement guides
+
+The [setup checks](../tests/calibration.mjs) use synthetic landmarks, microphone access events and audio responses in Chrome. They exercise an empty frame, a bent starting pose, brief occlusion, a stable start, one microphone opening after the question ends, manual fallback and an unattended camera timeout. The [43-clip comparison](benchmark.md#camera-calibration) tests active counting separately.
+
+The [Studio checks](../tests/studio.mjs) passed in Chrome and WebKit across six viewport widths from 320 to 1,440 pixels. They cover exercise filtering, keyboard seeking, play and pause, reduced motion and all six illustrative guides. Automated axe-core checks found no violations of the tested WCAG rules across 11 screens and dialogs in a mobile-sized Chrome window. Physical phones, screen reader use and real participants still need testing.
+
 ## A change of plan with three reps already counted
 
 In the [71-second recording](https://cdn.jsdelivr.net/gh/PrakyathReddy/forma-ai@6b896a9/docs/forma-day-3.mp4), a pause triggers a spoken check-in. The user says they feel a little tired and only have a minute left. Saaras transcribes the mixed Telugu-English request. Sarvam 105B interprets the time limit. Forma keeps the three completed reps, budgets a ten-second rest and proposes two more. Bulbul speaks the offer. Counting resumes after spoken approval. Activity shows a single adjusted workout with five camera reps and zero manual reps. The shorter finish is saved as a backup and survives a reload.

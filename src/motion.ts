@@ -14,6 +14,8 @@ export type MotionRep = { rangeDeg: number; durationMs: number };
 type MotionFrame = {
   available: boolean;
   rep: boolean;
+  atStart?: boolean;
+  joint?: number;
   angleDeg?: number;
   needsStart?: boolean;
   sample?: MotionRep;
@@ -110,7 +112,7 @@ export function motionTracker(id: number) {
       const stage = phase(id, points);
       return stage === "missing"
         ? lost()
-        : { available: true, rep: count(stage, now) };
+        : { available: true, atStart: stage === "ready", rep: count(stage, now) };
     }
     let joint = side(points, locked ?? first);
     if (locked === undefined) {
@@ -137,6 +139,8 @@ export function motionTracker(id: number) {
     }
     const result: MotionFrame = {
       available: true,
+      atStart: stage === "ready" && bendPhase(id, joint.degrees) === "ready",
+      joint: joint.first,
       angleDeg: Math.round(degrees),
       rep: count(stage, now),
     };

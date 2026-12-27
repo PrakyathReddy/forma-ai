@@ -50,8 +50,8 @@
   gap: 7px;
 }
 .banked {
-  background: #f0f6ee;
-  color: #2f5d40;
+  background: var(--tint);
+  color: var(--accent);
   border-radius: 12px;
   padding: 10px 12px;
   font-size: 13px;
@@ -66,7 +66,7 @@
   display: grid;
   gap: 10px;
   border: 1px solid var(--line);
-  background: #f9f9f6;
+  background: var(--raised);
   padding: 14px;
   border-radius: 16px;
   font-size: 13px;
@@ -78,7 +78,7 @@
   color: var(--accent);
 }
 .motion-title span {
-  color: #676862;
+  color: var(--muted);
   font-weight: 650;
   font-size: 12px;
 }
@@ -95,37 +95,37 @@
 }
 .motion-summary small {
   font-size: 11.5px;
-  color: #63645f;
+  color: var(--muted);
 }
 .adjust-open,
 .speak-change {
   min-height: 46px;
   border-radius: 26px;
-  background: #fff2e9;
-  color: #af390a;
+  background: var(--tint);
+  color: var(--accent);
   font-size: 15px;
   letter-spacing: -0.02em;
 }
 .adjust-open:hover,
 .speak-change:hover {
-  background: #ffe6d6;
+  background: var(--tint);
 }
 .adjust-player {
-  background: linear-gradient(165deg, #fff 40%, #fff6ef);
+  background: var(--paper);
 }
 .adjust-player p {
   font-size: 14px;
 }
 .speak-change.recording {
   background: var(--accent);
-  color: white;
+  color: var(--ink);
 }
 .quick-edits {
   flex-wrap: wrap;
 }
 .quick-edits button {
   border-radius: 20px;
-  background: white;
+  background: var(--paper);
   font-size: 12px;
   border: 1px solid var(--line);
   flex: 1 0 auto;
@@ -134,10 +134,10 @@
   gap: 5px;
 }
 .quick-edits button:hover {
-  border-color: #f7a781;
+  border-color: #596633;
 }
 .review-change {
-  background: white;
+  background: var(--paper);
   font-size: 14px;
   overflow-wrap: anywhere;
 }
@@ -148,7 +148,7 @@
   white-space: nowrap;
 }
 .review-change strong {
-  color: #a43a10;
+  color: var(--accent);
   font-size: 13px;
 }
 .review-change small:empty {
@@ -159,7 +159,7 @@
 }
 .adjust-player small {
   line-height: 1.45;
-  color: #696965;
+  color: var(--muted);
   font-size: 12px;
 }
 .history .desc small {
@@ -243,9 +243,9 @@
 }
 
 .quick-edits button[aria-pressed="true"] {
-  background: #fff0e4;
-  color: #a6350c;
-  border-color: #faab8b;
+  background: var(--tint);
+  color: var(--accent);
+  border-color: #596633;
 }
 
 .hands-option {
@@ -254,13 +254,13 @@
 }
 .hands-option > small,
 .voice-check > small {
-  color: #656560;
+  color: var(--muted);
   font-size: 12px;
   line-height: 1.5;
 }
 .hands-option.enabled,
 .voice-note {
-  background: #f8f8f5;
+  background: var(--raised);
   border-radius: 16px;
   padding: 13px;
   font-size: 13px;
@@ -275,7 +275,7 @@
   font-size: 12px;
 }
 .voice-check {
-  background: linear-gradient(155deg, #fff 45%, #fff5ed);
+  background: var(--paper);
   scroll-margin: 16px;
   overflow-wrap: anywhere;
 }
@@ -283,8 +283,8 @@
   padding: 16px;
   border-radius: 16px;
   font-size: 14px;
-  color: #9c350d;
-  background: #fff1e7;
+  color: var(--accent);
+  background: var(--tint);
 }
 .voice-status svg {
   flex: none;
@@ -308,7 +308,7 @@
   font-size: 14px;
 }
 .voice-check .heard b {
-  color: #3c3d39;
+  color: var(--text);
 }
 .voice-check h2 {
   display: block;
@@ -384,8 +384,8 @@
   display: block;
 }
 .hand-link > svg:first-child {
-  color: #ce400e;
-  background: #fff0e9;
+  color: var(--accent);
+  background: var(--tint);
   border-radius: 14px;
   padding: 11px;
   width: 46px;
@@ -405,11 +405,11 @@
   gap: 7px;
 }
 .hand-test .sessionbar small {
-  color: #486249;
+  color: var(--accent);
 }
 .hand-test .frame {
   height: min(58svh, 550px);
-  background: radial-gradient(ellipse at 50% 45%, #fff8ef, #f5eadd);
+  background: radial-gradient(ellipse at 50% 45%, var(--tint), var(--tint));
 }
 .hand-guide {
   gap: clamp(4px, 1vw, 16px);
@@ -417,7 +417,7 @@
 .hand-guide div {
   width: clamp(65px, 9vw, 116px);
   flex-direction: column;
-  color: #833514;
+  color: var(--accent);
   font-size: 14px;
   font-weight: 750;
   gap: 15px;
@@ -425,15 +425,15 @@
 .hand-guide div svg {
   width: 95%;
   height: auto;
-  background: white;
+  background: var(--paper);
   border-radius: 50%;
   padding: 20%;
-  color: #d34b1b;
+  color: var(--accent);
   stroke-width: 1.65;
   box-shadow: 0 4px 15px #c67e4610;
 }
 .hand-guide > svg {
-  color: #c48156;
+  color: var(--accent);
   width: 18px;
 }
 .hand-details {
@@ -445,14 +445,14 @@
 }
 .hand-count {
   justify-content: space-between;
-  background: #252521;
-  color: #e7e5df;
+  background: var(--raised);
+  color: var(--muted);
   padding: 14px 24px;
   border-radius: 20px;
 }
 .hand-count b {
-  font-size: 36px;
-  color: white;
+  font: 400 36px/1.2 var(--display);
+  color: var(--accent);
   font-variant-numeric: tabular-nums;
 }
 .hand-count i {
@@ -464,7 +464,7 @@
 }
 .hand-count .filled {
   background: var(--accent);
-  color: white;
+  color: var(--ink);
 }
 .workout-start {
   display: flex;
@@ -492,7 +492,7 @@
 .hand-test .player small {
   font-size: 12px;
   line-height: 1.5;
-  color: #63645f;
+  color: var(--muted);
 }
 @media (max-width: 520px) {
   .workout-start {

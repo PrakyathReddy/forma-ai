@@ -1,13 +1,18 @@
 :root {
   font-family: "Manrope Variable", system-ui, sans-serif;
-  color: #20211f;
-  background: #f8f8f6;
+  color-scheme: dark;
+  color: var(--text);
+  background: var(--ink);
   font-weight: 550;
-  --accent: #f65320;
-  --muted: #70716e;
-  --line: #e7e6e1;
-  --paper: #fff;
-  --radius: 24px;
+  --ink: #0d0f0e;
+  --text: #f6f7f5;
+  --accent: #d3fa58;
+  --tint: #262e1a;
+  --raised: #222522;
+  --muted: #aaafa9;
+  --line: #30332f;
+  --paper: #191b19;
+  --radius: 22px;
   -webkit-font-smoothing: antialiased;
 }
 * {
@@ -44,7 +49,7 @@ button:disabled {
 button:focus-visible,
 input:focus-visible,
 select:focus-visible {
-  outline: 3px solid #df470d;
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
 button svg {
@@ -89,7 +94,7 @@ small,
 }
 p {
   line-height: 1.55;
-  color: #656660;
+  color: var(--muted);
   font-size: 15px;
 }
 .wrap {
@@ -148,7 +153,7 @@ nav {
   gap: 7px;
 }
 nav button {
-  color: #656661;
+  color: var(--muted);
   padding: 11px 17px;
   border-radius: 30px;
 }
@@ -157,11 +162,11 @@ nav button:hover,
 .secondary:hover,
 .exercise:hover,
 .step button:hover {
-  background: #f6f6f3;
+  background: var(--raised);
 }
 nav button[aria-current] {
-  color: #c83909;
-  background: #fff0e9;
+  color: var(--accent);
+  background: var(--tint);
 }
 .tools {
   gap: 12px;
@@ -191,7 +196,7 @@ nav button[aria-current] {
   width: 40px;
   border-radius: 50%;
   border: 1px solid var(--line);
-  background: white;
+  background: var(--paper);
 }
 .intro {
   margin: 35px 0 24px;
@@ -201,7 +206,7 @@ nav button[aria-current] {
 }
 .intro h1 em {
   font-style: normal;
-  color: #ce400e;
+  color: var(--accent);
 }
 .intro p {
   margin-top: 9px;
@@ -212,7 +217,7 @@ nav button[aria-current] {
   flex-shrink: 0;
   gap: 9px;
   font-size: 14px;
-  color: #656560;
+  color: var(--muted);
   font-weight: 610;
 }
 .layout {
@@ -229,7 +234,7 @@ nav button[aria-current] {
 }
 .panel {
   border: 1px solid var(--line);
-  background: white;
+  background: var(--paper);
   padding: 26px;
   box-shadow:
     0 3px 7px #24180003,
@@ -238,9 +243,8 @@ nav button[aria-current] {
 .hero {
   position: relative;
   color: white;
-  background:
-    linear-gradient(90deg, rgba(15, 13, 11, 0.49), transparent 77%),
-    url("/strength.jpg") 64% 12% / cover;
+  background: #121412;
+  isolation: isolate;
   min-height: 356px;
   padding: 40px;
   align-self: stretch;
@@ -258,7 +262,7 @@ nav button[aria-current] {
 .dash {
   display: inline-block;
   width: 24px;
-  background: #ff6028;
+  background: var(--accent);
   height: 3px;
   border-radius: 2px;
 }
@@ -304,12 +308,12 @@ nav button[aria-current] {
 .mic,
 .ask button {
   background: var(--accent);
-  color: #fff;
+  color: var(--ink);
 }
 .primary:hover,
 .mic:hover,
 .ask button:not(:disabled):hover {
-  background: #df420f;
+  background: #dffa89;
 }
 .primary:disabled,
 .step button:disabled {
@@ -322,12 +326,12 @@ nav button[aria-current] {
   padding: 0 18px;
 }
 .secondary {
-  border: 1px solid #deded9;
-  background: white;
+  border: 1px solid var(--line);
+  background: var(--paper);
 }
 .coach {
-  background: linear-gradient(162deg, #fff 5%, #fff7f1 55%, #ffede0);
-  border-color: #f0e2d9;
+  background: var(--paper);
+  border-color: var(--line);
   align-self: stretch;
   display: flex;
   flex-direction: column;
@@ -339,7 +343,7 @@ nav button[aria-current] {
   font-size: 11.5px;
   letter-spacing: -0.01em;
   font-weight: 620;
-  color: #81756e;
+  color: var(--muted);
 }
 .talk {
   text-align: center;
@@ -367,7 +371,7 @@ nav button[aria-current] {
 }
 .wave i {
   border-radius: 10px;
-  background: linear-gradient(#ffb797, #ff6633, #ffb797);
+  background: linear-gradient(#58603c, var(--accent), #58603c);
   width: 2.7px;
 }
 .mic {
@@ -375,11 +379,10 @@ nav button[aria-current] {
   width: 74px;
   height: 74px;
   border-radius: 50%;
-  background: linear-gradient(160deg, #ff793e, #f44811);
+  background: var(--accent);
   box-shadow:
-    0 7px 18px #e2491a3a,
-    0 0 0 9px #ffdfcb,
-    0 0 0 16px #ffede2af;
+    0 0 0 7px #1e2515,
+    0 0 0 8px #d3fa583b;
 }
 .live i {
   animation: pulse 0.65s infinite alternate;
@@ -400,15 +403,15 @@ nav button[aria-current] {
 .talk p {
   margin-top: 5px;
   font-size: 14px;
-  color: #75685f;
+  color: var(--muted);
   overflow-wrap: anywhere;
 }
 .ask {
   display: flex;
   border-radius: 30px;
   padding: 6px;
-  border: 1px solid #ebdfd6;
-  background: white;
+  border: 1px solid var(--line);
+  background: var(--paper);
   align-items: center;
 }
 .ask input {
@@ -421,21 +424,21 @@ nav button[aria-current] {
   font-size: 14px;
 }
 .ask:focus-within {
-  border-color: #ff9770;
+  border-color: var(--accent);
 }
 .ask button {
   border-radius: 50%;
   width: 36px;
   height: 36px;
-  background: #252521;
+  background: var(--accent);
 }
 .ask button:disabled {
-  background: #f3f2ef;
-  color: #888780;
+  background: var(--raised);
+  color: var(--muted);
 }
 .error {
   font-size: 13px;
-  color: #ad361c;
+  color: #ffab92;
 }
 .reply {
   overflow-wrap: anywhere;
@@ -444,7 +447,7 @@ nav button[aria-current] {
   justify-items: start;
 }
 .reply p {
-  color: #242420;
+  color: var(--text);
 }
 .inline {
   vertical-align: middle;
@@ -469,16 +472,16 @@ nav button[aria-current] {
   gap: 18px;
   justify-content: flex-start;
   text-align: left;
-  border-top: 1px solid #efefec;
+  border-top: 1px solid var(--line);
 }
 .exercise > svg {
-  color: #9a9994;
+  color: var(--muted);
   margin-left: 4px;
 }
 .index {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: #8d8e88;
+  color: var(--muted);
 }
 .photo {
   aspect-ratio: 1;
@@ -505,7 +508,7 @@ nav button[aria-current] {
   font-weight: 770;
 }
 .exercise > span:nth-last-child(2) {
-  color: #595953;
+  color: var(--text);
   font-size: 14px;
   font-weight: 680;
 }
@@ -534,7 +537,7 @@ nav button[aria-current] {
 }
 .days span {
   font-size: 12px;
-  color: #848480;
+  color: var(--muted);
   font-weight: 680;
 }
 .days b {
@@ -545,7 +548,7 @@ nav button[aria-current] {
   aspect-ratio: 1;
   font-size: 14px;
   font-weight: 710;
-  background: #f6f6f4;
+  background: var(--raised);
 }
 .today span {
   color: var(--accent);
@@ -553,7 +556,7 @@ nav button[aria-current] {
 .today b,
 .trained b {
   background: var(--accent);
-  color: white;
+  color: var(--ink);
 }
 .numbers {
   border-top: 1px solid var(--line);
@@ -586,7 +589,7 @@ nav button[aria-current] {
   margin-left: auto;
   width: 40px;
   border-radius: 22px;
-  background: #ccc;
+  background: #50534e;
   padding: 3px;
 }
 .switch:before {
@@ -595,7 +598,7 @@ nav button[aria-current] {
   width: 17px;
   height: 17px;
   border-radius: 50%;
-  background: white;
+  background: var(--paper);
 }
 .sound[aria-pressed="true"] .switch {
   background: var(--accent);
@@ -608,7 +611,7 @@ footer {
   gap: 8px;
   font-size: 12px;
   margin: 32px auto 45px;
-  color: #777871;
+  color: var(--muted);
 }
 dialog {
   width: min(450px, 94%);
@@ -618,7 +621,8 @@ dialog {
   color: inherit;
 }
 dialog::backdrop {
-  background: #13120d70;
+  background: #050605bd;
+  backdrop-filter: blur(8px);
   backdrop-filter: blur(4px);
 }
 .inside {
@@ -646,9 +650,9 @@ dialog::backdrop {
 .title {
   width: 100%;
   border-radius: 10px;
-  border: 1px solid #ddd;
+  border: 1px solid var(--line);
   padding: 12px;
-  background: #fafafa;
+  background: var(--raised);
 }
 .option {
   font-size: 14px;
@@ -725,7 +729,7 @@ dialog::backdrop {
 }
 .frame {
   height: min(70vh, 650px);
-  background: #ebe3dc;
+  background: var(--raised);
   display: grid;
   place-items: center;
   position: relative;
@@ -777,11 +781,11 @@ progress {
 .tally {
   font-weight: 730;
   font-size: 19px;
-  color: #74746e;
+  color: var(--muted);
 }
 .tally b {
   font-size: 55px;
-  color: #222;
+  color: var(--text);
 }
 .actions {
   gap: 10px;
@@ -798,7 +802,7 @@ progress {
   padding: 52px 30px;
 }
 .badge {
-  background: #ffeee4;
+  background: var(--tint);
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -813,7 +817,6 @@ progress {
   }
   .hero {
     padding: 28px;
-    background-position: 57% center;
   }
   .hero h2 {
     font-size: 45px;
@@ -852,7 +855,7 @@ progress {
     left: 0;
     transform: none;
     width: 100%;
-    background: white;
+    background: var(--paper);
     box-shadow: 0 -1px 0 #0001;
     z-index: 6;
     justify-content: space-evenly;
@@ -867,8 +870,8 @@ progress {
     padding: 6px 14px;
   }
   nav button[aria-current] {
-    background: white;
-    color: #e44b18;
+    background: var(--paper);
+    color: var(--accent);
   }
   nav svg {
     height: 21px;
@@ -976,9 +979,6 @@ progress {
   .hero {
     padding: 22px;
     min-height: 261px;
-    background-position: 61% center;
-    background-image:
-      linear-gradient(90deg, #15110cb0, #15110c00 95%), url(/strength.jpg);
   }
   .hero h2 {
     font-size: 38px;
@@ -1096,8 +1096,8 @@ progress {
 }
 
 .pace {
-  color: #ae370f;
-  background: #fff0e9;
+  color: var(--accent);
+  background: var(--tint);
   padding: 12px;
   border-radius: 12px;
   font-weight: 800;

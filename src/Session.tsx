@@ -19,9 +19,12 @@ import {
   X,
 } from "lucide-react";
 import { Camera } from "./Camera";
-import { moves, type Lang } from "./domain";
+import type { Alignment } from "./calibration";
+import { framingSpeech } from "./framingCopy";
+import { useFramingVoice } from "./useFramingVoice";
+import { moves, htmlLang, type Lang } from "./domain";
 import { ask, quiet, speak, speakAndWait } from "./voice";
-import { Photo } from "./Photo";
+import { MovementGuide } from "./MovementGuide";
 import { repText, type Log } from "./memory";
 import { AdjustWorkout } from "./AdjustWorkout";
 import { GestureHelp, HandsFree } from "./HandsFree";
@@ -135,7 +138,8 @@ export function Session({
     retry ? "done" : restored ? "pause" : direct ? "connecting" : "ready",
   );
   const [cam, setCam] = useState(direct),
-    [tracking, setTracking] = useState(false);
+    [alignment, setAlignment] = useState<Alignment | null>(null);
+  const tracking = alignment === "ready";
   const lastRep = useRef(0);
   const [fast, setFast] = useState(false);
   const [samples, setSamples] = useState<MotionRep[]>([]);
@@ -180,6 +184,12 @@ export function Session({
   const checking =
     stage === "check" && check && check.lang === lang && handsFree && canReply;
   const controls = handsFree && canReply && cam;
+  const beforeNext =
+    stage === "rest" && !rest && controls && index > 0 && !count;
+  const setup = stage === "connecting" || beforeNext;
+  const waiting = cam && stage === "go" && !tracking;
+  const started = useRef(false);
+  const seekingSince = useRef<number | undefined>(undefined);
   const question =
     controls && (signal === "range" || signal === "pace")
       ? prompts(lang).question(signal, work)
@@ -187,15 +197,37 @@ export function Session({
   const correction = signal && (question ?? feedback[lang][signal]);
   const frame = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (active && cam && !blocked)
+    if ((active || setup || stage === "ready") && cam && !blocked)
       frame.current?.scrollIntoView({ block: "nearest" });
-  }, [stage, cam, blocked, active]);
+  }, [stage, cam, blocked, active, setup]);
+  useFramingVoice(
+    !!(cam && canReply && (setup || stage === "go" || stage === "ready")),
+    lang,
+    item.id,
+    alignment,
+    () => setWarn(true),
+  );
+  // A setup problem is never a reason to open a microphone. Stop an
+  // unattended camera instead and keep completed work available.
+  useEffect(() => {
+    if (!controls || (!setup && !waiting)) return;
+    const timer = window.setTimeout(() => {
+      quiet();
+      setHandsFree(false);
+      setCam(false);
+      setNotice(
+        "Camera off after 45 seconds without a clear start. Resume manually or try the camera again.",
+      );
+      stageTo("pause");
+    }, 45000);
+    return () => window.clearTimeout(timer);
+  }, [controls, setup, waiting]);
   useKeepAwake(controls);
   const tick = useRepSound(controls && stage !== "done");
   useHandsFreeWait(
     !controls
       ? undefined
-      : stage === "go"
+      : stage === "go" && tracking
         ? "moving"
         : stage === "pause"
           ? checkBack
@@ -314,8 +346,7 @@ export function Session({
       setCheck(undefined);
       stageTo("pause");
     } else if (stage === "rest" && !rest) {
-      if (handsFree && canReply && index > 0 && !count) openCheck("afterRest");
-      else stageTo("go");
+      if (!beforeNext) stageTo("go");
     }
   }, [
     active,
@@ -326,19 +357,34 @@ export function Session({
     canReply,
     handsFree,
     controls,
+    beforeNext,
     index,
     count,
   ]);
   useLayoutEffect(() => {
     setWarn(false);
-    if (!expired && voice && !blocked && !document.hidden) {
+    if (stage !== "go") {
+      started.current = false;
+      seekingSince.current = undefined;
+    } else if (waiting) seekingSince.current ??= performance.now();
+    if (!waiting && !expired && voice && !blocked && !document.hidden) {
       const line = acknowledgement.current;
       acknowledgement.current = "";
       if (line) void addVoice(line);
-      else if (stage === "go") void addVoice(cue);
+      else if (stage === "go" && !started.current) void addVoice(cue);
+      else if (
+        stage === "go" &&
+        controls &&
+        tracking &&
+        seekingSince.current !== undefined &&
+        performance.now() - seekingSince.current >= 1250
+      )
+        void addVoice(framingSpeech(lang, item.id, "ready"));
+      seekingSince.current = undefined;
+      if (stage === "go") started.current = true;
     }
     return quiet;
-  }, [stage, voice, lang, cue, index, blocked, expired]);
+  }, [stage, voice, lang, cue, index, blocked, expired, waiting]);
   // Count through a movement question with the mic off. The next measured
   // rep may resolve it before the network responds or while speech plays.
   // Keep the same job across ticks and repeated evidence of the same change.
@@ -498,13 +544,13 @@ export function Session({
       stage === "adjust" || stage === "check" ? "pause" : stage;
     stageTo("confirm");
   }
-  function onTracking(v: boolean) {
-    setTracking(v);
-    if (!v) {
+  function onAlignment(status: Alignment | null) {
+    setAlignment(status);
+    if (status !== "ready") {
       lastRep.current = 0;
       completions.current = [];
       setFast(false);
-      setSamples([]);
+      setSamples((list) => (list.length ? [] : list));
     }
   }
   async function summary() {
@@ -680,10 +726,17 @@ export function Session({
               counting={stage === "go"}
               resetKey={[index, work.banked, total - work.camera].join("-")}
               onRep={(sample) => add("camera", sample)}
-              onTracking={onTracking}
+              onAlignment={onAlignment}
+              mode={
+                setup
+                  ? "setup"
+                  : stage === "go" || stage === "ready"
+                    ? "preview"
+                    : "paused"
+              }
               onControl={controls ? control : undefined}
               onReady={() => {
-                if (stage === "connecting") openCheck("ready");
+                if (setup) openCheck(beforeNext ? "afterRest" : "ready");
               }}
               onFailure={() => {
                 if (controls) {
@@ -698,7 +751,12 @@ export function Session({
               }}
             />
           ) : (
-            <Photo id={item.id} />
+            <MovementGuide key={item.id} id={item.id} compact />
+          )}
+          {showCamera && stage === "go" && (
+            <div className="frame-count" aria-hidden="true">
+              <b key={count}>{count}</b> / {item.reps}
+            </div>
           )}
           {(stage === "adjust" || stage === "pause" || checking) && (
             <div className="frame-state">
@@ -707,14 +765,34 @@ export function Session({
             </div>
           )}
         </div>
-        {stage === "connecting" ? (
-          <section className="panel player">
+        {setup ? (
+          <section className="panel player setup">
             <b className="eyebrow">HANDS-FREE · MIC OFF</b>
-            <h2>Getting ready</h2>
+            <h2>{move.name}</h2>
+            <b>{move.view} view · Camera setup</b>
             <p>
-              Allow camera access, then wait for Forma to ask you to start. Keep
-              your whole body in {move.view.toLowerCase()} view.
+              {framingSpeech("en-IN", item.id, "start")} Forma will ask you to
+              begin when the camera has a clear view.
             </p>
+            <small>
+              Hold a thumbs down to stop. Video stays on this device.
+            </small>
+            {warn && (
+              <small role="alert">
+                Follow the on-screen directions. Voice is unavailable.
+              </small>
+            )}
+            <button
+              className="secondary"
+              onClick={() => {
+                quiet();
+                setHandsFree(false);
+                setCam(false);
+                stageTo(beforeNext ? "go" : "ready");
+              }}
+            >
+              Use manual counting
+            </button>
           </section>
         ) : checking && check ? (
           <HandsFree work={work} check={check} decide={decide} />
@@ -746,7 +824,11 @@ export function Session({
                 {plan.items.length}
               </small>
             </div>
-            <progress value={index + count / item.reps} max={sets} />
+            <progress
+              aria-label="Workout progress"
+              value={index + count / item.reps}
+              max={sets}
+            />
             {stage === "rest" && <h1>Rest · {clock(rest)}</h1>}
             <h2>
               {stage === "rest" ? "Up next · " : ""}
@@ -756,17 +838,24 @@ export function Session({
               <p
                 className={signal ? "pace" : ""}
                 aria-live="polite"
-                lang={lang}
+                lang={htmlLang(lang)}
               >
                 {correction || cue}
               </p>
             )}
             {stage === "ready" && (
-              <small>{move.view} view · Keep your whole body visible.</small>
+              <small>
+                {move.view} view ·{" "}
+                {cam
+                  ? tracking
+                    ? "Ready to begin."
+                    : "Wait for Camera ready before your first rep."
+                  : "Keep your whole body visible."}
+              </small>
             )}
             <div className="row count-row">
               <div className="tally">
-                <b>{count}</b> / {repText(item.reps)}
+                <b key={count}>{count}</b> / {repText(item.reps)}
               </div>
               {stage !== "ready" && (
                 <div className="session-totals">
@@ -804,7 +893,13 @@ export function Session({
               </p>
             )}
             {stage === "ready" && (
-              <button className="primary" onClick={() => stageTo("go")}>
+              <button
+                className="primary"
+                onClick={() => {
+                  setAlignment(null);
+                  stageTo("go");
+                }}
+              >
                 <Play size={18} fill="currentColor" />
                 Begin set
               </button>
@@ -869,7 +964,7 @@ export function Session({
                 Skip rest <SkipForward size={18} />
               </button>
             )}
-            {showCamera && measuring && (
+            {showCamera && measuring && stage === "go" && (
               <MotionSummary
                 id={item.id}
                 samples={samples}
@@ -940,13 +1035,13 @@ export function Session({
                             className="speak-change"
                             aria-describedby="hands-free-purpose"
                             onClick={() => {
-                              if (stage === "ready" && !cam) {
+                              if (stage === "ready") {
                                 setCam(true);
                                 setHandsFree(true);
                                 stageTo("connecting");
                                 return;
                               }
-                              openCheck(stage === "ready" ? "ready" : "manual");
+                              openCheck("manual");
                             }}
                           >
                             <Mic size={17} />{" "}

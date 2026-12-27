@@ -77,7 +77,7 @@ export async function checkMovement(browser, app, viewport) {
     await click("Use camera to count");
     await page
       .locator(".camera span")
-      .filter({ hasText: /Tracking movement/ })
+      .filter({ hasText: /Camera ready/ })
       .waitFor();
     await page.clock.pauseAt(new Date("2026-12-26T10:30:30Z"));
     async function hold(knee, ms = 480) {

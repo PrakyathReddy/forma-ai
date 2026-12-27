@@ -16,7 +16,17 @@ The [demo](docs/forma-day-3.mp4) uses prerecorded movement at 0.75× speed, synt
 
 **[43-clip movement benchmark](docs/benchmark.md)** · Forma matched 117 of 150 visually labeled reps within 0.6 seconds. See where it missed reps, how to replay the test and why camera framing matters.
 
-![Forma workout studio with a saved backup for late workdays](docs/studio.jpg)
+![Forma Studio with a hands-free start, exercise plan, voice coach and weekly progress](docs/studio.jpg)
+
+## Preview a movement
+
+Select an exercise in **Workout plan** or filter **Exercises** by muscle group. The [interactive guides](docs/design.md) show all six movements from their recommended camera views. Pause, drag the timeline or use the arrow keys. The angle in a guide comes from the drawing. It is illustrative, never a target or a measurement of your body. Reduced motion starts guides paused.
+
+## Set up the camera
+
+**Start hands-free** waits for a clear view and a steady starting position before asking whether to begin. If a joint is cropped, follow the framing cue and hold the starting position briefly. Forma can speak setup directions in your selected language. The microphone stays off through setup. Choose **Use manual counting** to leave setup without granting microphone access.
+
+During a set, a lost view discards an unfinished rep. The tally stays visible. Return to the starting position to resume counting automatically. A time-limited finish keeps its original deadline. If a clear start is unavailable for 45 seconds during hands-free setup, Forma pauses and turns off the camera.
 
 ## Test with one hand
 
@@ -120,6 +130,7 @@ With the deployment account configured and Python 3 with boto3 available, run th
 
 - `npm test` checks planning, time limits, memory, calendar gaps, translation verification, coach responses and pose tracking.
 - `npm run test:benchmark` rescores the [43 saved replays](docs/benchmark.md) offline. The report includes missed reps, extra detections and zero-rep controls. Running the detector again requires local clips.
+- With the development server running, `npm run --silent test:calibration -- /path/to/clips` replays those recordings through the active camera's framing and counting logic. See the [calibration comparison](docs/benchmark.md#camera-calibration).
 - With `npm run dev` running, `npm run test:video -- pushup /path/to/clip.mp4 3 12 5` checks for five reps between 3 and 12 seconds in a local video. See [replay results and limitations](docs/validation.md#movement-replays).
 - **Optional paid test** — `npm run test:live-languages` checks synthetic speech, time and movement constraints and translated instructions in all ten Indian languages through the local server.
 - `npm run build && npm start` runs the production bundle locally.

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AudioLines, Check, Mic, MicOff, Pause, Timer } from "lucide-react";
-import { moves, handTestId, handTestName } from "./domain";
+import { moves, handTestId, handTestName, htmlLang } from "./domain";
 import { repText } from "./memory";
 import { exercise, timeLeft, totalReps, type Workout } from "./workout";
 import { replyWindowMs } from "./voiceWindow";
@@ -138,7 +138,7 @@ export function HandsFree({
           You said “<b dir="auto">{turn.heard}</b>”
         </p>
       )}
-      <h2 lang={check.lang}>{turn?.line}</h2>
+      <h2 lang={htmlLang(check.lang)}>{turn?.line}</h2>
       {offer && move && (
         <div className="review-change">
           <div className="row">

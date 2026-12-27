@@ -14,7 +14,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { moves, languages, type Plan, type Lang } from "./domain";
+import { moves, languages, htmlLang, type Plan, type Lang } from "./domain";
 import { buildBackup, durationSeconds, type Limits } from "./backup";
 import {
   repText,
@@ -54,7 +54,7 @@ export function PlanVoice({ plan, lang }: { plan: Plan; lang: Lang }) {
     <div className="planvoice">
       {text ? (
         <div>
-          <span lang={lang}>{text}</span>{" "}
+          <span lang={htmlLang(lang)}>{text}</span>{" "}
           <button
             type="button"
             aria-label="Play workout overview"
