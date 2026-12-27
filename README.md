@@ -1,10 +1,51 @@
 # Forma AI
 
-A voice coach that remembers the workout that fit a difficult day. Tell Forma what changed, review a shorter option and choose what to keep for next time. Your regular workout stays in place.
+## Precision personal training. Completely hands-free.
+
+Forma sees how you move, listens to how you feel, and adapts to your goals. Powered by biomechanics and conversational AI, your coaching evolves with you, rep by rep, session by session.
 
 Built from scratch for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon), **Hit the Gym** track.
 
+[Open Forma AI](https://forma.beyondmatter.ai/) · [Try the three-rep hand test](https://forma.beyondmatter.ai/?test=hand)
+
 ![Forma workout studio with a saved backup for late workdays](docs/studio.jpg)
+
+## Test with one hand
+
+Open **Exercises → Hand test** or the [local hand test](http://127.0.0.1:5180/?test=hand). Choose **Start hands-free** once and allow camera and microphone access if prompted. You can now put the phone down.
+
+1. After the opening question, say **“start.”** Show one open palm, make a loose fist, then reopen your hand. Hold each position briefly. Each full cycle counts once and plays a short tick.
+2. After two reps Forma pauses. Say **“yes”** for the last rep, ask for a change, or say **“pause.”**
+3. After the last rep say **“again”** to start another round or **“done”** to release the camera and mic. No response to this final question also ends practice.
+
+Only your hand needs to be in frame. [MediaPipe Gesture Recognizer](https://ai.google.dev/edge/mediapipe/solutions/vision/gesture_recognizer/web_js) runs locally. Practice never changes Activity, your workout or your backup. **Start camera** runs a silent three-rep test with no microphone access or Sarvam calls.
+
+## Try hands-free coaching
+
+1. Select your coaching language, leave **Voice guidance** on, then choose **Start hands-free** in Studio. Allow camera and microphone access when your browser asks. This opts in for this session only. **Start workout** → **Begin set** starts an ordinary workout.
+2. Wait for the **Listening** countdown after Forma finishes speaking. Say “yes” to start, or ask for a change. For squats or push-ups, use the side view. A change in range or movement time over two measured reps can trigger a check-in. Forma pauses counting while you talk. It also checks in before the next set after a scheduled rest.
+3. To ask for a change, hold a V sign or wait 15 seconds without a counted rep. Try “కొంచెం tired గా ఉంది. ఇంకో minute మాత్రమే ఉంది.” Forma can propose a short rest and one final set, keeping all earlier reps. Say “okay” or “సరే” to accept, or correct it with “skip this one”. Each revision needs fresh approval.
+4. During **Listening**, “continue” resumes the current set, “pause” pauses counting and prompts a single follow-up after 15 seconds, and “stop” ends the workout and saves completed reps. A completed hands-free workout saves automatically and speaks the total. An approved timed finish ends at its deadline with the actual reps counted.
+
+**Camera shortcuts** work in both modes with hands-free enabled. Hold one clear gesture for about a second. A V sign starts a check-in, thumbs up resumes a paused set or skips rest, and thumbs down stops locally, even during playback or recording. Release between commands. Gestures never approve proposed workout changes. Detection depends on framing and lighting. You can stop moving at any time.
+
+**Listening** lasts up to eight seconds after each spoken question and closes early after a pause in speech. The mic is off while counting and during playback. Voice commands only work during a reply window and require transcription. Detected sound, including background noise, goes to Saaras. Silence sends nothing and leaves counting paused. For 45 seconds you can resume using camera shortcuts, then the camera turns off. Forma requests a screen wake lock when supported. **Turn off hands-free**, muting, switching apps, opening Settings or reloading cancels the active conversation. Camera or microphone permissions granted later cannot restart it.
+
+The [voice planner](src/voicePlan.ts) considers the first eligible unfinished exercise in the current round. It uses the median of the last three uninterrupted camera rep intervals for that exercise, rounded up with a four-second minimum. Other movements use four seconds. It budgets up to 60 seconds of active work and includes requested rest. A spoken time limit starts when recording starts. Forma reserves 15 seconds for review and checks the real clock again on approval. An expired offer requires a new decision. **Adjust workout** still supports a longer, multi-exercise finish.
+
+## Change a workout mid-set
+
+1. Start a workout, begin the set and log four reps. Try reloading. The same session reopens paused with the camera, microphone and voice guidance off. Choose **Resume** or end the workout to save a partial session.
+2. Select **Adjust workout**. Choose **Speak to Forma** and tap again to send, or type “ఇంకా 90 seconds మాత్రమే, jumping వద్దు.” Try “Standing only” next. With no network, use **90 sec**, **Quiet** or **Rest 30 sec**.
+3. Review the proposed finish. It uses only unfinished exercises from this round. A new time limit starts at recording or text submission. Speech processing, review and scheduled rests all use that budget. If the proposal expires, recalculate it or end here. A correction without a new time keeps the original deadline.
+4. Choose **Use this finish**. The set counter now shows the remaining work. The total still includes the earlier reps. Forma pauses when the limit runs out. You can end, adjust or rest without completing the original plan.
+5. **Activity** distinguishes camera counts, manual entries, adjusted sessions and partial stops. After completing an adjustment, **Remember this finish** lets you save just the final routine as a backup. The original workout stays intact.
+
+## See your movement
+
+Use **Use camera to count** with a side view of bodyweight squats or push-ups. The [motion tracker](src/motion.ts) estimates the knee or elbow angle from a single 2D view. The panel displays the last measured range and movement time alongside the median of the first three well-tracked reps of this set.
+
+Two consecutive measured reps with substantially less motion or longer movement time can trigger a spoken check-in. These comparisons describe what the camera saw. They do not establish fatigue, diagnose a condition or evaluate safe technique. Very shallow movement may go uncounted. Losing the view, pausing, changing sets or logging a manual rep resets the comparison. Raw video, joint positions and movement samples stay out of storage.
 
 ## Try the backup and comeback flow
 
@@ -16,11 +57,11 @@ Built from scratch for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/yea
 
 The interface is in English. Voice coaching supports English, Telugu, Hindi, Tamil and Kannada.
 
-[Day 1 demo · 50 seconds](https://cdn.jsdelivr.net/gh/PrakyathReddy/forma-ai@9ea564c/docs/forma-day-1.mp4) · [Download MP4](docs/forma-day-1.mp4). This earlier demo uses synthetic English microphone input, a live Telugu response, two manually logged practice reps and a recap. It predates the backup and comeback features.
+[Checkpoint 2 · 15-second excerpt](docs/forma-checkpoint-2.mp4) · [Day 1 demo · 50 seconds](https://cdn.jsdelivr.net/gh/PrakyathReddy/forma-ai@9ea564c/docs/forma-day-1.mp4) · [Download MP4](docs/forma-day-1.mp4). This earlier demo uses synthetic English microphone input, a live Telugu response, two manually logged practice reps and a recap. Both clips predate the backup, comeback and in-session adjustment features.
 
 ## Run locally
 
-Use Node.js 24 and npm. Installation downloads Google's Pose Landmarker Lite model, verifies its checksum and prepares the local WebAssembly files. Internet access is required for installation and Sarvam calls.
+Use Node.js 24 and npm. Installation downloads Google's Pose Landmarker Lite and Gesture Recognizer models, verifies their checksums and prepares the local WebAssembly files. Run `node assets.mjs` to update an existing install. Internet access is required for installation and Sarvam calls.
 
 ```sh
 git clone https://github.com/PrakyathReddy/forma-ai.git
@@ -49,21 +90,29 @@ Set `SARVAM_API_KEY` in `.env` using your own [Indus key](https://indus.sarvam.a
 | Speech | [Bulbul v4 Flash](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/overview) speaks coach replies, instructions, exercise cues, pace reminders and recaps. |
 | Movement | [MediaPipe Pose Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker/web_js) tracks six exercises in the browser. Manual controls work without a camera. |
 
-Estimates assume four seconds per rep and 30 seconds of rest between sets. Actual pace, setup and pauses can change the duration. The camera cannot assess exercise safety. Counts depend on framing, visibility and pace. Stop if a movement hurts.
+Regular plans assume four seconds per rep and 30 seconds of rest between sets. Hands-free finishes can budget more time per rep using recent camera measurements. Actual pace, setup and pauses can change the duration. The camera cannot assess exercise safety. Counts depend on framing, visibility and pace. Stop if a movement hurts.
 
 ## Privacy and deployment
 
 Video stays on the device. Plans, the optional backup and note, preferences, rest day and activity history live in this browser. Anyone using the same browser profile can see them. Avoid sensitive details in the note.
 
-Coach requests send the request, selected language, current routine and any relevant saved or proposed backup, note, restrictions and completion count via the local server to Sarvam. **Coach me back** adds the calendar gap and last session type, completion status and rep total. Recaps use the selected session summary and routine. Translated previews use generated exercise instructions. Voice input sends the clip and speech playback sends text. Forma does not save recordings or transcripts to disk.
+During a workout, Forma saves an unfinished plan, time limit, progress and counts in this browser. Ending the session clears that snapshot. The in-session interpreter receives your question and the current exercise ID for intent classification. The server validates restrictions and the browser checks the remaining work. Spoken prompts send their text to Bulbul.
 
-The server listens on the local computer only. Add access controls, quotas and HTTPS before exposing paid API routes publicly. GitHub hosts the code and demo.
+Studio coach requests send the request, selected language, current routine and any relevant saved or proposed backup, note, restrictions and completion count via the Forma API to Sarvam. **Coach me back** adds the calendar gap and last session type, completion status and rep total. Recaps use the selected session summary and routine. Translated previews use generated exercise instructions. Voice input sends the clip and speech playback sends text. Forma does not save recordings or transcripts to disk.
+
+The development server listens only on the local computer. On the hosted site, CloudFront serves the web app and signs same-origin API requests to a private Lambda function URL. The Sarvam key lives in an encrypted Parameter Store entry. A spending check and expiring per-address and site-wide request counters limit public API use. The counters use a daily hash of the viewer address. Browser storage is separate for localhost and the public site.
+
+## Update the hosted site
+
+With the deployment account configured and Python 3 with boto3 available, run the local checks and build a fresh production bundle. Run `python3 -B hosting/release.py` to update the existing Forma stack and refresh changed files. This publishes the local build. The release excludes project secrets and serves only the browser files under the private bucket’s `site/` prefix. Verify the homepage, camera model loading and an API response over HTTPS after each update.
 
 ## Verification
 
 - `npm test` checks planning, time limits, memory, calendar gaps, translation verification, coach responses and pose tracking.
 - `npm run build && npm start` runs the production bundle locally.
-- With the server running and Google Chrome installed, run `npm run test:browser` in a second terminal. It checks desktop and mobile flows, simulated camera startup, activity, consent, corrections, quiet sessions and a simulated return using isolated browser profiles and local fixtures.
+- With the server running and Google Chrome installed, run `npm run test:browser` in a second terminal. It checks desktop and mobile flows, simulated camera startup, synthetic squat and push-up landmarks, reload recovery, consent, corrections, time limits, microphone cancellation, quiet sessions and a simulated return using isolated browser profiles and local fixtures. The hands-free tests exercise real browser playback and recording with synthetic input, including silence, refusal of microphone access, stale replies and immediate stop handling.
+- **Optional paid test** — `npm run test:live-hands-free` runs a Telugu conversation with live Bulbul, Saaras and Sarvam 105B. Synthetic microphone audio and eight simulated camera reps trigger the check-in. The test checks the time budget, spoken approval, remaining reps and a single saved session. It does not measure physical camera accuracy or recognition in a noisy gym.
 - **Optional paid test** — `npm run test:sarvam` uses your configured Sarvam key through the running server. It synthesizes a Telugu request, injects it into a test microphone, checks a spoken request and a typed correction, requests a translated preview, logs manual reps and advances the test date. Model outputs can vary. This does not test physical camera accuracy or long-term user retention.
+- **Optional paid test** — `npm run test:live-adjust` logs four manual reps, reloads, sends synthetic Telugu speech through the test microphone, checks a standing-only correction and requests a spoken Telugu overview of the shorter finish. Use a real camera separately to evaluate recognition in your own environment.
 
 Built with React, TypeScript, Vite, Express and the Sarvam JavaScript SDK. [Visual asset notes](docs/visuals.md).

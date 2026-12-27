@@ -1,5 +1,11 @@
 export type Point = { x: number; y: number; visibility?: number };
 export type Phase = "ready" | "effort" | "middle" | "missing";
+export const stableMs = 65;
+export const maxFrameGapMs = 450;
+export function bendPhase(id: number, bend: number): Phase {
+  if (bend > 154) return "ready";
+  return bend < (id === 1 ? 108 : 118) ? "effort" : "middle";
+}
 export function angle(a: Point, b: Point, c: Point) {
   const z =
     (Math.abs(
@@ -50,8 +56,7 @@ export function phase(id: number, p: Point[]): Phase {
   const bends = sides.map((s) =>
     angle(p[joint + s], p[joint + 2 + s], p[joint + 4 + s]),
   );
-  const bend = Math.min(...bends);
-  return classify(bend > 154, bend < (id === 1 ? 108 : 118));
+  return bendPhase(id, Math.min(...bends));
 }
 export function counter() {
   let state: Phase = "missing",
@@ -60,7 +65,7 @@ export function counter() {
     previous = -Infinity,
     start = -1;
   return (next: Phase, now: number) => {
-    if (now - previous > 450) {
+    if (now - previous > maxFrameGapMs) {
       state = "missing";
       candidate = "missing";
     }
@@ -69,7 +74,8 @@ export function counter() {
       candidate = next;
       since = now;
     }
-    if (now - since < 65 || next === "middle" || next === state) return false;
+    if (now - since < stableMs || next === "middle" || next === state)
+      return false;
     if (next === "missing") {
       state = "missing";
       return false;

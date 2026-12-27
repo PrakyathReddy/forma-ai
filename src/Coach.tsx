@@ -15,7 +15,8 @@ import {
   LoaderCircle,
   Check,
 } from "lucide-react";
-import { ask, listen, quiet, speak } from "./voice";
+import { ask, quiet, speak } from "./voice";
+import { useMicrophone } from "./useMicrophone";
 import { moves, minutes, type Lang, type Plan } from "./domain";
 import {
   contextFor,
@@ -62,7 +63,7 @@ export function Coach({
   const [text, setText] = useState(""),
     [answer, setAnswer] = useState(""),
     [question, setQuestion] = useState("");
-  const [busy, setBusy] = useState(""),
+  const [thinking, setBusy] = useState(""),
     [error, setError] = useState(""),
     [proposal, setProposal] = useState<Plan | null>(null);
   const [draft, setDraft] = useState<Backup>();
@@ -94,46 +95,24 @@ export function Coach({
     },
   }));
 
-  const [recording, setRecording] = useState(false);
-  const rec = useRef<MediaRecorder | null>(null),
-    alive = useRef(true);
-  // A recording must never outlive the visible microphone controls.
-  const generation = useRef(0);
+  const alive = useRef(true);
   const turn = useRef(0);
   const audioAllowed = useRef(voice);
   audioAllowed.current = voice && !blocked;
-  function discardAudio() {
-    generation.current++;
-    const current = rec.current;
-    if (current) {
-      current.onstop = null;
-      if (current.state === "recording") current.stop();
-      current.stream.getTracks().forEach((t) => t.stop());
-      rec.current = null;
-    }
-    setBusy((value) =>
-      value === "Opening microphone…" || value === "Listening back…"
-        ? ""
-        : value,
-    );
-    setRecording(false);
-    quiet();
+  const mic = useMicrophone(blocked, (q) => void request(q), setError);
+  const { recording } = mic;
+  const busy = mic.busy || thinking;
+  function toggle() {
+    setAnswer("");
+    setError("");
+    void mic.toggle();
   }
   useEffect(() => {
     alive.current = true;
-    function hidden() {
-      if (document.hidden) discardAudio();
-    }
-    document.addEventListener("visibilitychange", hidden);
     return () => {
       alive.current = false;
-      document.removeEventListener("visibilitychange", hidden);
-      discardAudio();
     };
   }, []);
-  useEffect(() => {
-    if (blocked) discardAudio();
-  }, [blocked]);
   const play = (s: string) =>
     speak(s, lang).catch(() =>
       setError("Audio unavailable. Try replaying the answer."),
@@ -203,58 +182,6 @@ export function Coach({
     } finally {
       if (turnId === turn.current) setBusy("");
     }
-  }
-  async function toggle() {
-    if (rec.current?.state === "recording") {
-      rec.current.stop();
-      return;
-    }
-    quiet();
-    setAnswer("");
-    setError("");
-    setBusy("Opening microphone…");
-    const attempt = ++generation.current;
-    let stream: MediaStream | undefined;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (!alive.current || attempt !== generation.current) {
-        stream.getTracks().forEach((t) => t.stop());
-        return;
-      }
-      const r = (rec.current = new MediaRecorder(stream)),
-        parts: Blob[] = [];
-      r.ondataavailable = (e) => {
-        if (e.data.size) parts.push(e.data);
-      };
-      r.onstop = async () => {
-        rec.current = null;
-        r.stream.getTracks().forEach((t) => t.stop());
-        setRecording(false);
-        setBusy("Listening back…");
-        try {
-          const q = await listen(
-            new Blob(parts, { type: r.mimeType || parts[0]?.type }),
-          );
-          if (attempt !== generation.current) return;
-          if (!q) throw Error("I missed that. Try again or type below.");
-          await request(q);
-        } catch (e) {
-          if (attempt !== generation.current) return;
-          setError((e as Error).message);
-          setBusy("");
-        }
-      };
-      r.start();
-      setRecording(true);
-      setTimeout(() => {
-        if (r.state === "recording") r.stop();
-      }, 22000);
-    } catch {
-      stream?.getTracks().forEach((t) => t.stop());
-      if (attempt !== generation.current) return;
-      setError("Microphone unavailable. Check permissions or type below.");
-    }
-    setBusy("");
   }
   return (
     <aside ref={card} className="panel coach">

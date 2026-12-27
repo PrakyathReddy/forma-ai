@@ -10,7 +10,9 @@ import {
   Dumbbell,
   Globe2,
   House,
+  Hand,
   Layers,
+  Mic,
   Minus,
   Plus,
   Play,
@@ -37,6 +39,8 @@ import {
   type Plan,
 } from "./domain";
 import { Session, clock } from "./Session";
+import { HandPractice } from "./HandPractice";
+import { recover, startWorkout, type Workout } from "./workout";
 import { Coach, type CoachActions } from "./Coach";
 import {
   BackupBar,
@@ -61,6 +65,7 @@ import { quiet } from "./voice";
 import "@fontsource-variable/manrope";
 import "./style.css";
 import "./habits.css";
+import "./training.css";
 
 const read = <T,>(key: string, defaultValue: T): T => {
   try {
@@ -266,16 +271,11 @@ function App() {
     [modal, show] = useState<number | "settings" | "edit" | "backup" | null>(
       null,
     ),
-    [session, run] = useState<{
-      plan: Plan;
-      choice?: Backup;
-      memoryId?: string;
-    } | null>(null),
     [sessionSound, setSessionSound] = useState<boolean | null>(null),
     [draft, setDraft] = useState<Draft>(),
     [today, setToday] = useState(() => dayOf(Date.now()));
   const coach = useRef<CoachActions>(null);
-  const running = !!session;
+
   useEffect(() => {
     function refresh() {
       setToday(dayOf(Date.now()));
@@ -296,11 +296,44 @@ function App() {
   const memory = validMemory(stored) ? stored : null;
   const history = historyFor(logs, memory, today);
   const resting = today === restDay;
-  const sound = running ? (sessionSound ?? voice) : voice;
+  const [session, run] = useState<{
+    initial: Workout;
+    restored: boolean;
+    handsFree?: boolean;
+    cue?: string;
+  } | null>(() => {
+    const initial = recover(read("inProgress", null), logs);
+    return initial ? { initial, restored: true } : null;
+  });
+  const [practice, setPractice] = useState(
+    () =>
+      !session && new URLSearchParams(location.search).get("test") === "hand",
+  );
+  const [paused, setPaused] = useState<Workout | null>(null);
+  const running = !!session || practice;
+  const sound = session
+    ? (sessionSound ??
+      (session.restored || session.initial.limits.quiet ? false : voice))
+    : voice;
   function toggleSound(enabled: boolean) {
     quiet();
-    if (session?.choice?.limits.quiet) setSessionSound(enabled);
+    if (session) setSessionSound(enabled);
     else setVoice(enabled);
+  }
+  function navigate(destination: number) {
+    quiet();
+    if (session) {
+      setPaused(recover(read("inProgress", null), logs));
+      run(null);
+    }
+    setPractice(false);
+    const url = new URL(location.href);
+    if (url.searchParams.get("test") === "hand") {
+      url.searchParams.delete("test");
+      window.history.replaceState(window.history.state, "", url);
+    }
+    go(destination);
+    window.scrollTo(0, 0);
   }
   const dialog = useRef<HTMLDialogElement>(null);
   const editingWithCoach = useRef<Backup | null>(null);
@@ -324,13 +357,19 @@ function App() {
     go(0);
     window.scrollTo(0, 0);
   }
-  function start(choice?: Backup) {
+  function start(choice?: Backup, handsFree = false) {
     quiet();
     show(null);
+    setPaused(null);
     const memoryId =
       choice && memory && sameBackup(memory, choice) ? memory.id : undefined;
     setSessionSound(choice?.limits.quiet ? false : null);
-    run({ plan: choice?.plan ?? plan, choice, memoryId });
+    run({
+      initial: startWorkout(plan, choice, memoryId),
+      restored: false,
+      handsFree,
+      cue: choice?.cue,
+    });
     window.scrollTo(0, 0);
   }
   function backupEditor(
@@ -348,30 +387,22 @@ function App() {
     });
     show("backup");
   }
-  function rememberCompleted(date: number) {
-    if (!session) return;
+  function rememberCompleted(date: number, work: Workout) {
     const limits = {
-      ...defaultLimits,
-      seconds: Math.max(15, Math.min(900, durationSeconds(session.plan))),
+      ...work.limits,
+      seconds: Math.max(15, durationSeconds(work.plan)),
     };
-    backupEditor(
-      session.choice ?? { plan: session.plan, limits, cue: "" },
-      false,
-      date,
-    );
+    const cue = work.adapted ? "" : (session?.cue ?? "");
+    backupEditor({ plan: work.plan, limits, cue }, false, date);
   }
   function remember(choice: Backup) {
     const id =
       memory && sameBackup(memory, choice) ? memory.id : crypto.randomUUID();
     memorize({ ...choice, id });
-    if (
-      draft?.completedAt &&
-      session &&
-      sameRoutine(session.plan, choice.plan)
-    ) {
+    if (draft?.completedAt && session && sameRoutine(draft.base, choice.plan)) {
       save(
         logs.map((l) =>
-          l.date === draft.completedAt && l.complete
+          l.sessionId === session.initial.id && l.complete
             ? { ...l, memoryId: id }
             : l,
         ),
@@ -431,7 +462,11 @@ function App() {
     <>
       <header>
         <div className="wrap header">
-          <button className="brand" onClick={() => go(0)} disabled={running}>
+          <button
+            className="brand"
+            title="Go to Studio"
+            onClick={() => navigate(0)}
+          >
             <img src="/forma.svg" alt="" />
             Forma <span>AI</span>
           </button>
@@ -441,10 +476,7 @@ function App() {
                 <button
                   key={i}
                   aria-current={page === i ? "page" : undefined}
-                  onClick={() => {
-                    go(i);
-                    window.scrollTo(0, 0);
-                  }}
+                  onClick={() => navigate(i)}
                 >
                   <Icon size={17} />
                   {name}
@@ -465,39 +497,72 @@ function App() {
         </div>
       </header>
       <div className="wrap content">
-        {session ? (
+        {practice ? (
+          <HandPractice
+            lang={lang}
+            blocked={modal !== null}
+            close={() => navigate(1)}
+          />
+        ) : session ? (
           <Session
-            plan={session.plan}
-            backup={!!session.choice}
-            remember={
-              session.memoryId || durationSeconds(session.plan) > 900
-                ? undefined
-                : rememberCompleted
-            }
+            initial={session.initial}
+            restored={session.restored}
+            startHandsFree={session.handsFree}
+            blocked={modal !== null}
+            remember={rememberCompleted}
             lang={lang}
             voice={sound}
             setVoice={toggleSound}
-            close={() => run(null)}
-            save={(l) =>
-              save([
-                {
-                  ...l,
-                  memoryId:
-                    session.memoryId === memory?.id
-                      ? session.memoryId
-                      : undefined,
-                },
-                ...logs,
-              ])
-            }
+            close={() => navigate(0)}
+            save={(l) => {
+              const entry = {
+                ...l,
+                memoryId: l.memoryId === memory?.id ? l.memoryId : undefined,
+              };
+              save((old) => [
+                entry,
+                ...old.filter((x) => x.sessionId !== l.sessionId),
+              ]);
+            }}
           />
         ) : (
           <>
             <div className="row intro">
-              <h1>{["Workout studio", "Exercises", "Activity"][page]}</h1>
+              {page === 0 && !resting ? (
+                <div>
+                  <h1>
+                    Precision personal training. <em>Completely hands-free.</em>
+                  </h1>
+                  <p>
+                    Forma sees how you move, listens to how you feel, and adapts
+                    to your goals. Powered by biomechanics and conversational
+                    AI, your coaching evolves with you, rep by rep, session by
+                    session.
+                  </p>
+                </div>
+              ) : (
+                <h1>{["Workout studio", "Exercises", "Activity"][page]}</h1>
+              )}
               <span>
-                <CalendarDays size={17} />
-                {dateLabel}
+                {page === 0 && paused ? (
+                  <button
+                    className="secondary"
+                    onClick={() => {
+                      quiet();
+                      setSessionSound(null);
+                      run({ initial: paused, restored: true });
+                      setPaused(null);
+                      window.scrollTo(0, 0);
+                    }}
+                  >
+                    <Play size={16} /> Resume workout
+                  </button>
+                ) : (
+                  <>
+                    <CalendarDays size={17} />
+                    {dateLabel}
+                  </>
+                )}
               </span>
             </div>
             {page === 0 && (
@@ -544,9 +609,26 @@ function App() {
                           {plan.rounds} {plan.rounds === 1 ? "round" : "rounds"}
                         </span>
                       </div>
-                      <button className="primary" onClick={() => start()}>
-                        <Play size={17} fill="currentColor" /> Start workout
-                      </button>
+                      <div className="workout-start">
+                        <button className="primary" onClick={() => start()}>
+                          <Play size={17} fill="currentColor" /> Start workout
+                        </button>
+                        {voice && (
+                          <button
+                            className="secondary"
+                            aria-describedby="studio-consent"
+                            onClick={() => start(undefined, true)}
+                          >
+                            <Mic size={17} /> Start hands-free
+                          </button>
+                        )}
+                      </div>
+                      {voice && (
+                        <small id="studio-consent">
+                          Hands-free uses your camera. Sarvam processes mic
+                          replies for up to 8 seconds after each prompt.
+                        </small>
+                      )}
                     </section>
                     <Coach
                       ref={coach}
@@ -621,6 +703,23 @@ function App() {
             )}
             {page === 1 && (
               <main className="library">
+                <button
+                  className="panel hand-link"
+                  aria-label="Hand test"
+                  onClick={() => {
+                    setPractice(true);
+                    window.scrollTo(0, 0);
+                  }}
+                >
+                  <Hand size={22} />
+                  <span className="desc">
+                    <b>Hand test</b>
+                    <small>
+                      Try camera counting and voice coaching in 3 reps
+                    </small>
+                  </span>
+                  <ChevronRight size={19} />
+                </button>
                 {moves.map((m, i) => (
                   <button className="panel" key={i} onClick={() => show(i)}>
                     <Photo id={i} />
@@ -648,10 +747,22 @@ function App() {
                           <b>{l.title}</b>
                           <small>
                             {date(new Date(l.date))} ·{" "}
-                            {l.backup ? "Backup · " : ""}
+                            {l.adapted
+                              ? "Adjusted · "
+                              : l.backup
+                                ? "Backup · "
+                                : ""}
                             {l.complete ? "Completed" : "Partial"} ·{" "}
                             {clock(l.seconds)}
                           </small>
+                          {l.camera !== undefined && (
+                            <small>
+                              {l.camera} camera · {l.reps - l.camera} manual
+                              {l.adapted
+                                ? " · " + (l.banked ?? 0) + " before change"
+                                : ""}
+                            </small>
+                          )}
                         </div>
                         <b>{repText(l.reps)}</b>
                       </div>
@@ -746,7 +857,7 @@ function App() {
               </p>
               {memory && (
                 <div className="actions">
-                  {!session && !resting && (
+                  {!running && !resting && (
                     <button
                       className="secondary"
                       onClick={() => backupEditor(memory, true)}
@@ -770,8 +881,21 @@ function App() {
                 translated overviews are requested separately.
               </p>
               <p>
-                Plans and activity are stored in this browser. Rep counts are
-                estimates. Stop if a movement hurts.
+                Hands-free replies are optional for each workout. After a
+                question, the microphone opens for up to 8 seconds. Forma sends
+                detected sound to Sarvam for transcription. Background noise can
+                trigger it. Say “stop” during Listening. With hands-free camera
+                controls, hold a V sign to talk, thumbs up to resume or thumbs
+                down to stop. Paused camera controls time out after 45 seconds.
+                Switching apps pauses the session and disables hands-free
+                replies.
+              </p>
+              <p>
+                Plans, progress and activity stay in this browser. A reload
+                restores an unfinished workout paused. Session changes send the
+                exercise, request and limits to Sarvam. Joint measurements stay
+                on this device. Counts and angles are estimates. Stop if a
+                movement hurts.
               </p>
               {logs.length > 0 && (
                 <button

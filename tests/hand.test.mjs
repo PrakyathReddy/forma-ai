@@ -1,0 +1,115 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { handTracker } from "../src/hand.ts";
+import { handTestId, validPlan, languages } from "../src/domain.ts";
+import { startWorkout, record, totalReps, recover } from "../src/workout.ts";
+import { proposeVoiceFinish } from "../src/voicePlan.ts";
+import { prompts } from "../src/voicePrompts.ts";
+
+const palm = { categoryName: "Open_Palm", score: 0.9 };
+const fist = { categoryName: "Closed_Fist", score: 0.9 };
+const other = { categoryName: "None", score: 0.95 };
+function camera() {
+  const frame = handTracker();
+  let t = 0;
+  const send = (pose, dt = 100, side = "Left") => frame(pose, side, (t += dt));
+  const hold = (pose, frames = 4) =>
+    Array.from({ length: frames }, () => send(pose));
+  return { send, hold };
+}
+
+test("only a stable palm, fist and reopened palm count, including consecutive cycles", () => {
+  const { hold, send } = camera();
+  assert.deepEqual(send(fist), { rep: false, step: "open" });
+  assert.equal(send(palm).step, "open");
+  assert.equal(send(palm).step, "close");
+  assert.equal(send(fist).step, "close");
+  assert.equal(send(fist).step, "reopen");
+  const frames = [
+    ...hold(fist, 20),
+    ...hold(palm, 50),
+    ...hold(fist),
+    ...hold(palm, 20),
+  ];
+  assert.deepEqual(
+    frames.filter((f) => f.rep),
+    [
+      { rep: true, step: "close", durationMs: 2300 },
+      { rep: true, step: "close", durationMs: 500 },
+    ],
+  );
+  assert.ok(frames.every((f) => f.rep === (f.durationMs !== undefined)));
+});
+
+test("a steady open palm at the observed 0.60 confidence completes a cycle", () => {
+  const { hold } = camera();
+  const open = { ...palm, score: 0.6 };
+  hold(open);
+  hold(fist);
+  hold(other, 1);
+  assert.equal(hold(open).filter((f) => f.rep).length, 1);
+});
+
+test("ambiguous transitions keep a step but interrupt a pending hold", () => {
+  const { hold, send } = camera();
+  hold(palm);
+  send(fist);
+  send(other);
+  assert.equal(send(fist).step, "close");
+  send({ ...fist, score: 0.4 });
+  assert.equal(send(fist).step, "close");
+  assert.equal(send(fist).step, "reopen");
+  assert.equal(send(palm).rep, false);
+  assert.equal(send({ ...palm, score: NaN }).rep, false);
+  assert.equal(send(palm).rep, false);
+  assert.equal(send(palm, 20).rep, false);
+  assert.equal(send(palm, 50).rep, true);
+});
+
+test("loss, hand changes, long ambiguity and stalled frames discard partial cycles", () => {
+  for (const interrupt of [
+    ({ send }) => send(undefined),
+    ({ send }) => send(palm, 100, "Right"),
+    ({ hold }) => hold(other, 5).at(-1),
+    ({ send }) => send(palm, 501),
+    ({ send }) => send(palm, 0),
+    ({ send }) => send(palm, -10),
+  ]) {
+    const c = camera();
+    c.hold(palm);
+    c.hold(fist);
+    assert.deepEqual(interrupt(c), { rep: false, step: "open" });
+    assert.ok(c.hold(palm).every((f) => !f.rep));
+    c.hold(fist);
+    assert.equal(c.hold(palm).filter((f) => f.rep).length, 1);
+  }
+});
+
+test("practice remains outside the workout catalog and a voice change can only offer the remaining hand rep", () => {
+  const plan = {
+    title: "Hand test",
+    rounds: 1,
+    items: [{ id: handTestId, reps: 3 }],
+  };
+  assert.equal(validPlan(plan), false);
+  const work = record(record(startWorkout(plan), "camera"), "camera");
+  assert.equal(recover(work, []), null);
+  const next = proposeVoiceFinish(
+    work,
+    { ...work.limits, seconds: 60 },
+    60000,
+    2000,
+    10,
+    undefined,
+  );
+  assert.deepEqual(next.plan.items, [{ id: handTestId, reps: 1 }]);
+  assert.equal(totalReps(next), 2);
+  for (const lang of Object.keys(languages)) {
+    const words = prompts(lang);
+    assert.doesNotMatch(
+      words.question("ready", work) + words.review(next),
+      /undefined|squats/,
+    );
+  }
+  assert.match(prompts("en-IN").review(next), /one hand squeeze/);
+});

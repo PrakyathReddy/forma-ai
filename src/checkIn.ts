@@ -1,0 +1,216 @@
+import { validLimits } from "./backup.ts";
+import { handTestId, type Lang } from "./domain.ts";
+import { adjust, listen, speakAndWait } from "./voice.ts";
+import { voiceCommand } from "./voiceIntent.ts";
+import { proposeVoiceFinish, voiceFits } from "./voicePlan.ts";
+import { prompts, type CheckInReason } from "./voicePrompts.ts";
+import { captureReply } from "./voiceWindow.ts";
+import { exercise, timeLeft, type Workout } from "./workout.ts";
+
+export type CheckIn = {
+  reason: CheckInReason;
+  pace?: number;
+  lang: Lang;
+};
+export type Turn = {
+  phase: "speaking" | "opening" | "listening" | "transcribing" | "planning";
+  line: string;
+  heard: string;
+  opened?: number;
+  offer?: Workout;
+  pace?: number;
+  deadline?: number;
+};
+export type Decision =
+  | {
+      kind: "pause";
+      message: string;
+      mute?: boolean;
+      off?: boolean;
+      checkBack?: boolean;
+    }
+  | { kind: "stop" }
+  | { kind: "repeat" }
+  | { kind: "continue"; next: Workout };
+
+const missed = "No clear reply. Your workout is paused.";
+const noTime =
+  "There’s no time for a confirmed finish. Your reps are saved in this session.";
+const noMatch = "No remaining exercise fits. Change your request or end here.";
+const unchanged = "Paused. Your workout hasn’t changed.";
+const pause = (message: string, mute = false): Decision => ({
+  kind: "pause",
+  message,
+  mute,
+});
+const timedSignal = (signal: AbortSignal) =>
+  AbortSignal.any([signal, AbortSignal.timeout(15000)]);
+
+// Exactly one speaker and one microphone window at a time. No transcript or
+// draft leaves this conversation except the current request for interpretation.
+export async function runCheckIn(
+  work: Workout,
+  { reason, lang, pace }: CheckIn,
+  signal: AbortSignal,
+  show: (turn: Turn) => void,
+): Promise<Decision> {
+  const words = prompts(lang);
+  const move = exercise(work).id;
+  const closing = reason === "handAgain";
+  let line = words.question(reason, work);
+  let action: "rest" | "begin" | "review" | "clarify" =
+    reason === "pace" || reason === "range" ? "rest" : "begin";
+  let limits = work.limits;
+  let deadline = closing ? undefined : work.deadline;
+  let breakSeconds = 0;
+  let offer: Workout | undefined;
+  let heard = "";
+  let failure = "";
+  function ensureActive() {
+    signal.throwIfAborted();
+    if (document.hidden) throw new Error();
+  }
+  function outOfTime() {
+    return deadline !== undefined && timeLeft(deadline, Date.now()) === 0;
+  }
+  function offerPace() {
+    return offer && exercise(offer).id === move ? pace : undefined;
+  }
+  function resume(rest: number): Decision {
+    if (!Number.isInteger(rest) || rest < 0 || rest > 30)
+      return pause(unchanged);
+    if (deadline !== undefined && timeLeft(deadline, Date.now()) <= rest)
+      return pause(noTime);
+    return { kind: "continue", next: { ...work, rest } };
+  }
+  function propose() {
+    offer =
+      proposeVoiceFinish(
+        work,
+        limits,
+        deadline,
+        Date.now(),
+        breakSeconds,
+        pace,
+      ) ?? undefined;
+    if (!offer) return false;
+    line = words.review(offer);
+    return true;
+  }
+
+  try {
+    // Even repeated ambiguous replies cannot leave a mic loop running.
+    for (let turn = 0; turn < 4; turn++) {
+      ensureActive();
+      if (outOfTime()) return pause(noTime);
+      const view = { line, heard, offer, pace: offerPace(), deadline };
+      failure =
+        "Voice playback failed. Check your sound or use the controls below.";
+      show({ ...view, phase: "speaking" });
+      await speakAndWait(line, lang, signal);
+      ensureActive();
+      if (outOfTime()) return pause(noTime);
+      failure =
+        "Microphone unavailable. Check permissions or use the controls below.";
+      show({ ...view, phase: "opening" });
+      let started = Date.now();
+      const clip = await captureReply(signal, () => {
+        started = Date.now();
+        show({ ...view, phase: "listening", opened: started });
+      });
+      ensureActive();
+      if (!clip) return pause(missed);
+      failure = "Couldn’t hear your reply. Your workout is paused.";
+      show({ ...view, phase: "transcribing" });
+      const text = (await listen(clip, timedSignal(signal))).trim();
+      ensureActive();
+      const command = voiceCommand(text);
+      if (command === "stop") return { kind: "stop" };
+      if (command === "mute")
+        return pause("Voice and hands-free replies are off.", true);
+      if (!text || text.length > 550) return pause(missed);
+      // A completed test can only start a fresh round by explicit consent.
+      // Never send closing replies to the planner or reuse the old time limit.
+      if (closing) {
+        return command === "repeat" || command === "accept"
+          ? { kind: "repeat" }
+          : { kind: "stop" };
+      }
+      if (command === "repeat") {
+        if (move === handTestId && action !== "review" && action !== "clarify")
+          return { kind: "repeat" };
+        heard = text;
+        continue;
+      }
+      if (command === "decline" && action === "rest") {
+        // Declining a break isn't permission to start counting again.
+        line = words.manual;
+        action = "begin";
+        heard = text;
+        continue;
+      }
+      if (command === "pause")
+        return { kind: "pause", message: unchanged, checkBack: true };
+      if (command === "decline") return pause(unchanged);
+      if (outOfTime()) return pause(noTime);
+      if (command === "accept" && action === "review" && offer) {
+        if (voiceFits(offer, Date.now(), offerPace()))
+          return { kind: "continue", next: offer };
+        // The answer arrived too late for that exact plan. Never silently
+        // substitute a shorter plan or move the deadline after consent.
+        if (!propose()) return pause(noTime);
+        heard = text;
+        continue;
+      }
+      const pending = action === "review" || action === "clarify";
+      if (command === "resume") return pending ? pause(unchanged) : resume(0);
+      if (command === "rest" || (command === "accept" && action === "rest"))
+        return pending ? pause(unchanged) : resume(30);
+      if (command === "accept" && action === "begin") return resume(0);
+      if (command === "accept") return pause(missed);
+      heard = text;
+      if (command === null) {
+        failure = "Couldn’t check the change. Your workout is paused.";
+        show({ ...view, heard, phase: "planning" });
+        const result = await adjust(
+          text,
+          lang,
+          offer ? exercise(offer).id : move,
+          limits,
+          timedSignal(signal),
+          true,
+        );
+        ensureActive();
+        if (result.kind === "stop") return { kind: "stop" };
+        if (!validLimits(result.limits)) return pause(missed);
+        if (result.limits.quiet)
+          return pause(
+            "Voice is off. Use Adjust workout to review changes silently.",
+            true,
+          );
+        if (result.kind === "rest") {
+          const n = result.breakSeconds;
+          return !pending && n && n > 0 ? resume(n) : pause(unchanged);
+        }
+        if (result.kind === "adjust") {
+          if (result.timed) deadline = started + result.limits.seconds * 1000;
+          limits = result.limits;
+          breakSeconds = result.breakSeconds ?? breakSeconds;
+          if (!propose()) return pause(outOfTime() ? noTime : noMatch);
+          action = "review";
+          continue;
+        }
+      }
+      // An ambiguous correction cancels the previous offer. A subsequent
+      // "yes" alone must never revive an earlier proposal.
+      if (action === "clarify") return pause(missed);
+      action = "clarify";
+      line = words.clarify;
+      offer = undefined;
+    }
+    return pause("No change confirmed. Your workout is paused.");
+  } catch (e) {
+    if (signal.aborted) throw e;
+    return { kind: "pause", message: failure || missed, off: true };
+  }
+}

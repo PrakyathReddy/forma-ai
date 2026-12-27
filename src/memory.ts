@@ -4,6 +4,10 @@ import { buildBackup, validLimits, type Limits } from "./backup.ts";
 export type Backup = { plan: Plan; cue: string; limits: Limits };
 export type Memory = Backup & { id: string };
 export type Log = {
+  sessionId?: string;
+  camera?: number;
+  adapted?: boolean;
+  banked?: number;
   date: number;
   title: string;
   seconds: number;

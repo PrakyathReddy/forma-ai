@@ -44,6 +44,10 @@ export const moves = [
     tip: "Raise both arms out to shoulder height, then lower them gently.",
   },
 ];
+// This ID is deliberately outside the exercise catalog. Practice never
+// appears in generated plans, the editor, saved plans or a recovered session.
+export const handTestId = moves.length;
+export const handTestName = "Open and close your hand";
 export type SetItem = { id: number; reps: number };
 export type Plan = { title: string; rounds: number; items: SetItem[] };
 export const initial: Plan = {

@@ -1,16 +1,34 @@
 import type { CoachContext, CoachReply } from "./memory";
 import type { Lang, Plan } from "./domain";
+import type { Limits } from "./backup";
+
+export async function apiPost(data: object, protocol = location.protocol) {
+  const body = data instanceof Blob ? data : JSON.stringify(data);
+  const headers: Record<string, string> = {
+    "X-Forma": "1",
+    "Content-Type":
+      body instanceof Blob ? body.type.split(";")[0] : "application/json",
+  };
+  // CloudFront signs Lambda URL requests using the exact payload digest.
+  if (protocol === "https:") {
+    const bytes =
+      body instanceof Blob
+        ? await body.arrayBuffer()
+        : new TextEncoder().encode(body);
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    headers["x-amz-content-sha256"] = Array.from(
+      new Uint8Array(digest),
+      (byte) => byte.toString(16).padStart(2, "0"),
+    ).join("");
+  }
+  return { method: "POST", headers, body };
+}
+
 async function send(path: string, data: object, signal?: AbortSignal) {
-  const voice = data instanceof Blob;
-  const response = await fetch("/api/" + path, {
-    method: "POST",
-    headers: {
-      "X-Forma": "1",
-      "Content-Type": voice ? data.type.split(";")[0] : "application/json",
-    },
-    body: voice ? data : JSON.stringify(data),
-    signal,
-  });
+  signal?.throwIfAborted();
+  const post = await apiPost(data);
+  signal?.throwIfAborted();
+  const response = await fetch("/api/" + path, { ...post, signal });
   if (!response.ok)
     throw Error(
       (await response.json().catch(() => null))?.error ||
@@ -18,8 +36,31 @@ async function send(path: string, data: object, signal?: AbortSignal) {
     );
   return response;
 }
-export async function listen(blob: Blob): Promise<string> {
-  return (await (await send("listen", blob)).json()).text;
+export async function listen(
+  blob: Blob,
+  signal?: AbortSignal,
+): Promise<string> {
+  return (await (await send("listen", blob, signal)).json()).text;
+}
+
+export type Adjustment = {
+  kind: "adjust" | "rest" | "stop" | "clarify";
+  breakSeconds?: number;
+  limits: Limits;
+  timed: boolean;
+  reply: string;
+};
+export async function adjust(
+  text: string,
+  lang: Lang,
+  currentId: number,
+  prior: Limits,
+  signal?: AbortSignal,
+  handsFree = false,
+): Promise<Adjustment> {
+  return (
+    await send("adjust", { text, lang, currentId, prior, handsFree }, signal)
+  ).json();
 }
 export async function ask(
   text: string,
@@ -30,29 +71,71 @@ export async function ask(
 ): Promise<CoachReply> {
   return (await send("coach", { text, lang, plan, summary, context })).json();
 }
-let player: HTMLAudioElement | undefined,
-  controller: AbortController | undefined;
+let controller: AbortController | undefined;
 export function quiet() {
   controller?.abort();
-  if (player) {
-    player.pause();
-    URL.revokeObjectURL(player.src);
-    player = undefined;
-  }
 }
-export async function speak(text: string, lang: Lang) {
+
+// Regular cues return when playback starts. A voice turn must hear the actual
+// end of the prompt before it can open the microphone, even on slow devices.
+function playSpeech(text: string, lang: Lang, turn?: AbortSignal) {
+  turn?.throwIfAborted();
   quiet();
   const ac = (controller = new AbortController());
-  try {
-    const audio = await (await send("speak", { text, lang }, ac.signal)).blob();
-    if (ac.signal.aborted) return;
-    const url = URL.createObjectURL(audio);
-    player = new Audio(url);
-    player.onended = () => URL.revokeObjectURL(url);
-    await player.play();
-  } catch (e) {
-    if (!ac.signal.aborted) throw e;
-  }
+  return new Promise<void>((resolve, reject) => {
+    let player: HTMLAudioElement | undefined;
+    const cancel = () => ac.abort();
+    const timer = turn
+      ? window.setTimeout(
+          () => ac.abort(new DOMException("Voice timed out.", "TimeoutError")),
+          30000,
+        )
+      : undefined;
+    function finish(error?: unknown) {
+      window.clearTimeout(timer);
+      turn?.removeEventListener("abort", cancel);
+      ac.signal.onabort = null;
+      if (controller === ac) controller = undefined;
+      if (player) {
+        player.onended = player.onerror = player.onpause = null;
+        player.pause();
+        URL.revokeObjectURL(player.src);
+        player = undefined;
+      }
+      if (error) reject(error);
+      else resolve();
+    }
+    ac.signal.onabort = () => finish(turn ? ac.signal.reason : undefined);
+    turn?.addEventListener("abort", cancel, { once: true });
+    async function play() {
+      const blob = await (
+        await send("speak", { text, lang }, ac.signal)
+      ).blob();
+      if (ac.signal.aborted) return;
+      const audio = (player = new Audio());
+      audio.onended = () => finish();
+      audio.onerror = () => finish(new Error("Voice playback failed."));
+      audio.onpause = () => {
+        if (!audio.ended) finish(new Error("Voice interrupted."));
+      };
+      audio.src = URL.createObjectURL(blob);
+      await audio.play();
+      if (!turn) resolve();
+    }
+    void play().catch(finish);
+  });
+}
+
+export function speak(text: string, lang: Lang) {
+  return playSpeech(text, lang);
+}
+
+export async function speakAndWait(
+  text: string,
+  lang: Lang,
+  signal: AbortSignal,
+): Promise<void> {
+  return playSpeech(text, lang, signal);
 }
 
 export async function preview(plan: Plan, lang: Lang): Promise<string> {

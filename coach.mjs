@@ -125,7 +125,7 @@ Any proposed workout: reply without numbers, duration, exercises or rep counts. 
 }
 
 // The model interprets intent. A time correction never clears movement restrictions.
-function updateLimits(prior, changes, release) {
+export function updateLimits(prior, changes, release) {
   if (!object(changes) || !object(release)) return null;
   // An absent field and a JSON null both mean "leave this preference alone".
   const patch = (delta) =>

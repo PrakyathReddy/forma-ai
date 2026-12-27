@@ -1,3 +1,4 @@
+import { speakIntoTestMic } from "./spoken-request.mjs";
 // Opt-in smoke test. Uses paid Sarvam calls on the local Forma server.
 // Synthetic speech and an isolated browser profile. Never opens a real mic.
 import assert from "node:assert/strict";
@@ -24,31 +25,10 @@ try {
   await page.clock.setFixedTime(new Date("2026-12-26T05:00:00Z"));
   await page.goto(app);
   await page.getByLabel("Coaching language").selectOption("te-IN");
-  // Bulbul produces the sample. Route its decoded audio through the same
-  // MediaRecorder and Saaras upload path used by the real microphone.
-  await page.evaluate(async () => {
-    const r = await fetch("/api/speak", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Forma": "1" },
-      body: JSON.stringify({
-        lang: "te-IN",
-        text: "ఇవాళ ఆఫీసు నుంచి లేట్ అయింది. నాకు ఐదు నిమిషాలు మాత్రమే ఉన్నాయి. ఇంట్లో అందరూ పడుకున్నారు. నిలబడి చేసే వ్యాయామాలు కావాలి.",
-      }),
-    });
-    if (!r.ok) throw Error("The server could not create a synthetic clip.");
-    const audio = new AudioContext();
-    const sample = await audio.decodeAudioData(await r.arrayBuffer());
-    const output = audio.createMediaStreamDestination();
-    const source = audio.createBufferSource();
-    source.buffer = sample;
-    source.connect(output);
-    window.clipFinished = new Promise((resolve) => (source.onended = resolve));
-    navigator.mediaDevices.getUserMedia = async () => {
-      await audio.resume();
-      source.start(audio.currentTime + 0.25);
-      return output.stream;
-    };
-  });
+  await speakIntoTestMic(
+    page,
+    "ఇవాళ ఆఫీసు నుంచి లేట్ అయింది. నాకు ఐదు నిమిషాలు మాత్రమే ఉన్నాయి. ఇంట్లో అందరూ పడుకున్నారు. నిలబడి చేసే వ్యాయామాలు కావాలి.",
+  );
   let unintendedSpeech = 0;
   page.on("request", (r) => {
     if (r.url().endsWith("/api/speak")) unintendedSpeech++;

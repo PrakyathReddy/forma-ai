@@ -1,0 +1,211 @@
+import {
+  buildBackup,
+  durationSeconds,
+  validLimits,
+  type Limits,
+} from "./backup.ts";
+import { validPlan, type Plan } from "./domain.ts";
+import type { Backup, Log } from "./memory.ts";
+
+// Only the approved plan and progress go to storage. Camera samples, audio,
+// transcripts, pending suggestions and device permissions stay out of it.
+export const draftKey = "forma.inProgress";
+export type Workout = {
+  id: string;
+  plan: Plan;
+  limits: Limits;
+  memoryId?: string;
+  backup: boolean;
+  adapted: boolean;
+  deadline?: number;
+  index: number;
+  count: number;
+  banked: number;
+  priorSets: number;
+  camera: number;
+  seconds: number;
+  rest: number;
+};
+
+export function startWorkout(
+  plan: Plan,
+  choice?: Backup,
+  memoryId?: string,
+): Workout {
+  return {
+    id: crypto.randomUUID(),
+    plan: choice?.plan ?? plan,
+    backup: !!choice,
+    memoryId,
+    limits: choice?.limits ?? {
+      seconds: 900,
+      quiet: false,
+      standing: false,
+      avoid: [],
+    },
+    index: 0,
+    count: 0,
+    banked: 0,
+    priorSets: 0,
+    camera: 0,
+    seconds: 0,
+    rest: 0,
+    adapted: false,
+  };
+}
+export function exercise(w: Workout) {
+  return w.plan.items[w.index % w.plan.items.length];
+}
+const repSum = (items: Plan["items"]) => items.reduce((n, x) => n + x.reps, 0);
+export function totalReps(w: Workout) {
+  const { items } = w.plan;
+  return (
+    w.banked +
+    Math.floor(w.index / items.length) * repSum(items) +
+    repSum(items.slice(0, w.index % items.length)) +
+    w.count
+  );
+}
+export function finished(w: Workout) {
+  return w.index === w.plan.rounds * w.plan.items.length;
+}
+const whole = (n: number) => Number.isSafeInteger(n) && n >= 0;
+export function recover(value: unknown, logs: Log[]): Workout | null {
+  if (!value || typeof value !== "object") return null;
+  const w = value as Workout;
+  if (
+    typeof w.id !== "string" ||
+    !w.id ||
+    logs.some((l) => l?.sessionId === w.id) ||
+    !validPlan(w.plan) ||
+    !validLimits(w.limits) ||
+    typeof w.backup !== "boolean" ||
+    typeof w.adapted !== "boolean" ||
+    (w.memoryId !== undefined &&
+      (typeof w.memoryId !== "string" || !w.backup || w.adapted)) ||
+    (w.deadline !== undefined && (!w.adapted || !whole(w.deadline))) ||
+    ![
+      w.index,
+      w.count,
+      w.banked,
+      w.camera,
+      w.seconds,
+      w.rest,
+      w.priorSets,
+    ].every(whole) ||
+    w.index >= w.plan.items.length * w.plan.rounds ||
+    w.count >= exercise(w).reps ||
+    w.rest > 30 ||
+    w.priorSets + w.index > 24 ||
+    totalReps(w) > 720 ||
+    (!w.adapted && (w.banked || w.priorSets)) ||
+    w.camera > totalReps(w)
+  )
+    return null;
+  return w;
+}
+
+export function record(
+  w: Workout,
+  source: "manual" | "camera" | "all",
+): Workout {
+  if (w.rest || finished(w)) return w;
+  const target = exercise(w).reps;
+  const count = source === "all" ? target : w.count + 1;
+  const camera = w.camera + Number(source === "camera");
+  if (count < target) return { ...w, count, camera };
+  const next = { ...w, count: 0, index: w.index + 1, camera };
+  return { ...next, rest: finished(next) ? 0 : 30 };
+}
+
+export function logWorkout(w: Workout, now: number): Log {
+  return {
+    sessionId: w.id,
+    date: now,
+    title: w.plan.title,
+    seconds: w.seconds,
+    reps: totalReps(w),
+    camera: w.camera,
+    sets: w.priorSets + w.index,
+    complete: finished(w),
+    adapted: w.adapted,
+    banked: w.banked,
+    backup: w.backup,
+    memoryId: w.memoryId,
+  };
+}
+
+export function timeLeft(deadline: number, now: number) {
+  return Math.max(0, Math.floor((deadline - now) / 1000));
+}
+
+// Both spoken and manual changes can use only the unfinished part of this round.
+export function remainingItems(w: Workout, limits: Limits) {
+  if (!validLimits(limits) || finished(w)) return [];
+  return w.plan.items
+    .slice(w.index % w.plan.items.length)
+    .map((item, i) => ({ ...item, reps: item.reps - (i === 0 ? w.count : 0) }))
+    .filter(
+      ({ id }) =>
+        !limits.avoid.includes(id) &&
+        !(limits.standing && id === 1) &&
+        !(limits.quiet && (id === 2 || id === 3)),
+    );
+}
+export function adjustedFinish(
+  w: Workout,
+  items: Plan["items"],
+  limits: Limits,
+  deadline?: number,
+): Workout {
+  return {
+    ...w,
+    plan: { title: "Adjusted finish", rounds: 1, items },
+    limits,
+    deadline,
+    memoryId: undefined,
+    banked: totalReps(w),
+    priorSets: w.priorSets + w.index,
+    index: 0,
+    count: 0,
+    adapted: true,
+  };
+}
+export function proposeFinish(
+  w: Workout,
+  limits: Limits,
+  deadline: number | undefined,
+  now: number,
+): Workout | null {
+  const items = remainingItems(w, limits);
+  if (!items.length) return null;
+  const available =
+    deadline === undefined
+      ? limits.seconds
+      : Math.min(limits.seconds, timeLeft(deadline, now));
+  // Leave a little room for review. Recheck against the actual clock on approval.
+  const budget = available - w.rest;
+  if (budget < 4) return null;
+  const base = { title: "Adjusted finish", rounds: 1, items };
+  const plan =
+    budget < 15
+      ? {
+          ...base,
+          items: [
+            {
+              ...items[0],
+              reps: Math.min(items[0].reps, Math.floor(budget / 4)),
+            },
+          ],
+        }
+      : buildBackup(base, { ...limits, seconds: Math.max(15, budget - 5) });
+  if (!plan || durationSeconds(plan) + w.rest > available) return null;
+  return adjustedFinish(w, plan.items, limits, deadline);
+}
+
+export function fits(w: Workout, now: number) {
+  return (
+    w.deadline === undefined ||
+    durationSeconds(w.plan) + w.rest <= timeLeft(w.deadline, now)
+  );
+}

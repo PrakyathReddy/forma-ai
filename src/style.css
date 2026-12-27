@@ -196,7 +196,20 @@ nav button[aria-current] {
 .intro {
   margin: 35px 0 24px;
 }
+.intro h1 {
+  text-wrap: balance;
+}
+.intro h1 em {
+  font-style: normal;
+  color: #ce400e;
+}
+.intro p {
+  margin-top: 9px;
+  max-width: 86ch;
+  text-wrap: balance;
+}
 .intro span {
+  flex-shrink: 0;
   gap: 9px;
   font-size: 14px;
   color: #656560;
@@ -952,6 +965,13 @@ progress {
   }
   .intro h1 {
     font-size: 27px;
+  }
+  .intro div h1 {
+    font-size: clamp(23px, 7.5vw, 27px);
+  }
+  .intro p {
+    font-size: 14px;
+    margin-bottom: 5px;
   }
   .hero {
     padding: 22px;

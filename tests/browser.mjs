@@ -1,3 +1,8 @@
+import { checkInterruptions } from "./interruptions.mjs";
+import { checkMovement } from "./movement.mjs";
+import { checkHandPractice } from "./handPractice.mjs";
+import { checkVoicePrivacy } from "./voicePrivacy.mjs";
+import { checkHandsFree, checkVoiceDecisions } from "./handsFree.mjs";
 import { checkHabits } from "./habits.mjs";
 import { chromium } from "@playwright/test";
 import assert from "node:assert/strict";
@@ -32,10 +37,19 @@ try {
       );
     }
     await page.goto(app);
-    await page.getByText("Workout studio", { exact: true }).waitFor();
+    await page
+      .getByRole("heading", {
+        level: 1,
+        name: "Precision personal training. Completely hands-free.",
+        exact: true,
+      })
+      .waitFor();
     await layout();
     await click("Voice guidance");
     await page.getByRole("combobox").selectOption("te-IN");
+    await click("Activity");
+    await page.locator("header .brand span").click();
+    await btn("Start workout").waitFor();
     await click("Exercises");
     await page.getByText("Lateral arm raises", { exact: true }).click();
     await click("Add to workout");
@@ -57,6 +71,12 @@ try {
     await click("Turn camera off");
     await click("Begin set");
     await click("1 rep");
+    await page.locator("header .brand").click();
+    await btn("Start workout").waitFor();
+    await click("Resume workout");
+    await btn("Resume").waitFor();
+    assert.equal(await page.locator(".tally b").innerText(), "1");
+    await click("Resume");
     await click("Pause");
     await click("Resume");
     await click("End workout");
@@ -67,6 +87,7 @@ try {
     }
     await page.getByText("Workout complete").waitFor();
     await click("Back to studio");
+    assert.equal(await btn("Resume workout").count(), 0);
     await page.reload();
     await click("Activity");
     await page.getByText("49 reps", { exact: true }).waitFor();
@@ -80,7 +101,15 @@ try {
     console.log(width, "navigation, camera, workout, activity passed");
     await page.close();
     await checkHabits(browser, app, { width, height });
+    await checkMovement(browser, app, { width, height });
+    await checkInterruptions(browser, app, { width, height });
+    await checkHandPractice(browser, app, { width, height });
   }
+  await Promise.all([
+    checkVoicePrivacy(browser, app, { width: 390, height: 844 }),
+    checkVoiceDecisions(browser, app),
+    checkHandsFree(browser, app, { width: 390, height: 844 }),
+  ]);
 } finally {
   await browser.close();
 }

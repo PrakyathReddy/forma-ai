@@ -13,7 +13,9 @@
     "test": "node --test tests/*.test.mjs",
     "postinstall": "node assets.mjs",
     "test:browser": "node tests/browser.mjs",
-    "test:sarvam": "node tests/sarvam.mjs"
+    "test:sarvam": "node tests/sarvam.mjs",
+    "test:live-adjust": "node tests/live-adjust.mjs",
+    "test:live-hands-free": "node tests/live-hands-free.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^6.0.0",
@@ -22,7 +24,8 @@
     "lucide-react": "^1.96.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "sarvamai": "^1.1.25"
+    "sarvamai": "^1.1.25",
+    "serverless-http": "^4.0.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
