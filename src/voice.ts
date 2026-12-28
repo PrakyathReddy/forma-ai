@@ -26,7 +26,16 @@ export async function apiPost(data: object, protocol = location.protocol) {
 
 async function send(path: string, data: object, signal?: AbortSignal) {
   signal?.throwIfAborted();
-  const post = await apiPost(data);
+  // Keep personal lifting targets out of coaching and translation requests.
+  const request =
+    path === "coach" || path === "preview"
+      ? JSON.parse(
+          JSON.stringify(data, (key, value) =>
+            key === "kg" ? undefined : value,
+          ),
+        )
+      : data;
+  const post = await apiPost(request);
   signal?.throwIfAborted();
   const response = await fetch("/api/" + path, { ...post, signal });
   if (!response.ok)

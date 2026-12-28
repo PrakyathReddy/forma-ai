@@ -328,11 +328,13 @@ export function BackupEditor({
               Adjust with Forma
             </button>
           </div>
-          {plan.items.map(({ id, reps }) => (
+          {plan.items.map(({ id, reps, kg }) => (
             <div className="preview-exercise" key={id}>
               <Photo id={id} />
               <b>{moves[id].name}</b>
-              <span>× {reps}</span>
+              <span>
+                {kg ? kg + " kg " : ""}× {reps}
+              </span>
             </div>
           ))}
           <small>

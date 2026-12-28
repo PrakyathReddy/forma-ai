@@ -331,7 +331,7 @@ export function FormReport({
       <ScoreHelp />
       <small>
         Set.rep · Replays cover up to eight recent scored reps. This review
-        clears when you leave. Only workout history and counts are saved.
+        clears when you leave. Optional set summaries stay in this browser.
       </small>
     </section>
   );

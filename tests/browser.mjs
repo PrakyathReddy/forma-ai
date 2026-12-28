@@ -1,3 +1,6 @@
+import { checkMovementHistory, checkTargets } from "./training-browser.mjs";
+import { checkMuscleStudio } from "./muscleStudio.mjs";
+import { checkExerciseLibrary } from "./exercise-library.mjs";
 import { checkProgress } from "./progress.mjs";
 import { checkStudy3D } from "./study3d.mjs";
 import { checkRecovery } from "./recovery.mjs";
@@ -120,6 +123,10 @@ try {
   await checkStudio(browser, app);
   await checkProgress(browser, app);
   await checkStudy3D(browser, app);
+  await checkMuscleStudio(browser, app);
+  await checkExerciseLibrary(browser, app);
+  await checkTargets(browser, app);
+  await checkMovementHistory(browser, app);
   await checkLiftCamera(browser, app);
   await Promise.all([
     checkVoicePrivacy(browser, app, { width: 390, height: 844 }),

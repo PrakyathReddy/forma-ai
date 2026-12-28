@@ -9,7 +9,7 @@ import {
   totalReps,
 } from "../src/workout.ts";
 import { validSyncData } from "../src/syncData.ts";
-import { mergeSync } from "../src/syncMerge.ts";
+import { mergeSync, setConflict } from "../src/syncMerge.ts";
 
 const snapshot = (fields = {}) => ({
   plan: initial,
@@ -196,4 +196,110 @@ test("clearing a backup detaches its memory ID without replacing unrelated log d
   const cleared = snapshot({ activity: [row] });
   assert.deepEqual(mergeSync(base, base, cleared).data, cleared);
   assert.deepEqual(mergeSync(base, cleared, base).data, cleared);
+});
+
+function setHistory(first = {}, second = {}, metadata = {}) {
+  const set = { id: 6, target: 5, reps: 5, camera: 0 };
+  const data = snapshot({
+    activity: [
+      {
+        ...log("day:1.session", 300),
+        exerciseReps: { 6: 10 },
+        camera: 0,
+        sets: 2,
+        training: [
+          { ...set, ...first },
+          { ...set, ...second },
+        ],
+        ...metadata,
+      },
+    ],
+  });
+  assert.ok(validSyncData(data));
+  return data;
+}
+
+test("concurrent edits merge by set index and field, including clears and zero kg", () => {
+  const base = setHistory(
+    { kg: 5 },
+    { kg: 0, effort: 6 },
+    { memoryId: memory.id },
+  );
+  const a = setHistory(
+    { kg: 5, effort: 4 },
+    { kg: 0 },
+    { memoryId: memory.id },
+  );
+  const b = setHistory({ kg: 0 }, { kg: 6.5, effort: 6 });
+  const expected = setHistory({ kg: 0, effort: 4 }, { kg: 6.5 });
+  const before = structuredClone([base, a, b]);
+  for (const [local, remote] of [
+    [a, b],
+    [b, a],
+    [a, expected],
+    [expected, b],
+  ]) {
+    const result = mergeSync(base, local, remote);
+    assert.deepEqual(result, { data: expected, conflicts: [] });
+    assert.ok(validSyncData(result.data));
+  }
+  assert.deepEqual([base, a, b], before);
+  const mine = setHistory({ kg: 7.5 });
+  const theirs = setHistory({ effort: 7 });
+  assert.deepEqual(mergeSync(null, mine, theirs), {
+    data: setHistory({ kg: 7.5, effort: 7 }),
+    conflicts: [],
+  });
+});
+
+test("a weight collision and an effort clear compete only with edits to those fields", () => {
+  const base = setHistory({ kg: 5 }, { effort: 6 });
+  const a = setHistory({ kg: 0, effort: 4 }, {});
+  const b = setHistory({ kg: 6 }, { kg: 8, effort: 7 });
+  const pending = mergeSync(base, a, b);
+  assert.deepEqual(pending.conflicts.map(setConflict), [
+    { session: "day:1.session", index: 0, metric: "kg" },
+    { session: "day:1.session", index: 1, metric: "effort" },
+  ]);
+  assert.equal(setConflict("workout plan"), undefined);
+  for (const [side, expected] of [
+    ["local", setHistory({ kg: 0, effort: 4 }, { kg: 8 })],
+    ["remote", setHistory({ kg: 6, effort: 4 }, { kg: 8, effort: 7 })],
+  ]) {
+    const result = mergeSync(base, a, b, side);
+    assert.deepEqual(result, { data: expected, conflicts: [] });
+    assert.ok(validSyncData(result.data));
+    assert.deepEqual(
+      mergeSync(base, b, a, side === "local" ? "remote" : "local"),
+      result,
+    );
+  }
+});
+
+test("deletion wins over a stale weight update and independent finishes keep whole sets", () => {
+  const base = setHistory();
+  const edit = setHistory({ kg: 12 });
+  const different = setHistory({}, { effort: 5 }, { date: 320 });
+  const changedExercise = setHistory(
+    {},
+    { kg: 5 },
+    {
+      date: 321,
+      exerciseReps: { 0: 10 },
+      training: [
+        { id: 0, target: 5, reps: 5, camera: 0, kg: 0 },
+        { id: 0, target: 5, reps: 5, camera: 0 },
+      ],
+    },
+  );
+  for (const expected of [snapshot(), different, changedExercise]) {
+    for (const [a, b] of [
+      [edit, expected],
+      [expected, edit],
+    ]) {
+      const result = mergeSync(base, a, b);
+      assert.deepEqual(result, { data: expected, conflicts: [] });
+      assert.ok(validSyncData(result.data));
+    }
+  }
 });

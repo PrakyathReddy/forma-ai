@@ -77,3 +77,51 @@ test("retry malformed translations and reject extra or reordered counts in any s
   assert.equal(bad.code, 502);
   assert.equal(bad.result.text, undefined);
 });
+
+test("study translations use exact catalogue pairs and fail closed on wrong scripts", async () => {
+  let handler,
+    sent = [];
+  const app = { post: (_, f) => (handler = f) };
+  addPreview(
+    app,
+    {
+      text: {
+        translate: async ({ input }) => {
+          sent.push(input);
+          return { translated_text: "తెలుగు" };
+        },
+      },
+    },
+    {},
+  );
+  async function request(overrides) {
+    const res = {
+      status(n) {
+        this.code = n;
+        return this;
+      },
+      json(data) {
+        this.body = data;
+      },
+    };
+    await handler(
+      {
+        body: {
+          kind: "illustration",
+          name: "Dumbbell Squat",
+          mistake: "Knees cave in",
+          lang: "te-IN",
+          ...overrides,
+        },
+      },
+      res,
+    );
+    return res;
+  }
+  assert.equal((await request({ name: "Unknown" })).code, 400);
+  assert.equal((await request({ mistake: "Private data" })).code, 400);
+  assert.equal(sent.length, 0);
+  assert.equal((await request({})).body.text, "తెలుగు");
+  assert.equal((await request({ lang: "bn-IN" })).code, 502);
+  assert.equal(sent.length, 3);
+});

@@ -26,8 +26,8 @@ def artifacts():
             continue
         name = path.relative_to(DIST).as_posix()
         if path.resolve() != path or not (
-            name in STATIC or name == "study3d/LICENSE.txt"
-            or re.fullmatch(r"study3d/[a-z0-9-]+\.bin", name)
+            name in STATIC or name in {"study3d/LICENSE.txt", "library/LICENSE.txt"}
+            or re.fullmatch(r"(study3d|library)/[a-z0-9-]+\.bin", name)
             or re.fullmatch(r"assets/[\w-]+\.(js|css|woff2)|wasm/vision_[\w]+\.(wasm|js)", name)
         ):
             raise ValueError("Unexpected static asset " + name)
@@ -49,7 +49,7 @@ def upload(bucket):
         body = file.read_bytes()
         # Serve the large model binaries compressed on the first request.
         encoding = {}
-        if file.suffix in {".wasm", ".task", ".bin"}:
+        if file.suffix in {".wasm", ".task", ".bin"} and not name.startswith("library/"):
             body = gzip.compress(body, compresslevel=6, mtime=0)
             encoding["ContentEncoding"] = "gzip"
         # Single-part objects, SSE-S3. ETags are only used for change detection.

@@ -75,7 +75,7 @@ export function progressDays(
   return days;
 }
 
-const routines: [string, number[]][] = [
+export const exampleRoutines: [string, number[]][] = [
   ["Full body strength", [0, 1, 4, 5]],
   ["Upper body", [1, 5, curlId]],
   ["Lower body", [0, 4, 3]],
@@ -108,7 +108,7 @@ export function sampleLogs(today: number): Log[] {
       for (let i = 0; i < sessions; i++) {
         const [title, ids] = i
           ? (["Evening curls", [curlId]] as const)
-          : routines[roll(routines.length)];
+          : exampleRoutines[roll(exampleRoutines.length)];
         const rounds = i ? 1 : 1 + Math.round(growth + roll(100) / 100);
         const complete = !!i || roll(8) !== 0;
         const sets = complete

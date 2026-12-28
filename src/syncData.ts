@@ -1,3 +1,4 @@
+import { ledgerMatches } from "./training.ts";
 import { moves, validPlan, type Plan } from "./domain.ts";
 import { validLimits, type Limits } from "./backup.ts";
 import {
@@ -51,7 +52,7 @@ function plan(p: Plan) {
     only(p, ["title", "rounds", "items"]) &&
     dense(p.items, moves.length) &&
     validPlan(p) &&
-    p.items.every((item) => only(item, ["id", "reps"]))
+    p.items.every((item) => only(item, ["id", "reps", "kg"]))
   );
 }
 function limits(l: Limits) {
@@ -87,7 +88,10 @@ function log(l: Log) {
       "backup",
       "memoryId",
       "exerciseReps",
+      "training",
     ]) &&
+    (l.training === undefined ||
+      ledgerMatches(l.training, l.reps, l.camera, l.sets, l.exerciseReps)) &&
     integer(l.date, maxDate) &&
     integer(l.seconds, maxSeconds) &&
     typeof l.title === "string" &&
@@ -124,6 +128,7 @@ function draft(w: Workout, activity: Log[]) {
       "banked",
       "bankedByExercise",
       "priorSets",
+      "training",
       "camera",
       "seconds",
       "rest",

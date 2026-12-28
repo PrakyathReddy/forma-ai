@@ -35,7 +35,7 @@ const curls = `${vision}
   };
 `;
 
-async function setupCamera(page, app, errors, speak, listen) {
+export async function setupCamera(page, app, errors, speak, listen) {
   await page.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== new URL(app).origin) return route.abort();

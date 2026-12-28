@@ -47,7 +47,74 @@ function logKey(log: Log) {
         ]);
 }
 
-function mergeLogs(base: Log[], local: Log[], remote: Log[]) {
+// Session IDs validated by syncData never contain "/". Keep conflict keys
+// at field granularity so the two account choices describe only collisions.
+export function setConflict(key: string) {
+  const [scope, session, row, metric] = key.split("/");
+  if (scope !== "set" || !(metric === "kg" || metric === "effort")) return;
+  return { session, index: Number(row), metric } as const;
+}
+
+type ResolveField = <T>(key: string, old: T, a: T, b: T) => T;
+
+// A shared session ID alone is insufficient. A paused session can finish
+// differently on two devices, so never attach estimates to a different set.
+function sameSets(a: Log, b: Log) {
+  const left = a.training,
+    right = b.training;
+  return !!(
+    a.sessionId &&
+    a.date === b.date &&
+    left &&
+    right &&
+    left.length === right.length &&
+    left.every(
+      ({ id, reps, target, camera }, i) =>
+        id === right[i].id &&
+        reps === right[i].reps &&
+        target === right[i].target &&
+        camera === right[i].camera,
+    )
+  );
+}
+
+function mergeSets(
+  old: Log | undefined,
+  a: Log,
+  b: Log,
+  field: ResolveField,
+): Log {
+  const prior = old && sameSets(a, old) ? old.training : undefined;
+  // A saved backup may have been detached at the same time as a set edit.
+  const metadata =
+    a.memoryId === old?.memoryId
+      ? b
+      : b.memoryId === old?.memoryId
+        ? a
+        : winner(a, b, 0);
+  const training = a.training!.map((row, i) => {
+    const merged = { ...row };
+    for (const metric of ["kg", "effort"] as const) {
+      const value = field(
+        "set/" + a.sessionId + "/" + i + "/" + metric,
+        prior?.[i][metric],
+        row[metric],
+        b.training![i][metric],
+      );
+      if (value === undefined) delete merged[metric];
+      else merged[metric] = value;
+    }
+    return merged;
+  });
+  return { ...metadata, training };
+}
+
+function mergeLogs(
+  base: Log[],
+  local: Log[],
+  remote: Log[],
+  field: ResolveField,
+) {
   const index = (logs: Log[]) => new Map(logs.map((l) => [logKey(l), l]));
   const before = index(base),
     mine = index(local),
@@ -72,8 +139,11 @@ function mergeLogs(base: Log[], local: Log[], remote: Log[]) {
     if (progress) logs.push(progress > 0 ? a : b);
     else if (same(a, b) || same(a, old)) logs.push(b);
     else if (same(b, old)) logs.push(a);
+    else if (sameSets(a, b)) logs.push(mergeSets(old, a, b, field));
     else {
-      const detail = Number(!!a.exerciseReps) - Number(!!b.exerciseReps);
+      const detail =
+        Number(!!a.training) - Number(!!b.training) ||
+        Number(!!a.exerciseReps) - Number(!!b.exerciseReps);
       logs.push(winner(a, b, detail || a.date - b.date));
     }
   }
@@ -105,11 +175,6 @@ export function mergeSync(
   remote: SyncData | null,
   prefer?: "local" | "remote",
 ): { data: SyncData; conflicts: string[] } {
-  if (!remote)
-    return {
-      data: { ...local, activity: mergeLogs([], local.activity, []) },
-      conflicts: [],
-    };
   const conflicts: string[] = [];
   function field<T>(name: string, old: T, a: T, b: T): T {
     if (same(a, b) || same(a, old)) return b;
@@ -118,10 +183,16 @@ export function mergeSync(
     return prefer === "remote" ? b : a;
   }
 
+  if (!remote)
+    return {
+      data: { ...local, activity: mergeLogs([], local.activity, [], field) },
+      conflicts: [],
+    };
   const activity = mergeLogs(
     base?.activity ?? [],
     local.activity,
     remote.activity,
+    field,
   );
   const closed = new Set(activity.map((l) => l.sessionId));
   // Clearing a previously logged workout must not reopen it on a stale tab.

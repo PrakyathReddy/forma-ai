@@ -30,6 +30,10 @@ Select an exercise in **Workout plan** or filter **Exercises** by muscle group. 
 
 **Study in 3D.** Choose the **3D** button on an exercise or switch from **Joint angles** to **3D form**. Drag to rotate, choose a muscle, select half speed or pause and switch to **Common mistake**. The viewer loads two local files on demand. [Preview a squat in 3D](https://forma.beyondmatter.ai/?demo=3d) · [Screenshot](docs/exercise-3d.jpg) · [Source and license](public/study3d/LICENSE.txt)
 
+**Exercises → 3D library** includes 680 illustrated exercises from [TalktoFit](https://github.com/cihataykas/talktofit-3d-exercises/tree/bb23e63eb1ffb52d192842584e12abadb783ffe4) plus Forma’s grounded high knees. Search by movement, muscle or equipment. **Camera ready** filters down to the nine exercises eligible for plans. Six have live form scores. The other 672 illustrations are study-only. Choose **Listen** for a spoken cue or a comparison guide in your selected language. Translations can be imperfect. The app checks the script and numbers, and shows an English fallback when it cannot verify a translation.
+
+The [MIT notices](public/library/LICENSE.txt) cover the motion paths, model data and gym3d equipment. The local catalogue loads a small index and fetches movement and equipment packs as needed. Rebuild the packs with `node scripts/prepare-library.mjs /path/to/talktofit-3d-exercises` using the linked revision. This is optional. Assets are included in the project. No openGym code or Gym Visual media is included.
+
 ## Track your progress
 
 Select **View progress** or **Activity** to explore four weeks, 90 days or a year of training. Switch between reps, elapsed workout time and completed sets. Select a glowing point or calendar day to see its totals. Expand a session for the details. Choose an exercise to see its target areas and reps over time. The shading illustrates where exercises typically work. A phone camera cannot measure muscle activation.
@@ -37,6 +41,16 @@ Select **View progress** or **Activity** to explore four weeks, 90 days or a yea
 Older sessions retain their totals. Only workouts with saved exercise counts contribute to the exercise breakdown. With an empty history you can explore a labelled example year. **Exit example** returns to your own data.
 
 [Explore a sample year](https://forma.beyondmatter.ai/?demo=progress) · [Example screenshot](docs/activity-example.jpg) · [How to read the charts](docs/design.md#explore-a-training-year)
+
+### From a set to a training decision
+
+- After a workout, choose **Log weight & effort**. The log records each set’s actual reps, target, camera count and manual count. An interruption can leave a partial row followed by a shorter replacement set. Add total external load in kg and effort from 1 to 10. Enter zero for bodyweight. A blank means unknown. You can also edit these fields in **Activity → Insights → Set by set**. A planned weight is never assumed to be the weight actually used.
+- **Activity → 3D muscles** shows exercise targets. Drag the model or use the arrow keys and select a region. Volume counts targeted reps and recorded kg × reps. Balance compares training days. Recovery shows elapsed days relative to your chosen spacing interval. It cannot determine physical readiness. Quality uses comparable scored movements. One rep can target several regions.
+- **Settings → Movement history** enables optional per-set summaries on this browser. See **Activity → Form history** for angle range, spread, path control, phase timing and visibility. A chart groups observations by exercise, camera side and recorded load. Unknown loads can differ. At least three reps and 80% of all reps in a set must be scored. Follow-up counts changes on comparable consecutive reps after a completed spoken cue. Visibility comes from the pose model and cannot establish measurement accuracy.
+- **Activity → Insights** proposes new targets from matching completed sets on the two most recent training days for each movement within 28 days. Repeated sessions on the same day, changes in weight, missing effort, effort over 7/10, partial sessions and uncertain camera evidence can hold progression. The [local rules](src/progression.ts) usually add one rep. From 12 reps a weighted movement may instead use a step of up to 2.5% with two fewer reps. These are adjustable planning heuristics. Apply only suitable changes and check the equipment increment. Paused workouts retain their original plan.
+- **Review with Sarvam** sends aggregate evidence only when requested. The model selects observations and a next action from verified alternatives. The browser calculates the exact numbers. Listen on demand. If the service is unavailable, the on-device fallback remains clearly labeled. Example data is isolated and cannot change a plan or trigger a review request.
+
+To try this locally without recording a workout, use the [exercise library](http://localhost:5180/?view=library), [sample muscle map](http://localhost:5180/?demo=progress&panel=muscles), [sample form history](http://localhost:5180/?demo=progress&panel=form) or [sample weekly review](http://localhost:5180/?demo=progress&panel=insights).
 
 ## Live form coach
 
@@ -59,7 +73,7 @@ Older sessions retain their totals. Only workouts with saved exercise counts con
 
 The browser processes the 33 MediaPipe pose landmarks on each available camera frame. Only visible joints with sufficient confidence contribute to a measurement. Slow devices can miss frames. For [phase timing](src/repPhases.ts), the clock runs from leaving the ready position to first returning. The [path score](src/formMetrics.ts) is 100 times twice the smaller angular excursion divided by the total angular path plus any extra movement listed above. Small reversals under 3° are filtered. Pace guidance is separate. The score describes the measured two-dimensional path. It cannot establish technique safety, force, load or an ideal range of motion.
 
-Height, visible joint coordinates for replay and detailed rep measurements stay in memory until the workout closes. Only counts and regular workout history persist. For a spoken form cue, Bulbul receives the chosen phrase and language. The camera feed stays on your device.
+Height, visible joint coordinates for replay and detailed rep measurements stay in memory until the workout closes. With Movement history enabled, a separate browser key stores set aggregates, including a checkpoint for the active set. Turning off Movement history removes these aggregates. Clearing activity removes summaries for the cleared sessions. For a spoken form cue, Bulbul receives the chosen phrase and language. The camera feed stays on your device.
 
 ## Set up the camera
 
@@ -141,11 +155,11 @@ Guest and signed-in profiles have separate plans, workout history and paused ses
 
 ### Continue on another device
 
-Sign in with the same Google account in both browsers. Select your initials and choose **Turn on sync** on each. This combines history, the current plan, the backup plan and note, rest day and unfinished reps. Activity charts are calculated from the combined history. Language, voice settings, camera and microphone permissions, imagery, audio and joint measurements stay separate.
+Sign in with the same Google account in both browsers. Select your initials and choose **Turn on sync** on each. This combines history including per-set weights and effort, the current plan and load targets, the backup plan and note, rest day and unfinished reps. Activity charts are calculated from the combined history. Language, voice settings, camera and microphone permissions, imagery, audio and joint measurements stay separate.
 
 Changes save locally first. Sync checks after edits, during workouts, when returning to the app, after reconnecting and every 30 seconds while visible. For a handoff, pause the workout and return to Studio. Choose **Sync now** on the first device, then on the second, and choose **Resume workout**. Receiving a workout never starts the camera, microphone or timer. An already open session can queue changes offline until sign-in expires. A fresh sign-in requires a connection.
 
-Each browser compares its last synced copy with both current versions. Different sessions combine by ID. For the same session, the furthest checkpoint wins and a logged workout closes the draft. When both devices change the same plan or start different workouts, the account menu lets you choose which version to keep. **Clear activity** removes synced history. **Turn off here** stops this browser. **Delete synced copy** removes the server data and stops already synced devices when they reconnect. Local copies remain.
+Each browser compares its last synced copy with both current versions. Different sessions combine by ID. For the same session, the furthest checkpoint wins and a logged workout closes the draft. Independent weight and effort edits merge. When both devices edit the same set field, change the same plan or start different workouts, the account menu lets you choose which version to keep. **Clear activity** removes synced history. **Turn off here** stops this browser. **Delete synced copy** removes the server data and stops already synced devices when they reconnect. Local copies remain.
 
 For local development, two independent browser profiles on [localhost](http://localhost:5180/) share a private SQLite database at `~/.forma-ai/workouts.sqlite`. The server listens on loopback. The live site and local development have separate Google clients and storage. The hosted version uses a separate DynamoDB table with seven days of recovery backups. Snapshots have a 1 MiB JSON limit and a 399 KiB compressed limit. Oversize snapshots are rejected without trimming local history.
 
@@ -176,7 +190,7 @@ Video stays on the device. Plans, the optional backup and note, preferences, res
 
 During a workout, Forma saves an unfinished plan, time limit, progress and counts in this browser. A successful save clears that snapshot. If Activity cannot save, choose **Retry save** after freeing space. If recovery storage is also unavailable, keep the tab open. A disconnected microphone cancels the current recording. The in-session interpreter receives your question and the current exercise ID for intent classification. The server validates restrictions and the browser checks the remaining work. Spoken prompts send their text to Bulbul.
 
-Studio coach requests send the request, selected language, current routine and any relevant saved or proposed backup, note, restrictions and completion count via the Forma API to Sarvam. **Coach me back** adds the calendar gap and last session type, completion status and rep total. Recaps use the selected session summary and routine. Translated previews use generated exercise instructions. Voice input sends the clip and speech playback sends text. Forma does not save recordings or transcripts to disk.
+Weekly reviews use two weeks of aggregate counts and current exercise highlights. They exclude load, effort, measurements and personal notes. Library translations use a known catalogue name and common mistake. Studio coach requests send the request, selected language, current routine and any relevant saved or proposed backup, note, restrictions and completion count via the Forma API to Sarvam. **Coach me back** adds the calendar gap and last session type, completion status and rep total. Recaps use the selected session summary and routine. Translated previews use generated exercise instructions. Voice input sends the clip and speech playback sends text. Forma does not save recordings or transcripts to disk.
 
 The development server listens only on the local computer. On the hosted site, CloudFront serves the web app and signs same-origin API requests to a private Lambda function URL. The Sarvam key lives in an encrypted Parameter Store entry. A spending check and expiring per-address and site-wide request counters limit public API use. The counters use a daily hash of the viewer address. Browser storage is separate for localhost and the public site.
 
@@ -187,6 +201,8 @@ For a hosted build with sign-in, use a separate Google Web client for `https://f
 With the deployment account configured and Python 3 with boto3 available, run the local checks and build a fresh production bundle. Run `python3 -B hosting/release.py` to update the existing Forma stack and refresh changed files. This publishes the local build. The release excludes project secrets and serves only the browser files under the private bucket’s `site/` prefix. Verify the homepage, camera model loading and an API response over HTTPS after each update.
 
 ## Verification
+
+- `node tests/training-browser.mjs` exercises per-set logging, a weekly review outage and retry, explicit plan updates, camera summaries across a mid-set reload, and deletion. Use a running local server. The full browser suite also runs these tests, the 3D map and the exercise library. Camera motion and service responses are simulated in these repeatable tests.
 
 - `npm test` checks planning, time limits, memory, calendar gaps, translation verification, coach responses and pose tracking.
 - `npm run test:benchmark` rescores the [43 saved replays](docs/benchmark.md) offline. The report includes missed reps, extra detections and zero-rep controls. Running the detector again requires local clips.

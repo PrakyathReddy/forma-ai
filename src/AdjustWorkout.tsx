@@ -273,7 +273,9 @@ export function AdjustWorkout({
                   {plan.plan.items.map((x) => (
                     <div key={x.id} className="row">
                       <span>{moves[x.id].name}</span>
-                      <b>× {x.reps}</b>
+                      <b>
+                        {x.kg ? x.kg + " kg " : ""}× {x.reps}
+                      </b>
                     </div>
                   ))}
                   {plan.plan.items.length > 1 && (

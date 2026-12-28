@@ -3,6 +3,7 @@ import { languages } from "./src/domain.ts";
 import { addPreview } from "./preview.mjs";
 import { addAdjustment } from "./adjust.mjs";
 import { coachInput, completion, coachReply } from "./coach.mjs";
+import { weeklyReview } from "./weekly.mjs";
 
 const opts = { timeoutInSeconds: 24, maxRetries: 0 };
 export const audioTypes = ["audio/mp4", "audio/webm", "audio/ogg", "audio/wav"];
@@ -51,6 +52,8 @@ export function addApi(app, client) {
   addPreview(app, client, opts);
   addAdjustment(app, client, opts);
   app.post("/api/coach", async (req, res) => {
+    if (req.body?.kind === "weekly")
+      return weeklyReview(req, res, client, opts);
     const input = coachInput(req.body);
     if (!input)
       return res.status(400).json({ error: "Check your workout and request." });

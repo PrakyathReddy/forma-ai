@@ -10,8 +10,8 @@ ROOT = Path(__file__).resolve().parent.parent
 SOURCES = (
     "hosting/access.mjs", "hosting/handler.mjs", "hosting/sessions.mjs", "hosting/workouts.mjs",
     "api.mjs", "adjust.mjs", "auth.mjs",
-    "coach.mjs", "preview.mjs", "src/domain.ts", "src/backup.ts", "src/voiceIntent.ts",
-    "src/syncData.ts", "src/memory.ts", "src/workout.ts",
+    "weekly.mjs", "src/weekly.ts", "coach.mjs", "preview.mjs", "src/domain.ts", "src/backup.ts", "src/voiceIntent.ts",
+    "src/training.ts", "src/syncData.ts", "src/memory.ts", "src/workout.ts",
 )
 # Lambda supplies the AWS SDK. Frontend and build dependencies stay local.
 RUNTIME = ("express", "jose", "sarvamai", "serverless-http")
@@ -72,6 +72,12 @@ def bundle():
         code = compiled[name] if name in compiled else path.read_text(encoding="utf-8")
         code = re.sub(r"""(from\s+["']\.[^"']*)\.ts(?=["'])""", r"\1.mjs", code)
         files[path.relative_to(ROOT).with_suffix(".mjs").as_posix()] = code.encode()
+    # Only the exercise names and mistake index are needed by the guide translator.
+    for name in ("public/library/catalog.bin","public/library/LICENSE.txt"):
+        path=ROOT / name
+        if path.resolve()!=path:
+            raise ValueError("Refusing symlink in exercise library")
+        files[name]=path.read_bytes()
     output = BytesIO()
     with ZipFile(output, "w") as archive:
         for name, data in sorted(files.items()):

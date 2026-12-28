@@ -61,7 +61,7 @@ export function buildBackup(base: Plan, limits: Limits): Plan | null {
   // token reps around long rests. Keep any intentionally smaller rep counts.
   const capped = (max: number) => ({
     ...plan,
-    items: items.map(({ id, reps }) => ({ id, reps: Math.min(reps, max) })),
+    items: items.map((item) => ({ ...item, reps: Math.min(item.reps, max) })),
   });
   while (items.length > 1 && durationSeconds(capped(6)) > seconds) items.pop();
   for (let cap = Math.max(...items.map((x) => x.reps)); cap > 0; cap--) {

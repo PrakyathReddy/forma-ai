@@ -1,3 +1,5 @@
+import { SetEditor } from "./SetEditor";
+import { captureForm, repKey } from "./movementHistory";
 import { cues, feedback } from "./sessionCopy";
 import { useLayoutEffect, useEffect, useState, useRef } from "react";
 import {
@@ -118,6 +120,10 @@ type Stage =
   | "done";
 export function Session({
   draftKey,
+  prefix,
+  keepForm,
+  saveWeights,
+  synced,
   onCheckpoint,
   initial,
   previewCamera = false,
@@ -133,6 +139,10 @@ export function Session({
   remember,
 }: {
   draftKey: string;
+  prefix: string;
+  keepForm: boolean;
+  synced: boolean;
+  saveWeights: (old: Log, next: Log) => boolean;
   onCheckpoint: (immediate: boolean) => void;
   initial: Workout;
   previewCamera?: boolean;
@@ -159,7 +169,10 @@ export function Session({
   const lastRep = useRef(0);
   const [fast, setFast] = useState(false);
   const [samples, setSamples] = useState<MotionRep[]>([]);
-  // Measurements are private to this mounted workout, even on a failed save.
+  // Keep only completed voice cues for comparisons with the next clear rep.
+  const spoken = useRef(new Set<string>());
+  const [historyFailed, historyError] = useState(false);
+  const [edited, currentEntry] = useState<Log>();
   const [attempts, setAttempts] = useState<Trial[]>([]);
   const spokenTrial = useRef<Trial | undefined>(undefined);
   const priorCue = useRef({ at: -Infinity, line: "" });
@@ -194,7 +207,9 @@ export function Session({
   const expired = left === 0 && stage !== "check";
   const active = stage === "go" || stage === "rest";
   const measuring = item.id === 0 || tracksElbow(item.id);
-  const currentSet = work.priorSets + index + 1;
+  const currentSet = work.training
+    ? work.training.length + Number(!count)
+    : work.priorSets + index + 1;
   const lastTrial = attempts.at(-1);
   const trial =
     lastTrial?.id === item.id &&
@@ -474,9 +489,13 @@ export function Session({
     if (t - prev.at < (prev.line === line ? 18000 : 6500)) return;
     const job = new AbortController();
     priorCue.current = { at: t, line };
-    void speakAndWait(line, lang, job.signal).catch((error) => {
-      if (!job.signal.aborted && error?.name !== "AbortError") setWarn(true);
-    });
+    void speakAndWait(line, lang, job.signal)
+      .then(() => {
+        if (!job.signal.aborted) spoken.current.add(repKey(trial));
+      })
+      .catch((error) => {
+        if (!job.signal.aborted && error?.name !== "AbortError") setWarn(true);
+      });
     return () => job.abort();
   }, [trial, canReply, signal, tracking, stage, lang]);
   function openCheck(reason: CheckInReason, spokenQuestion?: string) {
@@ -602,6 +621,34 @@ export function Session({
       setAttempts(reviewed);
     } else if (source === "camera") tick();
     const next = record(work, source);
+    if (
+      keepForm &&
+      next.training &&
+      source === "camera" &&
+      metrics &&
+      measuresForm(item.id)
+    ) {
+      const followUp = compareReps(lastTrial, reviewed.at(-1));
+      const heard = !!(
+        followUp &&
+        lastTrial &&
+        lastTrial.set === currentSet &&
+        lastTrial.number === count &&
+        spoken.current.has(repKey(lastTrial))
+      );
+      try {
+        captureForm(
+          prefix,
+          work.id,
+          next.training,
+          metrics,
+          heard,
+          !!followUp?.resolved,
+        );
+      } catch {
+        historyError(true);
+      }
+    }
     completions.current =
       sample && !next.rest
         ? [...completions.current.slice(-3), performance.now()]
@@ -729,6 +776,23 @@ export function Session({
         {(backup || adapted) && (
           <small>Today’s regular plan is unchanged.</small>
         )}
+        {historyFailed && (
+          <small role="alert">
+            Some movement data couldn’t be saved. Check browser storage.
+          </small>
+        )}
+        {!unsaved && saved.current?.training && (
+          <SetEditor
+            log={edited ?? saved.current}
+            synced={synced}
+            save={(old, next) => {
+              if (!saveWeights(old, next)) return false;
+              currentEntry(next);
+              saved.current = next;
+              return true;
+            }}
+          />
+        )}
         {recap && <p>{recap}</p>}
         <FormReport attempts={attempts} lang={lang} />
         {warn && <small>Voice unavailable.</small>}
@@ -746,7 +810,9 @@ export function Session({
             <button
               className="secondary"
               onClick={() => {
-                if (saved.current) setUnsaved(!save(saved.current));
+                if (saved.current && save(saved.current)) {
+                  setUnsaved(false);
+                }
               }}
             >
               Retry save
@@ -939,6 +1005,9 @@ export function Session({
               {stage === "rest" ? "Up next · " : ""}
               {move.name}
             </h2>
+            {item.kg !== undefined && (
+              <small className="set-load">Planned load · {item.kg} kg</small>
+            )}
             {stage !== "confirm" && (
               <p
                 className={signal ? "pace" : ""}

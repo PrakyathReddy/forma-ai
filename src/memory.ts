@@ -1,3 +1,4 @@
+import type { SetLog } from "./training.ts";
 import { moves, validPlan, type Plan } from "./domain.ts";
 import { buildBackup, validLimits, type Limits } from "./backup.ts";
 
@@ -5,6 +6,7 @@ export type Backup = { plan: Plan; cue: string; limits: Limits };
 export type Memory = Backup & { id: string };
 export type Log = {
   sessionId?: string;
+  training?: SetLog[];
   camera?: number;
   adapted?: boolean;
   banked?: number;
@@ -63,7 +65,10 @@ export function sameRoutine(a: Plan, b: Plan) {
     a.rounds === b.rounds &&
     a.items.length === b.items.length &&
     a.items.every(
-      ({ id, reps }, i) => b.items[i].id === id && b.items[i].reps === reps,
+      ({ id, reps }, i) =>
+        b.items[i].id === id &&
+        b.items[i].reps === reps &&
+        a.items[i].kg === b.items[i].kg,
     )
   );
 }

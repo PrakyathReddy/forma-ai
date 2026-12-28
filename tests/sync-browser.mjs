@@ -115,6 +115,11 @@ export async function checkSync(browser, origin, simulateGoogle) {
     await b.click("1 rep");
     await b.click("End workout");
     await b.click("End");
+    await b.click("Log weight & effort");
+    await b.page.getByLabel("Set 1 Bodyweight squats kg").fill("0");
+    await b.page.getByLabel("Set 1 Bodyweight squats effort").selectOption("6");
+    await b.click("Save set details");
+    await b.page.getByText("Set details saved").waitFor();
     await b.click("Back to studio");
     await b.sync();
     await a.sync();
@@ -123,13 +128,17 @@ export async function checkSync(browser, origin, simulateGoogle) {
     assert.equal(history.length, 1);
     assert.equal(history[0].reps, 3);
     assert.deepEqual(history[0].exerciseReps, { 0: 3 });
+    assert.equal(history[0].training[0].kg, 0);
+    assert.equal(history[0].training[0].effort, 6);
+    assert.equal(history[0].training[0].reps, 3);
+    assert.equal(history[0].training[0].form, undefined);
     assert.equal(await a.saved("inProgress"), null);
     await a.page.reload();
     await a.click("Activity");
     await a.page.getByText("3 reps", { exact: true }).first().waitFor();
     await a.click("Studio");
     console.log(
-      "Two independent devices · signed-in opt-in, plan, backup, paused reps, handoff, Activity and reload passed",
+      "Two independent devices · signed-in opt-in, plan, backup, paused reps, handoff, set effort, zero kg, Activity and reload passed",
     );
 
     // Both devices change the plan while disconnected. Each independently

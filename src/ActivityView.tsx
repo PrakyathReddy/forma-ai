@@ -8,7 +8,13 @@ import {
   CalendarDays,
   RotateCcw,
 } from "lucide-react";
-import { moves } from "./domain";
+import { moves, initial, type Lang, type Plan } from "./domain";
+import { WeeklyReview } from "./WeeklyReview";
+import { MuscleStudio } from "./MuscleStudio";
+import { FormHistory, ProgressionPanel } from "./TrainingInsights";
+import type { EditLog } from "./SetEditor";
+import { exampleDetails } from "./exampleDetails";
+
 import { type Log, dayOf, repText } from "./memory";
 import { progressDays, sampleLogs, type ProgressDay } from "./progress";
 import { MuscleMap, type Region } from "./MuscleMap";
@@ -366,6 +372,14 @@ type Props = {
   today: number;
   example: boolean;
   changeExample: (value: boolean) => void;
+  initialPanel: string;
+  plan: Plan;
+  lang: Lang;
+  keepForm: boolean;
+  toggleHistory: () => void;
+  apply: (plan: Plan) => void;
+  saveWeights: EditLog;
+  synced: boolean;
   studio: () => void;
   writeFailed: boolean;
 };
@@ -376,13 +390,22 @@ export function Progress({
   changeExample,
   studio,
   writeFailed,
+  initialPanel,
+  plan,
+  lang,
+  keepForm,
+  toggleHistory,
+  apply,
+  saveWeights,
+  synced,
 }: Props) {
+  const [section, selectSection] = useState(initialPanel);
   const [metric, measure] = useState<Metric>("reps");
   const personalSpan = logs.some((l) => dayOf(l.date) > today - 28) ? 28 : 365;
   const [span, range] = useState<number>(example ? 365 : personalSpan);
   const [offset, move] = useState(0);
   const source = useMemo(
-    () => (example ? sampleLogs(today) : logs),
+    () => (example ? exampleDetails(sampleLogs(today)) : logs),
     [example, today, logs],
   );
   const end = today - offset * span;
@@ -390,6 +413,7 @@ export function Progress({
     () => progressDays(source, end, span, Date.now()),
     [source, end, span],
   );
+  const visible = useMemo(() => days.flatMap((d) => d.logs), [days]);
   const earlier = source.some(
     (l) => l?.reps > 0 && dayOf(l.date) < days[0].day,
   );
@@ -411,7 +435,7 @@ export function Progress({
             <ArrowUpRight size={15} />
           </button>
         </div>
-        {(example || !!logs.length) && (
+        {section !== "Insights" && (example || !!logs.length) && (
           <div
             className="period-switch"
             role="group"
@@ -432,6 +456,21 @@ export function Progress({
           </div>
         )}
       </div>
+      <div
+        className="section-nav activity-mode"
+        role="group"
+        aria-label="Activity views"
+      >
+        {["Overview", "3D muscles", "Form history", "Insights"].map((name) => (
+          <button
+            key={name}
+            aria-pressed={name === section}
+            onClick={() => selectSection(name)}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
       {writeFailed && (
         <p role="alert">
           Activity could not be updated. Check your browser storage.
@@ -443,7 +482,25 @@ export function Progress({
           separate.
         </p>
       )}
-      {example || !!logs.length ? (
+      {section === "Insights" ? (
+        <>
+          <WeeklyReview
+            logs={source}
+            today={today}
+            lang={lang}
+            example={example}
+          />
+          <ProgressionPanel
+            logs={source}
+            today={today}
+            plan={example ? initial : plan}
+            apply={apply}
+            example={example}
+            synced={synced}
+            save={saveWeights}
+          />
+        </>
+      ) : example || !!logs.length || section !== "Overview" ? (
         <>
           <div className="dates-row">
             <button
@@ -469,17 +526,29 @@ export function Progress({
                 Today
               </button>
             )}
-            {days.some((d) => d.sessions) && (
+            {section === "Overview" && days.some((d) => d.sessions) && (
               <small>One point per training day</small>
             )}
           </div>
-          <Period
-            key={String(example) + "/" + span + "/" + end}
-            days={days}
-            example={example}
-            metric={metric}
-            measure={measure}
-          />
+          {section === "3D muscles" ? (
+            <MuscleStudio key={String(example)} logs={visible} today={end} />
+          ) : section === "Form history" ? (
+            <FormHistory
+              key={String(example) + end + span}
+              logs={visible}
+              enabled={keepForm}
+              toggle={toggleHistory}
+              example={example}
+            />
+          ) : (
+            <Period
+              key={String(example) + "/" + span + "/" + end}
+              days={days}
+              example={example}
+              metric={metric}
+              measure={measure}
+            />
+          )}
         </>
       ) : (
         <section className="empty progress-panel">

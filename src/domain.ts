@@ -81,7 +81,10 @@ export const standingMove = (id: number) => id !== 1 && id !== pulldownId;
 // appears in generated plans, the editor, saved plans or a recovered session.
 export const handTestId = moves.length;
 export const handTestName = "Open and close your hand";
-export type SetItem = { id: number; reps: number };
+// Weight is an optional plan target. Actual load is always entered separately.
+export const validKg = (x: number) =>
+  Number.isFinite(x) && x >= 0 && x <= 1000 && Number(x.toFixed(2)) === x;
+export type SetItem = { id: number; reps: number; kg?: number };
 export type Plan = { title: string; rounds: number; items: SetItem[] };
 export const initial: Plan = {
   title: "Full body strength",
@@ -113,7 +116,8 @@ export function validPlan(p: unknown): p is Plan {
         !!moves[x.id] &&
         Number.isInteger(x.reps) &&
         x.reps > 0 &&
-        x.reps <= 30,
+        x.reps <= 30 &&
+        (x.kg === undefined || (x.id >= 5 && validKg(x.kg) && x.kg > 0)),
     ) &&
     new Set(items.map((x) => x.id)).size === items.length
   );

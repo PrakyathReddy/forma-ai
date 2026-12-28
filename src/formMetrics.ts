@@ -9,6 +9,8 @@ export const measuresForm = (id: number) =>
   id === 0 || id === 5 || tracksElbow(id);
 
 export type RepMetrics = {
+  side?: "left" | "right";
+  visibility?: number;
   replay?: Replay;
   segment?: symbol;
   liftMs: number;
@@ -37,7 +39,7 @@ export type Plot = {
   trace: { t: number; value: number }[];
 };
 
-type Sample = { degrees: number; lean?: number };
+type Sample = { degrees: number; lean?: number; visibility?: number };
 const seen = (p?: Point) =>
   p &&
   (p.visibility ?? 0) >= 0.7 &&
@@ -233,6 +235,12 @@ export function formMeter(id: number) {
     );
     const current: Sample = {
       degrees,
+      visibility: Math.min(
+        ...(id === 5
+          ? [joint, joint + 2, joint + 12]
+          : [joint, joint + 2, joint + 4, ...(id >= curlId ? [joint + 12] : [])]
+        ).map((i) => points[i]?.visibility ?? 0),
+      ),
       lean: id >= curlId ? lean(id, points, joint) : undefined,
     };
     if (!neutral && anchor) {
@@ -256,6 +264,9 @@ export function formMeter(id: number) {
     if (!reading.rep) return { plot };
     const check =
       split && cycle.length >= 5 ? controlMetrics(id, cycle) : undefined;
+    const visibility = check
+      ? Math.round(100 * Math.min(...cycle.map((f) => f.visibility ?? 0)))
+      : undefined;
     cycle = [];
     returning = false;
     if (!split || !check) return { plot };
@@ -273,6 +284,8 @@ export function formMeter(id: number) {
       plot,
       metrics: {
         ...details,
+        visibility,
+        side: joint % 2 ? "left" : "right",
         focus: priority(id, details),
         replay: clip,
         segment:

@@ -87,6 +87,26 @@ import "./studio.css";
 import { Progress } from "./ActivityView";
 import { hasStudy3D } from "./study3d.ts";
 import "./studioEdition.css";
+import "./insights.css";
+import { ledgerMatches } from "./training";
+import {
+  eraseHistory,
+  finishHistory,
+  pruneHistory,
+  withHistory,
+} from "./movementHistory";
+import { FormConsent } from "./TrainingInsights";
+const ExerciseLibrary = lazy(() =>
+  import("./ExerciseLibrary")
+    .then((m) => ({ default: m.ExerciseLibrary }))
+    .catch(() => ({
+      default: () => (
+        <p role="alert">
+          The library couldn’t load. Switch to Camera workouts or reload.
+        </p>
+      ),
+    })),
+);
 const Study3D = lazy(() =>
   import("./Study3D.tsx")
     .then((m) => ({ default: m.Study3D }))
@@ -246,35 +266,63 @@ function Editor({ plan, apply }: { plan: Plan; apply: (p: Plan) => void }) {
       {moves.map((move, id) => {
         const item = draft.items.find((x) => x.id === id);
         return (
-          <div className="row option" key={id}>
-            <label>
-              <input
-                type="checkbox"
-                checked={!!item}
-                onChange={() =>
-                  edit({
-                    ...draft,
-                    items: item
-                      ? draft.items.filter((x) => x.id !== id)
-                      : [...draft.items, { id, reps: 10 }],
-                  })
-                }
-              />
-              {move.name}
-            </label>
-            {item && (
-              <Step
-                n={item.reps}
-                label={move.name}
-                set={(reps) =>
-                  edit({
-                    ...draft,
-                    items: draft.items.map((x) =>
-                      x === item ? { id, reps } : x,
-                    ),
-                  })
-                }
-              />
+          <div key={id}>
+            <div className="row option">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!!item}
+                  onChange={() =>
+                    edit({
+                      ...draft,
+                      items: item
+                        ? draft.items.filter((x) => x.id !== id)
+                        : [...draft.items, { id, reps: 10 }],
+                    })
+                  }
+                />
+                {move.name}
+              </label>
+              {item && (
+                <Step
+                  n={item.reps}
+                  label={move.name}
+                  set={(reps) =>
+                    edit({
+                      ...draft,
+                      items: draft.items.map((x) =>
+                        x === item ? { ...x, reps } : x,
+                      ),
+                    })
+                  }
+                />
+              )}
+            </div>
+            {item && id >= 5 && (
+              <label className="plan-load">
+                Target weight (kg)
+                <input
+                  aria-label={move.name + " target kg"}
+                  placeholder="Optional"
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  max="1000"
+                  value={item.kg ?? ""}
+                  onChange={(event) => {
+                    const kg =
+                      event.target.value === ""
+                        ? undefined
+                        : Number(event.target.value);
+                    edit({
+                      ...draft,
+                      items: draft.items.map((x) =>
+                        x === item ? { ...item, kg } : x,
+                      ),
+                    });
+                  }}
+                />
+              </label>
             )}
           </div>
         );
@@ -390,7 +438,40 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
   const draftKey = prefix + "inProgress";
   const [accountOpen, setAccountOpen] = useState(false);
   const [in3D, changeView] = useState(false);
+  const [initialPanel, setInitialPanel] = useState("Overview");
   const [example, changeExample] = useState(false);
+  const [library, browse] = useState(false);
+  const [keepForm, consent] = useState(
+    () => read<boolean>(prefix + "keepForm", false) === true,
+  );
+  const [formError, reportFormError] = useState("");
+  function toggleHistory() {
+    if (
+      keepForm &&
+      !confirm(
+        "Turn off movement history and delete all saved movement summaries for this profile in this browser? Workout totals will stay.",
+      )
+    )
+      return;
+    try {
+      if (keepForm) eraseHistory(prefix);
+      localStorage.setItem(prefix + "keepForm", JSON.stringify(!keepForm));
+      consent(!keepForm);
+      reportFormError("");
+    } catch {
+      reportFormError(
+        "Couldn’t change movement history. Check browser storage.",
+      );
+    }
+  }
+  useEffect(() => {
+    const refresh = (e: StorageEvent) => {
+      if (!e.key || e.key === prefix + "keepForm")
+        consent(read<boolean>(prefix + "keepForm", false) === true);
+    };
+    window.addEventListener("storage", refresh);
+    return () => window.removeEventListener("storage", refresh);
+  }, [prefix]);
   const [group, filter] = useState("All");
   const [page, go] = useState(0),
     [modal, show] = useState<
@@ -479,11 +560,56 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
       ...log,
       memoryId: log.memoryId === memory?.id ? log.memoryId : undefined,
     };
-    return save([
+    const ok = save([
       entry,
       ...latestLogs().filter((x) => x.sessionId !== entry.sessionId),
     ]);
+    if (ok && keepForm) {
+      try {
+        finishHistory(prefix, entry);
+      } catch {
+        reportFormError(
+          "Workout saved. Movement history could not be saved. Check browser storage.",
+        );
+      }
+    }
+    return ok;
   }
+  function saveWeights(old: Log, next: Log) {
+    const latest = latestLogs();
+    const index = latest.findIndex(
+      (l) => l.sessionId && l.sessionId === old.sessionId,
+    );
+    if (
+      index < 0 ||
+      JSON.stringify(old.training) !== JSON.stringify(latest[index].training) ||
+      !next.training ||
+      !ledgerMatches(
+        next.training,
+        old.reps,
+        old.camera,
+        old.sets,
+        old.exerciseReps,
+      )
+    )
+      return false;
+    latest[index] = { ...latest[index], training: next.training };
+    return save([...latest]);
+  }
+  const enriched = useMemo(
+    () => (keepForm ? withHistory(logs, prefix) : logs),
+    [prefix, logs, keepForm, session],
+  );
+  useEffect(() => {
+    if (!keepForm) return;
+    try {
+      pruneHistory(prefix, latestLogs());
+    } catch {
+      reportFormError(
+        "Local movement history could not be updated. Check browser storage.",
+      );
+    }
+  }, [logs, prefix, keepForm]);
   const running = !!session || practice;
   const workoutSync = useWorkoutSync(
     account.user?.id,
@@ -514,7 +640,12 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
   // set or open over the separate hand test.
   useEffect(() => {
     const url = new URL(location.href);
-    if (!running && url.searchParams.get("demo") === "3d") {
+    if (!running && url.searchParams.get("view") === "library") {
+      go(1);
+      browse(true);
+      url.searchParams.delete("view");
+      window.history.replaceState(window.history.state, "", url);
+    } else if (!running && url.searchParams.get("demo") === "3d") {
       go(1);
       inspect(0, true);
       url.searchParams.delete("demo");
@@ -525,6 +656,15 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
         url.searchParams.get("view") === "activity")
     ) {
       go(2);
+      const panel = url.searchParams.get("panel");
+      if (panel === "muscles" || panel === "form" || panel === "insights") {
+        setInitialPanel(
+          { muscles: "3D muscles", form: "Form history", insights: "Insights" }[
+            panel
+          ],
+        );
+        url.searchParams.delete("panel");
+      }
       changeExample(url.searchParams.get("demo") === "progress");
       url.searchParams.delete("demo");
       url.searchParams.delete("view");
@@ -550,7 +690,10 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
     else setVoice(enabled);
   }
   function navigate(destination: number) {
-    if (destination !== 1) filter("All");
+    if (destination !== 1) {
+      filter("All");
+      browse(false);
+    }
     quiet();
     if (session) {
       setPaused(recover(snapshot.current, logs));
@@ -562,6 +705,7 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
       url.searchParams.delete("test");
       window.history.replaceState(window.history.state, "", url);
     }
+    setInitialPanel("Overview");
     if (destination === 2) changeExample(!logs.length);
     go(destination);
     window.scrollTo(0, 0);
@@ -767,6 +911,7 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
         </div>
       </header>
       <div className="wrap content">
+        {formError && <p role="alert">{formError}</p>}
         {practice ? (
           <HandPractice
             lang={lang}
@@ -776,6 +921,10 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
         ) : session ? (
           <Session
             draftKey={draftKey}
+            prefix={prefix}
+            keepForm={keepForm}
+            synced={sync.enabled}
+            saveWeights={saveWeights}
             onCheckpoint={sync.progress}
             initial={session.initial}
             restored={session.restored}
@@ -1008,7 +1157,7 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
                       Edit plan
                     </button>
                   </div>
-                  {plan.items.map(({ id, reps }, i) => (
+                  {plan.items.map(({ id, reps, kg }, i) => (
                     <button
                       className="exercise"
                       key={id}
@@ -1022,6 +1171,7 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
                         <b>{moves[id].name}</b>
                         <small>
                           {moves[id].group} · {moves[id].view} view
+                          {kg ? " · " + kg + " kg" : ""}
                         </small>
                       </span>
                       <span>{repText(reps)}</span>
@@ -1057,6 +1207,40 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
               </main>
             )}
             {page === 1 && (
+              <div
+                className="section-nav library-mode"
+                role="group"
+                aria-label="Exercise collection"
+              >
+                <button aria-pressed={!library} onClick={() => browse(false)}>
+                  <ScanLine size={16} /> Camera workouts
+                </button>
+                <button aria-pressed={library} onClick={() => browse(true)}>
+                  <Box size={16} /> 3D library
+                </button>
+              </div>
+            )}
+            {page === 1 && library && (
+              <Suspense
+                fallback={<p role="status">Opening exercise library…</p>}
+              >
+                <ExerciseLibrary
+                  planned={plan.items.map((x) => x.id)}
+                  lang={lang}
+                  onStudy={(id) => inspect(id, true)}
+                  onAdd={(id) => {
+                    if (!moves[id] || plan.items.some((x) => x.id === id))
+                      return;
+                    apply({
+                      ...plan,
+                      title: "Custom workout",
+                      items: [...plan.items, { id, reps: 10 }],
+                    });
+                  }}
+                />
+              </Suspense>
+            )}
+            {page === 1 && !library && (
               <main className="library">
                 <div
                   className="filters"
@@ -1129,7 +1313,18 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
             )}
             {page === 2 && (
               <Progress
-                logs={logs}
+                logs={enriched}
+                initialPanel={initialPanel}
+                keepForm={keepForm}
+                toggleHistory={toggleHistory}
+                plan={plan}
+                lang={lang}
+                apply={(p) => {
+                  quiet();
+                  apply(p);
+                }}
+                saveWeights={saveWeights}
+                synced={sync.enabled}
                 today={today}
                 example={example}
                 changeExample={changeExample}
@@ -1295,7 +1490,13 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
                   </button>
                 </div>
               )}
+              <FormConsent enabled={keepForm} toggle={toggleHistory} />
               <h3>Your data</h3>
+              <p>
+                Set weights and effort are optional. They sync with your
+                activity if you enable sync. Weekly reviews share only two weeks
+                of totals and this week’s reps by exercise with Sarvam.
+              </p>
               <p>
                 Camera frames stay on your device. Sarvam processes your
                 questions, microphone clips, current plan and spoken cues. Coach

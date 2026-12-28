@@ -1,6 +1,7 @@
 import { Cloud, CloudCheck, CloudOff, RefreshCw } from "lucide-react";
 import type { WorkoutSync } from "./useWorkoutSync";
 import type { SyncData } from "./syncData";
+import { setConflict } from "./syncMerge";
 import { totalReps } from "./workout";
 import { moves, type Plan } from "./domain";
 
@@ -11,7 +12,15 @@ function routine(plan: Plan) {
     plan.rounds +
     (plan.rounds === 1 ? " round" : " rounds") +
     " · " +
-    plan.items.map(({ id, reps }) => moves[id].name + " × " + reps).join(", ")
+    plan.items
+      .map(
+        ({ id, reps, kg }) =>
+          moves[id].name +
+          " × " +
+          reps +
+          (kg !== undefined ? " · " + kg + " kg" : ""),
+      )
+      .join(", ")
   );
 }
 
@@ -38,6 +47,54 @@ function describe(data: SyncData, field: string) {
             " reps"
         : "No paused workout";
   }
+}
+
+// Field collisions arrive grouped by session and set. Put the date once at
+// the top and combine the weight and effort on one line when both changed.
+function describeChanges(data: SyncData, fields: string[]) {
+  const sessions = new Map(data.activity.map((log) => [log.sessionId, log]));
+  const lines: string[] = [];
+  let lastSession = "";
+  let lastSet = -1;
+  for (const field of fields) {
+    const set = setConflict(field);
+    if (!set) {
+      lines.push(describe(data, field));
+      continue;
+    }
+    const log = sessions.get(set.session);
+    const row = log?.training?.[set.index];
+    if (!log || !row) {
+      lines.push("Set details unavailable");
+      continue;
+    }
+    if (lastSession !== set.session) {
+      lines.push(
+        log.title +
+          " · " +
+          new Date(log.date).toLocaleString(undefined, {
+            dateStyle: "short",
+            timeStyle: "short",
+          }),
+      );
+      lastSession = set.session;
+      lastSet = -1;
+    }
+    if (lastSet !== set.index) {
+      lines.push("Set " + (set.index + 1) + " · " + moves[row.id].name);
+      lastSet = set.index;
+    }
+    const value =
+      set.metric === "kg"
+        ? row.kg === undefined
+          ? "weight cleared"
+          : row.kg + " kg"
+        : row.effort === undefined
+          ? "effort cleared"
+          : "effort " + row.effort + "/10";
+    lines[lines.length - 1] += " · " + value;
+  }
+  return lines.join("\n");
 }
 
 export function SyncPanel({ sync, state }: WorkoutSync) {
@@ -81,8 +138,15 @@ export function SyncPanel({ sync, state }: WorkoutSync) {
       {state.conflicts && state.local && state.remote ? (
         <>
           <p>
-            Both devices changed the {state.conflicts.join(" and ")}. Other
-            workouts will be combined.
+            Both devices changed the{" "}
+            {[
+              ...new Set(
+                state.conflicts.map((field) =>
+                  setConflict(field) ? "set details" : field,
+                ),
+              ),
+            ].join(" and ")}
+            . Other edits will be combined.
           </p>
           {(["local", "remote"] as const).map((side) => (
             <button
@@ -97,10 +161,11 @@ export function SyncPanel({ sync, state }: WorkoutSync) {
                   ? "Keep this device’s version"
                   : "Keep the server version"}
               </strong>
-              <span id={"sync-description-" + side}>
-                {state
-                  .conflicts!.map((field) => describe(state[side]!, field))
-                  .join(" · ")}
+              <span
+                id={"sync-description-" + side}
+                style={{ whiteSpace: "pre-line", lineHeight: 1.6 }}
+              >
+                {describeChanges(state[side]!, state.conflicts!)}
               </span>
             </button>
           ))}
@@ -137,15 +202,15 @@ export function SyncPanel({ sync, state }: WorkoutSync) {
       ) : (
         <>
           <p>
-            Combine this profile’s history, current plan, backup and note, rest
-            days and paused reps with your other devices. Turn on sync on each
-            device.
+            Sync your history, set details, weights, effort ratings, plans,
+            backup note, rest days and paused reps. Turn on sync on each device.
           </p>
           <p>
             {local
               ? "Local test · Data stays on this computer."
               : "Forma stores a copy on its server."}{" "}
-            Sync excludes guest workouts, audio and video.
+            Movement summaries stay on this device. Sync excludes guest
+            workouts, audio and video.
           </p>
           <button className="primary" onClick={sync.enable}>
             Turn on sync

@@ -67,5 +67,10 @@ export function proposeVoiceFinish(
   const active = Math.min(60, available - rest);
   const reps = Math.min(remaining, Math.floor(active / seconds));
   if (!(reps > 0)) return null;
-  return adjustedFinish({ ...work, rest }, [{ id, reps }], limits, until);
+  return adjustedFinish(
+    { ...work, rest },
+    [{ ...target, reps }],
+    limits,
+    until,
+  );
 }

@@ -94,10 +94,11 @@
       <p>
         Sync starts only when you choose <strong>Turn on sync</strong> in your
         account on this browser. Forma combines this profile’s workout history,
-        rep and set totals, exercise breakdowns, current plan, saved backup and
-        note, rest day and unfinished workout with your other synced devices.
-        Your progress charts use this history. Guest workouts, camera frames,
-        joint measurements, recordings and transcripts are excluded.
+        rep and set totals, exercise breakdowns, per-set counts, optional weight
+        targets, logged weights and effort ratings, current plan, saved backup
+        and note, rest day and unfinished workout with your other synced
+        devices. Your progress charts use this history. Guest workouts, camera
+        frames, joint measurements, recordings and transcripts are excluded.
       </p>
       <p>
         The hosted app stores this copy in a separate Amazon Web Services
@@ -114,6 +115,16 @@
         prevent outdated writes. Hosted recovery backups can retain deleted data
         for up to seven days.
       </p>
+      <h2>Movement history</h2>
+      <p>
+        This setting is off by default. When you enable it, Forma saves a
+        summary for each measured set in this browser, including paused sets.
+        This can include the camera side, range and spread, phase timing, 2D
+        control score, landmark visibility, scored rep count and response to
+        spoken cues. Raw camera frames, joint coordinates, replays and height
+        are excluded. Movement summaries stay separate from sync and Sarvam.
+        Turn the setting off to erase them for this profile on this device.
+      </p>
       <h2>Workouts and coaching</h2>
       <p>
         Camera frames and body tracking stay on your device. Plans, preferences,
@@ -129,6 +140,13 @@
         progress and text for spoken cues. Hands-free replies can capture
         background sounds during listening windows. Avoid including sensitive
         information in requests and notes.
+      </p>
+      <p>
+        Asking for a weekly review shares your language, totals for the last two
+        weeks and exercise highlights with Sarvam. The review excludes names,
+        notes, weights, effort and movement summaries. If you ask to hear a
+        library guide, the exercise name, mistake description or cue can be sent
+        to Sarvam for translation and speech.
       </p>
       <p>
         Forma uses short-lived request counters with a daily hash of the network

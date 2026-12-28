@@ -1,3 +1,4 @@
+import { ledgerMatches, type SetLog } from "./training.ts";
 import {
   buildBackup,
   durationSeconds,
@@ -11,6 +12,7 @@ import { validExerciseReps, type Backup, type Log } from "./memory.ts";
 // transcripts, pending suggestions and device permissions stay out of it.
 export type Workout = {
   id: string;
+  training?: SetLog[];
   plan: Plan;
   limits: Limits;
   memoryId?: string;
@@ -133,6 +135,24 @@ export function recover(value: unknown, logs: Log[]): Workout | null {
     !validExerciseReps(w.bankedByExercise, w.banked)
   )
     return { ...w, bankedByExercise: undefined };
+  if (w.training !== undefined) {
+    const last = Array.isArray(w.training) ? w.training.at(-1) : undefined;
+    if (
+      !ledgerMatches(
+        w.training,
+        totalReps(w),
+        w.camera,
+        w.priorSets + w.index,
+        exerciseTotals(w),
+      ) ||
+      (w.count &&
+        (!last ||
+          last.reps !== w.count ||
+          last.id !== exercise(w).id ||
+          last.target !== exercise(w).reps))
+    )
+      return { ...w, training: undefined };
+  }
   return w;
 }
 
@@ -144,6 +164,19 @@ export function record(
   const target = exercise(w).reps;
   const count = source === "all" ? target : w.count + 1;
   const camera = w.camera + Number(source === "camera");
+  // A plan change banks the partial row; its replacement starts a new
+  // one. Never reconstruct missing sets for a legacy checkpoint.
+  if (w.training || !totalReps(w)) {
+    const training = [...(w.training ?? [])];
+    const prior = w.count ? training.pop() : undefined;
+    training.push({
+      id: exercise(w).id,
+      target,
+      reps: count,
+      camera: (prior?.camera ?? 0) + Number(source === "camera"),
+    });
+    w = { ...w, training };
+  }
   if (count < target) return { ...w, count, camera };
   const next = { ...w, count: 0, index: w.index + 1, camera };
   return { ...next, rest: finished(next) ? 0 : 30 };
@@ -152,6 +185,7 @@ export function record(
 export function logWorkout(w: Workout, now: number): Log {
   return {
     sessionId: w.id,
+    ...(w.training && { training: w.training }),
     date: now,
     title: w.plan.title,
     seconds: w.seconds,
