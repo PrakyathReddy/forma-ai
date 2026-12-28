@@ -1,11 +1,15 @@
 import { assessTrial } from "./repMatch.ts";
 import type { Trial, RepMetrics } from "./formMetrics.ts";
 import { familyOf, lowerFirst } from "./movementProfiles.ts";
-import { sameView } from "./repReplay.ts";
+import { comparable } from "./repView.ts";
+import { rememberMechanics } from "./biomechanics.ts";
 import type { LiftCue } from "./liftCues.ts";
+
+export { comparable };
 
 export type Correction = Exclude<LiftCue, "repeat" | "view">;
 export type Comparison = {
+  mechanics?: import("./biomechanics.ts").MechanicsFeedback;
   label: string;
   before: string;
   after: string;
@@ -22,7 +26,8 @@ export const movingJoint = (id: number, joint: number) =>
 // Keep replay memory bounded independently of workout duration. Only scalar
 // measurements survive eviction, never a serialized video or a user profile.
 export function appendTrial(previous: Trial[], trial: Trial) {
-  const list = [...previous, assessTrial(previous, trial, comparable)];
+  const assessed = assessTrial(previous, trial, comparable);
+  const list = [...previous, rememberMechanics(previous.at(-1), assessed)];
   let remaining = 8;
   for (let i = list.length - 1; i >= 0; i--) {
     const m = list[i].metrics;
@@ -35,25 +40,6 @@ export function appendTrial(previous: Trial[], trial: Trial) {
   return list;
 }
 
-// Same uninterrupted set, consecutive camera counts, comparable orientation
-// and image scale. A manual rep or the loss of a joint breaks the link.
-export function comparable(a: Trial | undefined, b: Trial | undefined) {
-  const x = a?.metrics,
-    y = b?.metrics;
-  return !!(
-    a &&
-    b &&
-    a.set === b.set &&
-    a.id === b.id &&
-    b.number === a.number + 1 &&
-    x?.segment &&
-    x.side === y?.side &&
-    x.segment === y?.segment &&
-    x.replay &&
-    y.replay &&
-    sameView(x.replay, y.replay, a.id)
-  );
-}
 const extra = (r: RepMetrics) =>
   r.path - Math.abs(r.start - r.turn) - Math.abs(r.finish - r.turn);
 const gap = (r: RepMetrics) => Math.abs(r.start - r.finish);

@@ -1198,35 +1198,21 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
                         </span>
                       </div>
                       <div className="workout-start">
-                        {voice && (
-                          <button
-                            className="primary"
-                            aria-describedby="studio-consent"
-                            onClick={() => start(undefined, true)}
-                          >
-                            <Mic size={17} /> Start hands-free
-                          </button>
-                        )}
                         <button
-                          className={voice ? "secondary" : "primary"}
-                          onClick={() => start()}
+                          className="primary"
+                          aria-describedby="studio-consent"
+                          onClick={() => start(undefined, true)}
                         >
-                          <Play size={16} fill="currentColor" /> Start workout
+                          {voice ? <Mic size={18} /> : <ScanLine size={18} />}
+                          Start hands-free workout
                         </button>
                       </div>
-                      {voice && (
-                        <small id="studio-consent">
-                          Camera stays on device. Sarvam processes voice replies
-                          for up to 8 seconds after each prompt.
-                        </small>
-                      )}
-                      <button
-                        className="form-open"
-                        onClick={() => show("form")}
-                      >
-                        <ScanLine size={17} /> Live form coach{" "}
-                        <ArrowUpRight size={15} />
-                      </button>
+                      <small id="studio-consent">
+                        Video stays on this device.{" "}
+                        {voice
+                          ? "After each prompt, Sarvam processes up to 8 seconds of your voice reply."
+                          : "Camera counting starts when you’re in position. Voice and mic stay off."}
+                      </small>
                     </section>
                     {week}
                     <Coach
@@ -1300,6 +1286,16 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
                 </section>
                 <div className="side">
                   {resting && week}
+                  {!resting && (
+                    <button
+                      className="panel sound form-open"
+                      onClick={() => show("form")}
+                    >
+                      <ScanLine size={18} />
+                      <b>Live form coach</b>
+                      <ArrowUpRight size={17} />
+                    </button>
+                  )}
                   <button
                     className="panel sound"
                     onClick={() => {
@@ -1621,6 +1617,14 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
                   {sound ? "On" : "Off"}
                 </button>
               </div>
+              {!running && !resting && (
+                <div className="row option">
+                  <span>Workout without a camera</span>
+                  <button className="secondary" onClick={() => start()}>
+                    Start manually
+                  </button>
+                </div>
+              )}
               <h3>Personal memory</h3>
               <p>
                 {memory ? memory.cue || "Saved backup" : "No backup saved."}{" "}

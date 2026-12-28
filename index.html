@@ -2,6 +2,12 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <!-- Match the hosted connection policy when running from localhost.
+         Keep model telemetry off the network, even in a guest workout. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="connect-src 'self' blob: https://accounts.google.com/gsi/"
+    />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"

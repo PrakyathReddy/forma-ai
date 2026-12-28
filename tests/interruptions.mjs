@@ -59,7 +59,8 @@ export async function checkInterruptions(browser, app, viewport) {
   try {
     await page.clock.setFixedTime(new Date("2026-12-26T10:00:00Z"));
     await page.goto(app);
-    await click("Start workout");
+    await click("Settings");
+    await click("Start manually");
     await click("Toggle voice cues");
     await click("Begin set");
     await click("1 rep");
@@ -135,7 +136,8 @@ export async function checkInterruptions(browser, app, viewport) {
     assert.equal(spoken, 0);
     assert.equal(await state("inProgress"), null);
     await click("Back to studio");
-    await click("Start workout");
+    await click("Settings");
+    await click("Start manually");
     await click("Toggle voice cues");
     await click("Begin set");
     await click("1 rep");

@@ -150,7 +150,7 @@ export async function checkAdaptiveCues(browser, app) {
     await page.goto(app);
     await simulateDevices(page, false);
     await page
-      .getByRole("button", { name: "Start hands-free", exact: true })
+      .getByRole("button", { name: "Start hands-free workout", exact: true })
       .click();
     await pauseButton.waitFor();
     await page.locator(".camera span").filter({ hasText: /175°/ }).waitFor();
@@ -234,7 +234,8 @@ export async function checkAdaptiveCues(browser, app) {
     // reverse lunge slows down, without opening the microphone.
     for (const name of [
       "Back to studio",
-      "Start workout",
+      "Settings",
+      "Start manually",
       "Begin set",
       "Log all 25 reps",
       "Skip rest",
@@ -325,7 +326,7 @@ export async function checkHandsFree(
       if (r.status() >= 400 && r.url().includes("/api/"))
         errors.push([r.url().split("/").at(-1), r.status()]);
     });
-    await button("Start hands-free").click();
+    await button("Start hands-free workout").click();
     await button("Pause").waitFor();
     await page.locator(".camera span").filter({ hasText: /175°/ }).waitFor();
     await page.waitForTimeout(350);
@@ -500,7 +501,8 @@ export async function checkVoiceDecisions(
         }
         return r.abort();
       });
-      await click("Start workout");
+      await click("Settings");
+      await click("Start manually");
       await click("Begin set");
       await click("1 rep");
       if (expected === "extended") {

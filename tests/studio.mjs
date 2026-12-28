@@ -13,6 +13,18 @@ export async function checkStudio(browser, app) {
   const requests = [],
     errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  // Browsing the studio, changing guidance and starting manually must
+  // never request hardware, even when a browser has granted permission.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "mediaDevices", {
+      value: {
+        async getUserMedia() {
+          sessionStorage.setItem("mediaRequested", "true");
+          throw new Error("Unexpected device request");
+        },
+      },
+    });
+  });
   await page.route("**/api/**", (r) => {
     requests.push(r.request().url());
     return r.abort();
@@ -34,6 +46,27 @@ export async function checkStudio(browser, app) {
   }
   try {
     await page.goto(app);
+    const hero = page.locator(".hero");
+    const launch = hero.getByRole("button", {
+      name: "Start hands-free workout",
+      exact: true,
+    });
+    const consent = hero.locator("#studio-consent");
+    await expect(hero.getByRole("button")).toHaveCount(1);
+    await expect(launch).toBeVisible();
+    await expect(consent).toBeVisible();
+    await expect(launch).toHaveAccessibleDescription(/device/i);
+    await expect(launch).toHaveAccessibleDescription(/Sarvam/i);
+    await expect(launch).toHaveAccessibleDescription(/8\s*(?:s|sec|seconds)\b/i);
+    await expect(button("Start manually")).toHaveCount(0);
+    await button("Voice guidance").click();
+    await expect(hero.getByRole("button")).toHaveCount(1);
+    await expect(launch).toBeVisible();
+    await expect(consent).toBeVisible();
+    await expect(launch).toHaveAccessibleDescription(/mic|silent/i);
+    await expect(consent).not.toContainText(/8 seconds/i);
+    await button("Voice guidance").click();
+    await expect(launch).toHaveAccessibleDescription(/Sarvam/i);
     const language = page.getByLabel("Coaching language");
     await language.selectOption("od-IN");
     assert.equal(await language.inputValue(), "od-IN");
@@ -44,6 +77,9 @@ export async function checkStudio(browser, app) {
     await language.selectOption("en-IN");
     for (const width of [320, 375, 768, 851, 1024, 1440]) {
       await page.setViewportSize({ width, height: 800 });
+      await expect(hero.getByRole("button")).toHaveCount(1);
+      await expect(launch).toBeVisible();
+      await expect(consent).toBeVisible();
       await fits();
       const clipped = await page
         .locator(".hero, .routine, .coach, .week, .backup-bar")
@@ -161,7 +197,8 @@ export async function checkStudio(browser, app) {
     await expect(page.locator("dialog[open] h2")).toHaveText(longest.name);
     await button("Close").click();
     await page.locator("header .brand").click();
-    await button("Start workout").click();
+    await button("Settings").click();
+    await button("Start manually").click();
     await page.getByLabel("Movement cycle").press("End");
     assert.equal(await page.locator(".tally b").innerText(), "0");
     assert.equal(
@@ -200,6 +237,10 @@ export async function checkStudio(browser, app) {
         () => JSON.parse(localStorage["forma.activity"])[0].reps,
       ),
       1,
+    );
+    assert.equal(
+      await page.evaluate(() => sessionStorage.getItem("mediaRequested")),
+      null,
     );
     assert.deepEqual(requests, []);
     assert.deepEqual(errors, []);

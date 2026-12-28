@@ -44,18 +44,21 @@ export async function checkRecovery(browser, app, viewport) {
     }
     await language.selectOption("en-IN");
     await click("Voice guidance");
-    await click("Start workout");
+    await click("Settings");
+    await click("Start manually");
     await click("Begin set");
     await click("1 rep");
     const { draft } = await state();
     await page.locator("header .brand").click();
-    await click("Start workout");
+    await click("Settings");
+    await click("Start manually");
     const dialog = page.getByRole("dialog", { name: "Paused workout" });
     await dialog.getByRole("button", { name: "Resume workout" }).click();
     await click("Resume");
     await click("1 rep");
     await page.locator("header .brand").click();
-    await click("Start workout");
+    await click("Settings");
+    await click("Start manually");
     await blockWrites(true);
     await click("Save partial and start new");
     await dialog.getByRole("alert").waitFor();
@@ -87,7 +90,7 @@ export async function checkRecovery(browser, app, viewport) {
       [1, 2],
     );
     await page.reload();
-    await btn("Start workout").waitFor();
+    await btn("Start hands-free workout").waitFor();
     assert.equal((await state()).logs.length, 2);
     await page.evaluate(() =>
       localStorage.setItem(
@@ -100,7 +103,8 @@ export async function checkRecovery(browser, app, viewport) {
       ),
     );
     await page.reload();
-    await click("Start workout");
+    await click("Settings");
+    await click("Start manually");
     await click("Begin set");
     await blockWrites(true);
     await click("Log all 3 reps");
@@ -121,7 +125,8 @@ export async function checkRecovery(browser, app, viewport) {
     assert.equal(after.logs[0].reps, 3);
     assert.equal(after.logs[0].complete, true);
     await click("Back to studio");
-    await click("Start workout");
+    await click("Settings");
+    await click("Start manually");
     await click("Begin set");
     await blockWrites("all");
     await click("1 rep");
@@ -129,7 +134,8 @@ export async function checkRecovery(browser, app, viewport) {
     await click("1 rep");
     await page.getByText(/Keep this tab open/).waitFor();
     await page.locator("header .brand").click();
-    await click("Start workout");
+    await click("Settings");
+    await click("Start manually");
     await blockWrites(false);
     await click("Retry save");
     await page.getByText("Saved to Activity on this device.").waitFor();

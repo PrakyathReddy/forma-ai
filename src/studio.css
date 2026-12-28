@@ -144,16 +144,9 @@ nav button[aria-current] {
 }
 .workout-start {
   display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
 }
 .workout-start button {
   min-height: 50px;
-}
-.workout-start .secondary {
-  border-color: #ffffff4d;
-  background: #161813b0;
-  backdrop-filter: blur(8px);
 }
 #studio-consent {
   font-size: 11.5px;

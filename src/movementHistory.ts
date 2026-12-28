@@ -1,4 +1,4 @@
-import type { RepMetrics, Trial } from "./formMetrics.ts";
+import type { RepMetrics } from "./formMetrics.ts";
 import {
   validTraining,
   validSummary,
@@ -31,7 +31,6 @@ type Buffer = { session: string; rows: (Pending | null)[] };
 type KeyValue = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 export const localKey = (prefix: string) => prefix + "movementHistory";
 const pendingKey = (prefix: string) => prefix + "movementDraft";
-export const repKey = (t: Trial) => t.set + "." + t.number;
 
 function active(store: KeyValue, prefix: string, id: string): Buffer {
   const v = JSON.parse(store.getItem(pendingKey(prefix)) ?? "null");

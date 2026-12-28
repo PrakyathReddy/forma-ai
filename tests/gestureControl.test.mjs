@@ -6,7 +6,12 @@ function hand(name, side = "Left", score = 0.94) {
   return {
     gestures: [[{ categoryName: name, score }]],
     handedness: [[{ categoryName: side }]],
-    landmarks: [Array.from({ length: 21 }, () => ({ x: 0.4, y: 0.6 }))],
+    landmarks: [
+      Array.from({ length: 21 }, (_, i) => ({
+        x: 0.4,
+        y: i === 4 && name === "Thumb_Down" ? 0.78 : 0.6,
+      })),
+    ],
   };
 }
 const talk = hand("Victory");
@@ -90,4 +95,21 @@ test("a hold cannot span different hands, gestures, camera stalls or reversed ti
     assert.equal(detect(talk, t + 100).fire, false);
     assert.equal(detect(talk, t + 300).fire, false);
   }
+});
+
+test("a tucked thumb during a squat cannot trigger a stop, a clear thumbs down still wins", () => {
+  const read = gestureControl();
+  const tucked = hand("Thumb_Down", "Right", 0.95);
+  const pts = tucked.landmarks[0];
+  pts[0].y = 0.52;
+  pts[4].y = 0.64;
+  pts[8].y = 0.72;
+  for (let t = 0; t < 1600; t += 125) assert.equal(read(tucked, t), undefined);
+  for (let t = 1600; t < 2150; t += 125)
+    assert.equal(read(stop, t).fire, false);
+  assert.deepEqual(read(stop, 2150), {
+    action: "stop",
+    fire: true,
+    latched: true,
+  });
 });

@@ -1,6 +1,6 @@
 import { tracksElbow } from "./domain.ts";
 import { familyOf } from "./movementProfiles.ts";
-import { framingIssue, type FrameIssue } from "./framing.ts";
+import { framingIssue, positionChains, type FrameIssue } from "./framing.ts";
 import { motionTracker, type MotionRep } from "./motion.ts";
 import {
   maxFrameGapMs,
@@ -48,6 +48,8 @@ export function calibratedTracker(id: number, counting = true) {
   const family = familyOf(id);
   const strict = strictTracking(id);
   const pull = family === "row" || family === "pulldown";
+  const chains = positionChains(id);
+  let settled: Point[] = [];
   let raw = motionTracker(id);
   let since = -1,
     frames = 0,
@@ -70,6 +72,7 @@ export function calibratedTracker(id: number, counting = true) {
       since = -1;
       frames = 0;
       neutralMs = 0;
+      settled = [];
     }
     live = false;
     standingTrunk = undefined;
@@ -108,7 +111,7 @@ export function calibratedTracker(id: number, counting = true) {
     previous = now;
     // MediaPipe can project a hidden wrist or knee beyond the picture
     // with high confidence. A visible far arm must not finish that rep.
-    if (strict || family === "curl" || pull)
+    if (strict || chains || pull)
       points = points.map((p) =>
         p &&
         (p.x < 0 || p.x > w || p.y < 0 || p.y > h || (p.visibility ?? 0) > 1)
@@ -148,6 +151,7 @@ export function calibratedTracker(id: number, counting = true) {
       w,
       h,
       live ? standingTrunk : undefined,
+      chains ? { chains, joint: frame.joint, preview: !counting } : undefined,
     );
     // These exercises need the near hip or knee only. Their own setup
     // prompt explains that camera view instead of asking for both sides.
@@ -193,9 +197,25 @@ export function calibratedTracker(id: number, counting = true) {
       const joint = frame.joint ?? (family === "lunge" ? hip : 11);
       const p = points[joint];
       if (!p) return waiting("empty");
+      // A stationary hip alone doesn't mean a foot has settled. Check the
+      // complete measured chain during setup, including both arms on presses.
+      // Do not ask for stillness during a live lift or on a hidden far side.
+      const chain =
+        !counting && chains
+          ? chains.length === 1
+            ? chains[0]
+            : chains.find((c) => c[0] === joint)
+          : undefined;
+      const moved = chain?.some((i, index) => {
+        const q = settled[index];
+        return (
+          !q || Math.hypot(points[i].x - q.x, points[i].y - q.y) > short * 0.055
+        );
+      });
       if (
         since < 0 ||
         anchor !== joint ||
+        moved ||
         Math.hypot(
           p.x - x,
           (p.y - y) * (family === "jack" && quick ? 0.5 : 1),
@@ -204,6 +224,8 @@ export function calibratedTracker(id: number, counting = true) {
       ) {
         if (!frame.atStart) return waiting("start");
         anchor = joint;
+        if (chain)
+          settled = chain.map((i) => ({ x: points[i].x, y: points[i].y }));
         x = p.x;
         y = p.y;
         since = now;
@@ -218,7 +240,7 @@ export function calibratedTracker(id: number, counting = true) {
       );
       if (progress < 1) return waiting("steady", progress);
     }
-    if (strict && family === "squat" && frame.atStart && !issue) {
+    if (family === "squat" && frame.atStart && !issue) {
       const trunks = [11, 12].flatMap((i) => {
         const a = points[i],
           b = points[i + 12];

@@ -70,6 +70,44 @@ export function compareReps(expected, detected, tolerance = toleranceSeconds) {
   };
 }
 
+// A correct set total can hide a missed first rep. Compare the first
+// annotated return separately. Report timing only for matched pairs, using
+// the same order-preserving alignment as the counter benchmark.
+export function returnTiming(rows) {
+  let firstExpected = 0,
+    firstMatched = 0,
+    neverReady = 0;
+  const errors = [];
+  for (const row of rows) {
+    if (!row.returns.length) continue;
+    firstExpected++;
+    if (row.frames > 0 && row.frames === row.missing) neverReady++;
+    const missed = new Set(row.missed),
+      extra = new Set(row.extra);
+    if (!missed.has(row.returns[0])) firstMatched++;
+    const hits = row.times.filter((t) => !extra.has(t));
+    let i = 0;
+    for (const t of row.returns) {
+      if (!missed.has(t)) errors.push(Math.abs(hits[i++] - t) * 1000);
+    }
+    assert.equal(i, hits.length);
+  }
+  errors.sort((a, b) => a - b);
+  const n = errors.length;
+  return {
+    firstExpected,
+    firstMatched,
+    neverReady,
+    matched: n,
+    medianErrorMs: n
+      ? Math.round(
+          (errors[Math.floor((n - 1) / 2)] + errors[Math.floor(n / 2)]) / 2,
+        )
+      : null,
+    p90ErrorMs: n ? Math.round(errors[Math.ceil(n * 0.9) - 1]) : null,
+  };
+}
+
 export function summarizeClips(rows) {
   const total = (f) => rows.reduce((sum, r) => sum + f(r), 0);
   return {
@@ -145,6 +183,13 @@ export function scoreReplay(clips, replay) {
     positive: summarizeClips(positive),
     controls: summarizeClips(controls),
     byMove,
+    timing: Object.fromEntries([
+      ...Object.keys(byMove).map((m) => [
+        m,
+        returnTiming(positive.filter((r) => r.move === m)),
+      ]),
+      ["all", returnTiming(positive)],
+    ]),
     clips: rows,
   };
 }

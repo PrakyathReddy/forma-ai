@@ -24,7 +24,7 @@ export function useKeepAwake(enabled: boolean) {
 // One follow-up for a deliberate pause or a stalled set. A missed reply never
 // rearms the mic. The remaining time is for local camera controls only.
 export function useHandsFreeWait(
-  state: "moving" | "checkBack" | "paused" | undefined,
+  state: "moving" | "silent" | "checkBack" | "paused" | undefined,
   reps: number,
   onCheck: () => void,
   onTimeout: () => void,
@@ -36,10 +36,11 @@ export function useHandsFreeWait(
     const timer = window.setTimeout(
       () => {
         if (document.hidden) return;
-        if (state === "paused") latest.current.onTimeout();
+        if (state === "paused" || state === "silent")
+          latest.current.onTimeout();
         else latest.current.onCheck();
       },
-      state === "paused" ? 45000 : 15000,
+      state === "paused" || state === "silent" ? 45000 : 15000,
     );
     return () => window.clearTimeout(timer);
   }, [state, reps]);

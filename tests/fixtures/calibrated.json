@@ -70,7 +70,7 @@
       "sha256": "1cf2bb0e51c4d66ec44896ce5ff89688b70f3e4f1fd730a94c2269dee5e4f5c4",
       "duration": 10,
       "frames": 149,
-      "missing": 9,
+      "missing": 2,
       "measured": 3,
       "times": [
         2.73,
@@ -555,7 +555,7 @@
       "duration": 9.567,
       "frames": 142,
       "missing": 2,
-      "measured": 0,
+      "measured": 5,
       "times": [
         2.07,
         3.87,

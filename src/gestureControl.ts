@@ -18,8 +18,17 @@ function candidate(frame: GestureRecognizerResult) {
       !points.every(({ x, y }) => x >= 0 && x <= 1 && y >= 0 && y <= 1)
     )
       continue;
-    if (gesture.categoryName === "Thumb_Down")
-      return { action: "stop" as const, side };
+    if (gesture.categoryName === "Thumb_Down") {
+      // Extended arms in a squat can be classified as a sustained thumbs
+      // down. Confirm that the tip points down past the curled fingers.
+      // Allow a small projection error, independent of hand size or side.
+      const ys = points.map((p) => p.y);
+      const height = Math.max(...ys) - Math.min(...ys);
+      const fingers = Math.max(...ys.slice(5));
+      if (ys[4] > ys[2] && ys[4] >= fingers - 0.05 * height)
+        return { action: "stop" as const, side };
+      continue;
+    }
     if (gesture.categoryName === "Victory") best = { action: "talk", side };
     if (!best && gesture.categoryName === "Thumb_Up")
       best = { action: "resume", side };

@@ -7,6 +7,7 @@ import {
   scoreReplay,
   validateClips,
   summarizeClips,
+  returnTiming,
 } from "./score-movement.mjs";
 
 const fixture = (file) =>
@@ -51,8 +52,15 @@ test("published replays match the documented counts and exact recordings", () =>
   assert.equal(current.total.matched, 117);
   assert.equal(current.total.missed, 33);
   assert.equal(current.total.extra, 0);
-  assert.equal(current.total.unavailable, 795);
+  assert.equal(current.total.unavailable, 788);
   assert.equal(current.controls.extra, 0);
+  assert.deepEqual(current.timing.all, {
+    firstExpected: 39, firstMatched: 24, neverReady: 2, matched: 117,
+    medianErrorMs: 70, p90ErrorMs: 200,
+  });
+  assert.equal(current.timing.squat.firstMatched, 6);
+  assert.equal(current.timing.pushup.firstMatched, 8);
+  assert.equal(current.timing.knee.medianErrorMs, null);
   for (const clip of current.clips) {
     const original = observations.clips.find((item) => item.id === clip.id);
     const extras = compareReps(clip.returns, original.times).extra;
@@ -66,6 +74,20 @@ test("published replays match the documented counts and exact recordings", () =>
     () => check([{ ...clips[0], sha256: "changed" }, ...clips.slice(1)]),
     /video changed/,
   );
+});
+
+test("first-rep recall and timing exclude empty controls, extras and missing returns", () => {
+  function example(returns, times) {
+    return {returns, times, ...compareReps(returns,times)};
+  }
+  assert.deepEqual(returnTiming([
+    example([], [0.4]),
+    example([1, 3], [0.1, 3.2]),
+    example([2], [1.9]),
+  ]), {
+    firstExpected: 2, firstMatched: 1, neverReady: 0, matched: 2,
+    medianErrorMs: 150, p90ErrorMs: 200,
+  });
 });
 
 test("a duplicate cannot compensate for a miss, even with the same total", () => {

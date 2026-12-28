@@ -14,7 +14,13 @@ export async function checkCalibration(browser, app) {
   long.writeUInt32LE(long.length - 8, 4);
   long.writeUInt32LE(long.length - 44, 40);
 
-  for (const mode of ["align", "manual", "timeout"]) {
+  for (const mode of [
+    "align",
+    "manual",
+    "timeout",
+    "silent",
+    "silent-denied",
+  ]) {
     const page = await browser.newPage({
       viewport: { width: 390, height: 844 },
       serviceWorkers: "block",
@@ -79,6 +85,8 @@ export async function checkCalibration(browser, app) {
             window.micOpens.push(window.ended);
             return new AudioContext().createMediaStreamDestination().stream;
           }
+          if (window.cameraDenied)
+            throw new DOMException("No camera", "NotAllowedError");
           const canvas = document.createElement("canvas");
           canvas.width = canvas.height = 360;
           const ctx = canvas.getContext("2d");
@@ -91,9 +99,82 @@ export async function checkCalibration(browser, app) {
           return stream;
         };
       });
+      const silent = mode.startsWith("silent");
+      if (mode === "silent-denied")
+        await page.addInitScript(() => {
+          window.cameraDenied = true;
+        });
       await page.goto(app);
+      if (silent) await button("Voice guidance").click();
       await page.getByLabel("Coaching language").selectOption(lang);
-      await button("Start hands-free").click();
+      await button("Start hands-free workout").click();
+      if (silent) {
+        if (mode === "silent-denied") {
+          await page
+            .getByText(/Camera unavailable/)
+            .first()
+            .waitFor();
+          await button("Resume").click();
+          await button("1 rep").click();
+          assert.equal(await page.locator(".tally b").textContent(), "1");
+        } else {
+          await aligned("empty");
+          await page.clock.fastForward(2000);
+          await pose(75, "start");
+          await button("Use manual counting").waitFor();
+          await pose(175, "steady");
+          await button("Pause").waitFor();
+          await aligned("ready");
+          await page.waitForTimeout(320);
+          // A momentary false stop during a real rep must not discard the
+          // cycle. A thumbs up cannot interrupt a set that's already active.
+          await page.evaluate(() => (window.knee = 78));
+          await page.waitForTimeout(250);
+          await page.evaluate(() => (window.commandGesture = "Thumb_Down"));
+          await page
+            .locator(".camera span")
+            .filter({ hasText: "Hold to stop" })
+            .waitFor();
+          await page.evaluate(() => (window.commandGesture = "Thumb_Up"));
+          await page.waitForTimeout(340);
+          await page.evaluate(() => (window.knee = 175));
+          await page.waitForFunction(
+            () => document.querySelector(".tally b")?.textContent === "1",
+          );
+          await page.evaluate(() => (window.commandGesture = "Victory"));
+          await button("Resume").waitFor();
+          await page.evaluate(() => (window.commandGesture = "Thumb_Up"));
+          await button("Pause").waitFor();
+          await aligned("ready");
+          await page.waitForTimeout(270);
+          await page.evaluate(() => {
+            window.commandGesture = undefined;
+            window.knee = 78;
+          });
+          await page.waitForTimeout(320);
+          // A sustained stop takes priority over the returning knee.
+          await page.evaluate(() => (window.commandGesture = "Thumb_Down"));
+          await page
+            .locator(".camera span")
+            .filter({ hasText: "Hold to stop" })
+            .waitFor();
+          await page.evaluate(() => (window.knee = 175));
+          await button("Back to studio").waitFor();
+          await page.waitForFunction(
+            () => window.camera.readyState === "ended",
+          );
+          assert.equal(
+            await page.evaluate(
+              () => JSON.parse(localStorage["forma.activity"])[0].camera,
+            ),
+            1,
+          );
+        }
+        assert.deepEqual(await page.evaluate(() => window.micOpens), []);
+        assert.deepEqual(spoken, []);
+        assert.deepEqual(errors, []);
+        continue;
+      }
       await aligned("empty");
       await button("Use manual counting").waitFor();
       await page.clock.fastForward(1400);
@@ -151,6 +232,6 @@ export async function checkCalibration(browser, app) {
     }
   }
   console.log(
-    "Camera setup · Telugu guidance, occlusion, mic timing, manual fallback and timeout passed",
+    "Camera setup · Telugu guidance, occlusion, mic timing, manual fallback, silent counting, gestures, camera denial and timeout passed",
   );
 }

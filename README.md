@@ -54,12 +54,16 @@ To try this locally without recording a workout, use the [exercise library](http
 
 ## Live form coach
 
+**Ask about the last rep.** In a hands-free set of bodyweight squats, push-ups, standing biceps curls, barbell Romanian deadlifts or barbell overhead presses, hold up a V, release it and wait for **Listening**. Ask “How was that rep?” or “How many left?” You can ask a follow-up in the next reply window. Say “yes” to the spoken choice, “pause” to stay paused or “stop” to finish. If a change or rest was pending, listen for that choice again before agreeing.
+
+The [five movement checks](docs/movement-engine.md#five-live-coaching-checks) look for a repeated pattern in comparable camera reps. Forma can give one cue, acknowledge an observed improvement on the next rep and go quiet. A rep can count without a reliable measurement. Keep the shoulder visible for squats, include the near hip and ankle for push-ups, and keep both elbows and hands in the frame for presses.
+
 **Try it without a camera.** Choose **Live form coach → Compare two example reps**. The [illustration](https://forma.beyondmatter.ai/?demo=replay) uses two tempos from the exercise guide and runs them through the same counter and scoring functions. Scrub the graph, select **Turn** or toggle the previous rep. [Design references, scientific evidence and prompts](docs/form-research.md).
 
 1. Choose **Live form coach** in Studio. Pick an exercise and rep target, then **Open camera preview**. For a quick trial, pick three standing biceps curls without weights. Turn sideways with the near shoulder, elbow, wrist and hip visible. The single set leaves your regular plan intact.
 2. Optional **Calibrate height** enables estimated vertical joint travel. Enter height in centimetres. Stand at the exercise position and align the crown of your head and the floor with the two lines for two seconds. Keep the camera, zoom and distance fixed. Skip calibration if you cannot maintain that setup. The camera cannot locate the crown precisely or verify distance.
 3. Turn voice cues on. Choose **Begin set** for spoken guidance with the mic off or **Start hands-free** to answer prompts by voice. The plot covers the last six seconds. Lift, hold and lower timings appear after each clear rep. The hold is a visible pause at the turn. A camera cannot measure muscle tension.
-4. In hands-free mode listen for one tick on a count, two ticks when a comparable rep addresses the previous cue, or a lower tick when the count lacks a reliable score. A lost view discards a partial rep. If the camera distance changes, the app withholds estimated travel.
+4. In hands-free mode listen for one tick on a count, two ticks when a comparable rep addresses a cue that finished playing, or a lower tick when the count lacks a reliable score. A lost view discards a partial rep. If the camera distance changes, the app withholds estimated travel.
 5. Pause, rest or finish to replay up to eight recent scored reps. The earlier rep is dashed blue and the selected rep is solid lime. The two start together and preserve their original timings. Only consecutive reps from compatible views can be compared. At completion, open individual rows for the phase times, angles, travel and path score.
 
 | Exercise | Angle | Projected travel | Extra movement in score |
@@ -81,9 +85,11 @@ Height, visible joint coordinates for replay and detailed rep measurements stay 
 
 ## Set up the camera
 
-**Start hands-free** waits for a clear view and a steady starting position before asking whether to begin. If a joint is cropped, follow the framing cue and hold the starting position briefly. Forma can speak setup directions in your selected language. The microphone stays off through setup. Choose **Use manual counting** to leave setup without granting microphone access.
+**Start hands-free workout** checks your camera view and waits for a steady starting position. With voice guidance on, Forma then asks whether to begin. With voice guidance off, Forma begins counting automatically with the mic off. If a joint is cropped, follow the framing cue and hold the starting position briefly. Forma can speak setup directions in your selected language. The microphone stays off through setup. Choose **Use manual counting** to leave setup without granting microphone access.
 
 During a set, a lost view discards an unfinished rep. The tally stays visible. Return to the starting position to resume counting automatically. A time-limited finish keeps its original deadline. If a clear start is unavailable for 45 seconds during hands-free setup, Forma pauses and turns off the camera.
+
+For silent camera counting, turn off **Voice guidance** before starting. There are no spoken prompts or reply windows. Hold a V sign to pause, a thumbs up to resume, or a thumbs down to finish. The camera turns off after 45 seconds of inactivity. Turning the speaker on mid-set does not opt you into microphone use.
 
 ## Test with one hand
 
@@ -97,12 +103,12 @@ Only your hand needs to be in frame. [MediaPipe Gesture Recognizer](https://ai.g
 
 ## Try hands-free coaching
 
-1. Select your coaching language, leave **Voice guidance** on, then choose **Start hands-free** in Studio. Allow camera and microphone access when your browser asks. This opts in for this session only. **Start workout** → **Begin set** starts an ordinary workout.
+1. Select your coaching language, leave **Voice guidance** on, then choose **Start hands-free workout** in Studio. Allow camera and microphone access when your browser asks. This opts in for this session only. To use the controls without granting device permissions, choose **Settings → Start manually → Begin set**.
 2. Wait for the **Listening** countdown after Forma finishes speaking. Say “yes” to start, or ask for a change. For squats or push-ups, use the side view. When Forma asks about a change in movement, it keeps counting with the mic off. If your next measured rep clears the warning, Forma cancels the question, even during playback. Otherwise it pauses counting to listen once the question ends. It also checks in before the next set after a scheduled rest.
 3. To ask for a change, hold a V sign or wait 15 seconds without a counted rep. Try “కొంచెం tired గా ఉంది. ఇంకో minute మాత్రమే ఉంది.” Forma can propose a short rest and one final set, keeping all earlier reps. Say “okay” or “సరే” to accept, or correct it with “skip this one”. Each revision needs fresh approval.
 4. During **Listening**, “continue” resumes the current set, “pause” pauses counting and prompts a single follow-up after 15 seconds, and “stop” ends the workout and saves completed reps. A completed hands-free workout saves automatically and speaks the total. An approved timed finish ends at its deadline with the actual reps counted.
 
-**Camera shortcuts** work in both modes with hands-free enabled. Hold one clear gesture for about a second. A V sign starts a check-in, thumbs up resumes a paused set or skips rest, and thumbs down stops locally, even during playback or recording. Release between commands. Gestures never approve proposed workout changes. Detection depends on framing and lighting. You can stop moving at any time.
+**Voice and gesture controls** are available when starting hands-free with voice guidance on. Hold one clear gesture for about a second. A V sign starts a check-in, thumbs up resumes a paused set or skips rest, and a clear thumbs down with the thumb extending below your curled fingers stops locally, even during playback or recording. Release between commands. Gestures never approve proposed workout changes. Detection depends on framing and lighting. You can stop moving at any time.
 
 **Listening** lasts up to eight seconds after each spoken question and closes early after a pause in speech. The mic is off while counting and during playback. Voice commands only work during a reply window and require transcription. Detected sound, including background noise, goes to Saaras. Silence sends nothing and leaves counting paused. For 45 seconds you can resume using camera shortcuts, then the camera turns off. Forma requests a screen wake lock when supported. **Turn off hands-free**, muting, switching apps, opening Settings or reloading cancels the active conversation. Camera or microphone permissions granted later cannot restart it.
 
@@ -171,7 +177,7 @@ For local development, two independent browser profiles on [localhost](http://lo
 
 1. Choose a coaching language in the top bar. This sets the language for replies and spoken workout cues.
 2. Tap the microphone and say “Give me a five-minute standing workout without jumping.” Tap again to send. You can also type. Review the suggestion, then choose **Use this workout** or **Edit plan**.
-3. Choose **Start workout**. To try camera counting, select **Use camera to count** and frame your whole body from the indicated angle. Choose **Begin set**. Start in the neutral position, move through a comfortable range and return. A brief pause at each end helps the tracker. Use manual controls if a rep is missed.
+3. Choose **Start hands-free workout**. Frame your body from the indicated angle, wait for the spoken question and say “yes” when listening starts. Start in the neutral position, move through a comfortable range and return. A brief pause at each end helps the tracker. Use manual controls if a rep is missed.
 4. Rest between sets. **Log all** credits the full set, including reps already detected. At the end, choose **Get Sarvam recap** for a spoken summary or review local history under **Activity**.
 
 ## How the coach works
@@ -211,6 +217,7 @@ With the deployment account configured and Python 3 with boto3 available, run th
 - `npm test` checks planning, time limits, memory, calendar gaps, translation verification, coach responses and pose tracking.
 - With the local app running, `node tests/profile-browser.mjs --all` simulates five reps per strength exercise, including replay and local history. Run without `--all` for one profile per family.
 - `npm run test:benchmark` rescores the [43 saved replays](docs/benchmark.md) offline. The report includes missed reps, extra detections and zero-rep controls. Running the detector again requires local clips.
+- `node tests/live-camera-replay.mjs /path/to/clips` runs the [live-speed camera check](docs/benchmark.md#live-speed-replay) with the real browser models and four local recordings. It uses an isolated, silent guest session.
 - `npm run test:calibration` scores the [calibrated counter’s saved detections](docs/benchmark.md#camera-calibration) offline. With the development server running, add `-- /path/to/clips` to rerun the detector.
 - With `npm run dev` running, `npm run test:video -- pushup /path/to/clip.mp4 3 12 5` checks for five reps between 3 and 12 seconds in a local video. See [replay results and limitations](docs/validation.md#movement-replays).
 - **Optional paid test** — `npm run test:live-languages` checks synthetic speech, time and movement constraints and translated instructions in all ten Indian languages through the local server.

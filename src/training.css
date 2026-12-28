@@ -307,6 +307,13 @@
 .voice-hint {
   font-size: 14px;
 }
+.voice-check .trainer-questions {
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
 .voice-check .heard b {
   color: var(--text);
 }
@@ -465,20 +472,6 @@
 .hand-count .filled {
   background: var(--accent);
   color: var(--ink);
-}
-.workout-start {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.workout-start .secondary {
-  background: #161615aa;
-  color: white;
-  border: 1px solid #ffffff9e;
-  backdrop-filter: blur(12px);
-}
-.workout-start .secondary:hover {
-  background: #161615e6;
 }
 #studio-consent {
   color: white;

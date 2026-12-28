@@ -1,6 +1,8 @@
 import { validLimits } from "./backup.ts";
 import { handTestId, type Lang } from "./domain.ts";
 import { adjust, listen, speakAndWait } from "./voice.ts";
+import { trainerQuestion } from "./trainer.ts";
+import { trainerCopy } from "./trainerCopy.ts";
 import { voiceCommand } from "./voiceIntent.ts";
 import { proposeVoiceFinish, voiceFits } from "./voicePlan.ts";
 import { prompts, type CheckInReason } from "./voicePrompts.ts";
@@ -13,6 +15,7 @@ export type CheckIn = {
   lang: Lang;
   // A movement question can finish while the rep counter is still live.
   spokenQuestion?: string;
+  repAnswer?: string;
 };
 export type Turn = {
   phase: "speaking" | "opening" | "listening" | "transcribing" | "planning";
@@ -52,7 +55,7 @@ const timedSignal = (signal: AbortSignal) =>
 // draft leaves this conversation except the current request for interpretation.
 export async function runCheckIn(
   work: Workout,
-  { reason, lang, pace, spokenQuestion }: CheckIn,
+  { reason, lang, pace, spokenQuestion, repAnswer }: CheckIn,
   signal: AbortSignal,
   show: (turn: Turn) => void,
 ): Promise<Decision> {
@@ -159,6 +162,35 @@ export async function runCheckIn(
         return { kind: "pause", message: unchanged, checkBack: true };
       if (command === "decline") return pause(unchanged);
       if (outOfTime()) return pause(noTime);
+      const question =
+        command === null && repAnswer ? trainerQuestion(text, lang) : undefined;
+      if (question && repAnswer) {
+        const c = trainerCopy(lang);
+        const answer =
+          question === "form"
+            ? repAnswer
+            : c.remaining(exercise(work).reps - work.count);
+        heard = text;
+        // An answer doesn't grant consent. Restate the pending choice
+        // (including any proposed edit) before opening a fresh window.
+        if (turn === 3) {
+          failure = "Voice playback failed. Your workout is paused.";
+          show({ ...view, heard, line: answer, phase: "speaking" });
+          await speakAndWait(answer, lang, signal);
+          ensureActive();
+          return pause(unchanged);
+        }
+        const choice =
+          action === "review" && offer
+            ? words.review(offer)
+            : action === "clarify"
+              ? words.clarify
+              : action === "rest"
+                ? words.rest
+                : c.resume;
+        line = answer + " " + choice;
+        continue;
+      }
       if (command === "accept" && action === "review" && offer) {
         if (voiceFits(offer, Date.now(), offerPace()))
           return { kind: "continue", next: offer };

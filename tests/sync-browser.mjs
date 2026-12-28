@@ -72,7 +72,8 @@ export async function checkSync(browser, origin, simulateGoogle) {
     await a.click("Plan a backup");
     await a.page.getByLabel("When would this help?").fill("Before lunch");
     await a.click("Save backup");
-    await a.click("Start workout");
+    await a.click("Settings");
+    await a.click("Start manually");
     await a.click("Begin set");
     await a.click("1 rep");
     await a.click("1 rep");
@@ -153,7 +154,8 @@ export async function checkSync(browser, origin, simulateGoogle) {
       for (let i = 0; i < n; i++)
         await device.click("Decrease Bodyweight squats");
       await device.click("Save workout");
-      await device.click("Start workout");
+      await device.click("Settings");
+      await device.click("Start manually");
       await device.click("Begin set");
       await device.click("1 rep");
       await device.click("End workout");
@@ -183,7 +185,8 @@ export async function checkSync(browser, origin, simulateGoogle) {
     );
 
     // A pause should sync even while its workout screen remains mounted.
-    await a.click("Start workout");
+    await a.click("Settings");
+    await a.click("Start manually");
     await a.click("Begin set");
     await a.click("1 rep");
     await a.click("Pause");
@@ -214,7 +217,7 @@ export async function checkSync(browser, origin, simulateGoogle) {
     await b.click("Undo rest day");
     await b.sync();
     await a.sync();
-    await a.button("Start workout").waitFor();
+    await a.button("Start hands-free workout").waitFor();
     assert.equal(await a.saved("restDay"), null);
     await a.click("Settings");
     a.page.once("dialog", (d) => d.accept());

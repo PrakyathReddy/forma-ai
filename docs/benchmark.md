@@ -21,11 +21,51 @@ The table above preserves the original detector run. We subsequently used the sa
 
 Replaying the 43 recordings with the [active counter](../src/calibration.ts) produced **117 matched returns, 33 misses and zero extra detections**. All 117 matched timestamps stayed the same. Only the early hand-release detection in `pu11` disappeared. It still missed the actual return. All four controls stayed at zero. The tight push-up crop and the side-on high knees never reached a usable starting position.
 
-Run `npm run test:calibration` to rescore the [saved calibrated detections](../tests/fixtures/calibrated.json) offline. Compare them to the original run with `npm run test:benchmark`. Both use the same excerpt hashes, sample rate and labels. The 795 unavailable samples in calibrated mode include frames waiting for a valid starting position as well as lost tracking. The original detector's 212 unavailable samples only measure tracking loss.
+Run `npm run test:calibration` to rescore the [saved calibrated detections](../tests/fixtures/calibrated.json) offline. Compare them to the original run with `npm run test:benchmark`. Both use the same excerpt hashes, sample rate and labels. The 788 unavailable samples in calibrated mode include frames waiting for a valid starting position as well as lost tracking. The original detector's 212 unavailable samples only measure tracking loss.
+
+The current run recovered seven frames in `sq05` with a standing torso reference. The five arm raises in `w184` also have movement samples. Comparing the two runs showed no changes in rep count or detection timestamps on any clip.
 
 To run the calibrated counter on the source clips again, start the development server and run `npm run --silent test:calibration -- /path/to/clips > calibrated.json`.
 
 This is an in-sample regression check. The footage cannot respond to spoken instructions. To measure the benefit of calibration, test whether new participants can correct the camera position, start without touching the screen and retain their first full rep.
+
+## First reps and return timing
+
+The calibrated replay captured the first labeled return in **24 of 39** positive clips and 93 of 111 later returns. The largest first-rep gaps were squats (6/14 captured) and push-ups (8/14). Two entire clips stayed unavailable, accounting for 14 missed reps. Some clips start mid-motion or at an edit. A recorded clip cannot follow a framing instruction, so these results cannot tell us how often someone will miss the first rep after live setup.
+
+For the 117 matched returns, median absolute timing error was 70 ms. The 90th percentile was 200 ms. These are differences from the labeled return times within the matching window, at 15 samples per second. They do not measure speech delay, angle accuracy or errors at individual phase boundaries.
+
+Run `npm run test:calibration` for the breakdown. The first-rep denominator excludes zero-rep controls. Timing excludes misses and extras. A movement with no matches has no timing estimate. Report match counts alongside timing to avoid rewarding a counter that only detects easy reps.
+
+## Coaching coverage
+
+On 28 December we replayed the squat and push-up subset with the [five new checks](movement-engine.md#five-live-coaching-checks). This reuses 28 positive recordings and three push-up controls from the original 43. The labels include several squat variations run through the bodyweight counter. The clips have no reference joint angles or judgments of technique.
+
+| Recording family | Labeled returns | Matched counts | Path scores | Additional measurements |
+| --- | ---: | ---: | ---: | ---: |
+| Squat | 46 | 37 | 37 | 18 torso tilt |
+| Push-up | 50 | 36 | 33 | 20 body line |
+| Total | 96 | 73 | 70 | 38 |
+
+There were no extra counts. The three controls stayed at zero. Two successive comparisons on one push-up clip met the repeated-difference rule. No comparison met the improvement rule. Those are offline trigger counts. They say nothing about whether a cue was appropriate, audible or helpful.
+
+An initial filter rejected every push-up measurement because it required stable projected arm lengths during elbow movement. The revised check uses the shoulder–hip–ankle chain and a foot position reference for body-line stability. It still rejects low visibility, zoom, camera shifts and severe foreshortening. We used the same recordings to diagnose and check the change. Measurement availability on this sample cannot establish accuracy on unseen people.
+
+Run `node tests/recorded-movement.mjs --coaching /path/to/clips` against the local development server. The coverage rows separate counts, scores, additional measurements and repeated or improved readings. The [synthetic tests](../tests/biomechanics.test.mjs) exercise all five profiles, including both sides, interrupted movements, camera motion and improvement. We lack labeled recordings for curls, Romanian deadlifts and overhead presses.
+
+## Live-speed replay
+
+Run `node tests/live-camera-replay.mjs /path/to/clips` with the local production build running. Append clip IDs to specify a sequence, for example `sq01 sq01 sq01 pu01 pu03 c2`. Only labeled recordings that match the manifest hashes are accepted. The [test](../tests/live-camera-replay.mjs) uses Chrome and a fresh guest session for each clip. It feeds the real pose and hand models a canvas stream at playback speed, waits for the on-device models to load before playing the clip, and blocks API and external network requests. Voice guidance is off.
+
+The output records the source playhead at the first ready view, times when counts appear on screen, unscored reps and interruptions. Source frame gaps describe delivery into the simulated camera. They do not measure pose inference speed. The default clips exercise an oblique squat, push-ups, a tight crop and a one-hand plank. An incomplete or unavailable view can remain unscored. Repeat runs to expose variability in the live path. Do not pool these repeats with the 43 recordings.
+
+The first runs exposed fleeting hand detections during squats. A candidate gesture previously cleared the in-progress motion even before a command was confirmed. The body tracker now continues through a tentative gesture. Thumbs up has no effect during an active set. A possible stop or pause still prevents crediting a rep that finishes during that command. A confirmed stop takes priority. The [camera checks](../tests/calibration.mjs) exercise both an interrupted command and a sustained stop.
+
+In a local Chrome check after the gesture change, three consecutive live-speed runs of the same `sq01` recording matched 5/5, 4/5 and 4/5. Both misses coincided with the camera requesting a side view. The offline replay matched 5/5. At live speed, `pu01` matched 5/5, `pu03` never reached ready and missed all five, and `c2` stayed at zero. There were no extra counts in these runs. These examples reuse existing footage on one computer. They cannot measure real phone performance or validate the accuracy of a joint angle.
+
+In the 28 December rerun, a tucked thumb on an extended arm could resemble a stop. The [gesture check](../src/gestureControl.ts) now confirms that the thumb points down past the curled fingers. The three final `sq01` replays each matched 4/5, with no false stop. The leg became hard to track near 15.1 seconds on each pass and the counter discarded the final cycle. `pu01` matched 5/5, `pu03` remained unavailable at 0/5 and `c2` stayed at zero. There were no extra counts. This remains a limitation in an angled or tightly cropped view.
+
+The replay blocks external requests. A run exposed an attempted MediaPipe diagnostics request to an external logging service. The local page now restricts outbound connections in line with the hosted configuration. All six final runs completed without any requests reaching the external network.
 
 ## Where Forma struggled
 

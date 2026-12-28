@@ -119,7 +119,8 @@ try {
   );
   // Make a real paused workout for account one. No coaching API calls.
   await click("Voice guidance");
-  await click("Start workout");
+  await click("Settings");
+  await click("Start manually");
   await click("Begin set");
   await click("1 rep");
   await tab.locator("header .brand").click();

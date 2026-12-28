@@ -12,7 +12,7 @@ export const vision = `
       return {
         gestures: [[{ categoryName: window.commandGesture, score: 0.99 }]],
         handedness: [[{ categoryName: "Right" }]],
-        landmarks: [Array.from({length:21}, () => ({x:0.5,y:0.5}))]
+        landmarks: [Array.from({length:21}, (_,i) => ({x:0.5,y:i===4 && window.commandGesture==="Thumb_Down" ? .7 : .5}))]
       };
     }
   }
@@ -55,6 +55,13 @@ export async function checkMovement(browser, app, viewport) {
     await page.addInitScript(() => {
       window.knee = 175;
       // The virtual clock advances faster than real-time canvas streaming.
+      Object.defineProperty(
+        HTMLVideoElement.prototype,
+        "requestVideoFrameCallback",
+        {
+          value: undefined,
+        },
+      );
       Object.defineProperty(HTMLVideoElement.prototype, "currentTime", {
         get() {
           return performance.now() / 1000;
@@ -73,7 +80,8 @@ export async function checkMovement(browser, app, viewport) {
     await page.clock.install({ time: new Date("2026-12-26T10:30:00Z") });
     await page.goto(app);
     await click("Voice guidance");
-    await click("Start workout");
+    await click("Settings");
+    await click("Start manually");
     await click("Use camera to count");
     await page
       .locator(".camera span")
@@ -174,7 +182,8 @@ export async function checkMovement(browser, app, viewport) {
     // should produce a localized cue. Losing the view must remove it.
     await page.clock.resume();
     await page.getByLabel("Coaching language").selectOption("te-IN");
-    await click("Start workout");
+    await click("Settings");
+    await click("Start manually");
     await click("Begin set");
     await click("Log all 12 reps");
     await click("Skip rest");

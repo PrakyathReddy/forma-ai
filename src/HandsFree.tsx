@@ -5,6 +5,7 @@ import { repText } from "./memory";
 import { exercise, timeLeft, totalReps, type Workout } from "./workout";
 import { replyWindowMs } from "./voiceWindow";
 import { voiceDuration } from "./voicePlan";
+import { trainerCopy } from "./trainerCopy";
 import { runCheckIn, type CheckIn, type Turn, type Decision } from "./checkIn";
 
 const status = {
@@ -91,6 +92,7 @@ export function HandsFree({
   }, [work, check]);
 
   const phase = turn?.phase ?? (check.spokenQuestion ? "opening" : "speaking");
+  const questions = check.repAnswer && trainerCopy(check.lang);
   const closing = check.reason === "handAgain";
   const recording = phase === "listening";
   const offer = turn?.offer;
@@ -173,6 +175,11 @@ export function HandsFree({
             )}
           </div>
         </div>
+      )}
+      {questions && !offer && (
+        <small className="trainer-questions" lang={htmlLang(check.lang)}>
+          “{questions.formQuestion}” · “{questions.countQuestion}”
+        </small>
       )}
       <p className="voice-hint">
         {closing

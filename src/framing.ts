@@ -13,7 +13,49 @@ export type FrameIssue =
   | "arms"
   | "knees"
   | "upper"
-  | "feet";
+  | "feet"
+  | "tiltUp"
+  | "tiltDown"
+  | "shoulder"
+  | "elbow"
+  | "wrist"
+  | "hip"
+  | "knee"
+  | "ankle";
+
+const jointIssue: Partial<Record<number, FrameIssue>> = {
+  11: "shoulder",
+  12: "shoulder",
+  13: "elbow",
+  14: "elbow",
+  15: "wrist",
+  16: "wrist",
+  23: "hip",
+  24: "hip",
+  25: "knee",
+  26: "knee",
+  27: "ankle",
+  28: "ankle",
+};
+
+// Match the joints required for an uninterrupted measurement. A side view
+// needs one complete limb. A front press needs both sides at the same time.
+export function positionChains(id: number): number[][] | undefined {
+  const strict = strictTracking(id);
+  const paired = (left: number[]) => [left, left.map((i) => i + 1)];
+  switch (familyOf(id)) {
+    case "squat":
+      return paired(strict ? [23, 25, 27, 11] : [23, 25, 27]);
+    case "hinge":
+      return paired([11, 23, 25, 27]);
+    case "pushup":
+      return paired(strict ? [11, 13, 15, 23, 27] : [11, 13, 15]);
+    case "curl":
+      return paired(strict ? [11, 13, 15, 23] : [11, 13, 15]);
+    case "press":
+      return [[11, 12, 13, 14, 15, 16, 23, 24]];
+  }
+}
 
 // Check only the joints used by the counter. A missing face or hidden far
 // limb is normal, particularly for a phone resting on the floor.
@@ -23,6 +65,7 @@ export function framingIssue(
   width: number,
   height: number,
   standingTrunk?: number,
+  setup?: { chains: number[][]; joint?: number; preview: boolean },
 ): FrameIssue | null {
   if (
     !Number.isInteger(id) ||
@@ -37,6 +80,7 @@ export function framingIssue(
   const family = familyOf(id);
   const strict = strictTracking(id);
   const short = Math.min(width, height);
+  const guide = setup?.chains;
   function confidence(i: number) {
     const p = points[i];
     if (!p || !(p.x >= 0 && p.y >= 0 && p.x <= width && p.y <= height))
@@ -60,11 +104,8 @@ export function framingIssue(
     const trunk = (distance(11, 23) + distance(12, 24)) / 2;
     if (trunk < Math.max(10, 0.075 * short)) return "closer";
     const viewScale =
-      strict &&
-      family === "squat" &&
-      standingTrunk &&
-      standingTrunk <= 1.5 * trunk
-        ? standingTrunk
+      family === "squat" && standingTrunk && standingTrunk <= 1.5 * trunk
+        ? Math.max(standingTrunk, trunk)
         : trunk;
     const shoulders = Math.abs(points[11].x - points[12].x) / viewScale;
     const hips = Math.abs(points[23].x - points[24].x) / viewScale;
@@ -86,7 +127,28 @@ export function framingIssue(
     const top = Math.min(...y) < 0.035,
       bottom = Math.max(...y) > 0.965;
     if ((left && right) || (top && bottom)) return "back";
+    // A visible joint close to one vertical edge is evidence for tilting.
+    // Do not infer the height of the phone, or direct a mirrored left/right.
+    if (guide && (top || bottom)) {
+      if (Math.max(...y) - Math.min(...y) > 0.88) return "back";
+      return top ? "tiltUp" : "tiltDown";
+    }
     return left || right || top || bottom ? "center" : null;
+  }
+
+  // Identify a single missing landmark only when every other required
+  // landmark on the same side is clear. Never splice two partial limbs.
+  function missing(fallback: FrameIssue): FrameIssue {
+    if (!guide) return fallback;
+    const candidates = guide.map((chain) =>
+      chain.filter((i) => confidence(i) < 0.7),
+    );
+    if (candidates.some((gaps) => gaps.length === 0)) return fallback;
+    const single = candidates.filter((gaps) => gaps.length === 1);
+    if (single.length !== 1) return fallback;
+    const [index] = single[0];
+    // An incomplete detector packet is not evidence of a particular crop.
+    return points[index] ? (jointIssue[index] ?? fallback) : fallback;
   }
 
   if (side) {
@@ -97,6 +159,8 @@ export function framingIssue(
       family === "lunge" ? seen : (i: number) => confidence(i) >= 0.7;
     let problem: FrameIssue = tracksElbow(id) ? "arms" : "legs";
     for (const a of [first, first + 1]) {
+      if (setup?.preview && setup.joint !== undefined && setup.joint !== a)
+        continue;
       const chain = links(id, a);
       if (!chain.every(usable)) continue;
       const near = distance(chain[0], chain[1]),
@@ -133,10 +197,29 @@ export function framingIssue(
         continue;
       }
       const edge = edges(chain);
-      if (!edge) return null;
+      if (!edge) {
+        // In preview reserve lateral space for the part about to move.
+        // A segment length is a scale estimate, not a prescribed range.
+        if (guide && setup?.preview) {
+          const span =
+            family === "hinge"
+              ? 0.65 * near
+              : family === "squat"
+                ? 0.5 * near
+                : family === "curl"
+                  ? 0.8 * far
+                  : 0.55 * far;
+          const pivot = family === "hinge" || family === "squat" ? a : a + 2;
+          const room = span + width * 0.035;
+          if (2 * room > width) return "back";
+          if (Math.min(points[pivot].x, width - points[pivot].x) < room)
+            return "center";
+        }
+        return null;
+      }
       problem = edge;
     }
-    return problem;
+    return missing(problem);
   }
 
   if (family === "march") {
@@ -145,9 +228,10 @@ export function framingIssue(
     return edges([...torso, 25, 26]);
   }
   const upper = [...torso, 13, 14];
-  if (!upper.every(strict ? (i) => confidence(i) >= 0.7 : seen)) return "upper";
+  if (!upper.every(strict ? (i) => confidence(i) >= 0.7 : seen))
+    return missing("upper");
   if (strict) {
-    if (![15, 16].every((i) => confidence(i) >= 0.7)) return "arms";
+    if (![15, 16].every((i) => confidence(i) >= 0.7)) return missing("arms");
     upper.push(15, 16);
   }
   if (family === "jack" && ![27, 28].every(seen)) return "feet";
@@ -164,11 +248,15 @@ export function framingIssue(
   const reach = family === "raise" ? arm + extension : arm;
   if (right - left + reach * 2 > width) return "back";
   if (Math.min(left, width - right) < reach * 0.9) return "center";
-  if (
-    family === "press" &&
-    Math.min(points[11].y, points[12].y) < (arm + extension) * 1.05
-  )
-    return "back";
+  if (family === "press") {
+    // The longer visible arm determines the clearance needed. Averaging
+    // both can hide one wrist crossing the frame edge at full extension.
+    for (const a of [11, 12]) {
+      const length = distance(a, a + 2) + distance(a + 2, a + 4);
+      const clearance = Math.max(1.05 * length, length + height * 0.035);
+      if (points[a].y < clearance) return "back";
+    }
+  }
   if (family === "jack" && Math.min(points[11].y, points[12].y) < arm * 0.8)
     return "back";
   return null;

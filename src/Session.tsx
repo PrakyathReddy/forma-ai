@@ -1,7 +1,13 @@
 import { SetEditor } from "./SetEditor";
-import { captureForm, repKey } from "./movementHistory";
+import { captureForm } from "./movementHistory";
 import { cues, feedback } from "./sessionCopy";
-import { useLayoutEffect, useEffect, useState, useRef } from "react";
+import {
+  useLayoutEffect,
+  useEffect,
+  useEffectEvent,
+  useState,
+  useRef,
+} from "react";
 import {
   ArrowRight,
   AudioLines,
@@ -32,9 +38,15 @@ import {
   type RepMetrics,
   type Trial,
 } from "./formMetrics";
-import { liftCue } from "./liftCues";
-import { changeCue } from "./changeCopy";
-import { appendTrial, compareReps } from "./repInsights";
+import { mechanicsKey } from "./biomechanics";
+import {
+  guidance,
+  repAnswer,
+  responseToCue,
+  trainerComparison,
+  type Delivered,
+} from "./trainer";
+import { appendTrial } from "./repInsights";
 import { FormReport, ScoreHelp } from "./LiveForm";
 import { ReplayReview } from "./ReplayReview";
 import { ask, quiet, speak, speakAndWait } from "./voice";
@@ -160,7 +172,7 @@ export function Session({
 }) {
   const [work, update] = useState(initial);
   const retry = restored && initial.pendingAt !== undefined;
-  const direct = startHandsFree && !restored && voice && !initial.limits.quiet;
+  const direct = startHandsFree && !restored && !initial.limits.quiet;
   const [stage, stageTo] = useState<Stage>(
     retry ? "done" : restored ? "pause" : direct ? "connecting" : "ready",
   );
@@ -171,14 +183,23 @@ export function Session({
   const [fast, setFast] = useState(false);
   const [samples, setSamples] = useState<MotionRep[]>([]);
   // Keep only completed voice cues for comparisons with the next clear rep.
-  const spoken = useRef(new Set<string>());
+  const spoken = useRef<Delivered | undefined>(undefined);
+  const visibleTrial = useRef<Trial | undefined>(undefined);
   const [historyFailed, historyError] = useState(false);
   const [edited, currentEntry] = useState<Log>();
   const [attempts, setAttempts] = useState<Trial[]>([]);
   const spokenTrial = useRef<Trial | undefined>(undefined);
   const priorCue = useRef({ at: -Infinity, line: "" });
   const completions = useRef<number[]>([]);
-  const [handsFree, setHandsFree] = useState(direct);
+  // Camera-only starts get automatic framing and gestures. Turning the
+  // speaker back on later must never also grant microphone access.
+  const [mode, setMode] = useState<"off" | "voice" | "camera">(
+    !direct ? "off" : voice ? "voice" : "camera",
+  );
+  const handsFree = mode === "voice";
+  function setHandsFree(on: boolean) {
+    setMode(on ? "voice" : "off");
+  }
   const [checkBack, setCheckBack] = useState(false);
   const [check, setCheck] = useState<CheckIn>();
   const [notice, setNotice] = useState("");
@@ -218,7 +239,7 @@ export function Session({
     lastTrial.number === count
       ? lastTrial
       : undefined;
-  const comparison = compareReps(attempts.at(-2), trial);
+  const comparison = trainerComparison(attempts.at(-2), trial);
   const signal =
     cam && tracking && stage === "go"
       ? fast
@@ -229,8 +250,10 @@ export function Session({
   const checking =
     stage === "check" && check && check.lang === lang && handsFree && canReply;
   const controls = handsFree && canReply && cam;
+  const silentCamera = mode === "camera" && cam && !blocked && !expired;
+  const autoCamera = controls || silentCamera;
   const beforeNext =
-    stage === "rest" && !rest && controls && index > 0 && !count;
+    stage === "rest" && !rest && autoCamera && index > 0 && !count;
   const setup = stage === "connecting" || beforeNext;
   const waiting = cam && stage === "go" && !tracking;
   const started = useRef(false);
@@ -255,7 +278,7 @@ export function Session({
   // A setup problem is never a reason to open a microphone. Stop an
   // unattended camera instead and keep completed work available.
   useEffect(() => {
-    if (!controls || (!setup && !waiting)) return;
+    if (!autoCamera || (!setup && !waiting)) return;
     const timer = window.setTimeout(() => {
       quiet();
       setHandsFree(false);
@@ -266,25 +289,30 @@ export function Session({
       stageTo("pause");
     }, 45000);
     return () => window.clearTimeout(timer);
-  }, [controls, setup, waiting]);
-  useKeepAwake(controls);
+  }, [autoCamera, setup, waiting]);
+  useKeepAwake(autoCamera);
   const tick = useRepSound(controls && stage !== "done");
   useHandsFreeWait(
-    !controls
+    !autoCamera
       ? undefined
-      : stage === "go" && tracking
-        ? "moving"
-        : stage === "pause"
-          ? checkBack
-            ? "checkBack"
-            : "paused"
-          : undefined,
+      : silentCamera && stage === "go" && tracking
+        ? "silent"
+        : stage === "go" && tracking
+          ? "moving"
+          : stage === "pause"
+            ? checkBack
+              ? "checkBack"
+              : "paused"
+            : undefined,
     total,
     () => openCheck("manual"),
     () => {
       setHandsFree(false);
       setCam(false);
-      setNotice("Camera off after 45 seconds paused. Your reps are saved.");
+      if (stage === "go") stageTo("pause");
+      setNotice(
+        "Camera off after 45 seconds of inactivity. Your reps are saved.",
+      );
     },
   );
   const addVoice = (line: string) =>
@@ -396,7 +424,7 @@ export function Session({
     if (
       (active && expired) ||
       (stage === "check" && !checking) ||
-      (stage === "connecting" && !controls)
+      (stage === "connecting" && !autoCamera)
     ) {
       setHandsFree(false);
       setCam(false);
@@ -413,7 +441,7 @@ export function Session({
     checking,
     canReply,
     handsFree,
-    controls,
+    autoCamera,
     beforeNext,
     index,
     count,
@@ -442,6 +470,9 @@ export function Session({
     }
     return quiet;
   }, [stage, voice, lang, cue, index, blocked, expired, waiting]);
+  // Another rep may complete during a spoken question. Open the reply
+  // window against the latest committed trial, count and time budget.
+  const askAfterCue = useEffectEvent(openCheck);
   // Count through a movement question with the mic off. The next measured
   // rep may resolve it before the network responds or while speech plays.
   // Keep the same job across ticks and repeated evidence of the same change.
@@ -459,7 +490,7 @@ export function Session({
     void speakAndWait(correction, lang, job.signal)
       .then(() => {
         if (question && signal !== "fast" && !job.signal.aborted)
-          openCheck(signal, question);
+          askAfterCue(signal, question);
       })
       .catch((error) => {
         if (job.signal.aborted || error?.name === "AbortError") return;
@@ -477,22 +508,41 @@ export function Session({
   }, [signal, correction, question, lang, voice, blocked, expired]);
   // Only speak a verified, still-relevant observation. No measurements
   // leave the browser. A new rep, check-in or loss of view cancels playback.
+  const cueAttemptAt = useRef(-Infinity);
   useLayoutEffect(() => {
     if (!trial || spokenTrial.current === trial) return;
     spokenTrial.current = trial;
     if (!canReply || signal || !tracking || stage !== "go" || document.hidden)
       return;
-    const key = trial.metrics?.focus ?? "view";
-    if (key === "repeat") return;
-    const line = liftCue(lang, key);
+    const { kind, topic, line } = guidance(trial, comparison, lang);
+    if (kind === "wait") return;
+    const changed = kind === "change";
+    // A visual comparison is useful even in silent mode. A spoken response
+    // must refer to the precise cue that finished playing on the last rep.
+    if (
+      changed &&
+      (!mechanicsKey(trial.id) ||
+        responseToCue(attempts.at(-2), spoken.current, comparison) !==
+          "improved")
+    )
+      return;
     const prev = priorCue.current;
     const t = performance.now();
-    if (t - prev.at < (prev.line === line ? 18000 : 6500)) return;
+    // Debounce failed or interrupted requests. Only a completed cue earns
+    // the longer cooldown and a chance to acknowledge the next rep.
+    if (
+      !changed &&
+      (t - cueAttemptAt.current < 6500 ||
+        t - prev.at < (prev.line === line ? 18000 : 6500))
+    )
+      return;
     const job = new AbortController();
-    priorCue.current = { at: t, line };
-    void speakAndWait(line, lang, job.signal)
+    if (!changed) cueAttemptAt.current = t;
+    void speakAndWait(line, lang, job.signal, 2400)
       .then(() => {
-        if (!job.signal.aborted) spoken.current.add(repKey(trial));
+        if (job.signal.aborted) return;
+        if (!changed) priorCue.current = { at: performance.now(), line };
+        if (kind === "cue") spoken.current = { trial, topic };
       })
       .catch((error) => {
         if (!job.signal.aborted && error?.name !== "AbortError") setWarn(true);
@@ -513,6 +563,13 @@ export function Session({
       reason,
       lang,
       spokenQuestion,
+      repAnswer: mechanicsKey(item.id)
+        ? repAnswer(
+            lang,
+            trial === visibleTrial.current ? trial : undefined,
+            comparison,
+          )
+        : undefined,
       pace: estimatePace(completions.current),
     });
     setSamples([]);
@@ -547,11 +604,17 @@ export function Session({
     }
   }
   function control(action: "stop" | "talk" | "resume") {
-    if (!controls || document.hidden) return;
+    if (!autoCamera || document.hidden) return;
     if (action === "stop") {
       quiet();
       decide({ kind: "stop" });
     } else if (stage === "go" || stage === "pause" || stage === "rest") {
+      if (silentCamera) {
+        if (action === "talk" && stage === "go") stageTo("pause");
+        if (action === "resume" && stage === "pause")
+          stageTo(rest ? "rest" : "go");
+        return;
+      }
       if (action === "talk") openCheck("manual");
       else if (stage !== "go")
         decide({ kind: "continue", next: { ...work, rest: 0 } });
@@ -566,14 +629,16 @@ export function Session({
     setCheck(undefined);
     if (entry.complete) {
       const focus = lastFocus(reviewed);
-      const resolved = compareReps(reviewed.at(-2), reviewed.at(-1))?.resolved;
+      const finalAdvice =
+        focus &&
+        guidance(
+          focus.trial,
+          trainerComparison(reviewed.at(-2), focus.trial),
+          lang,
+        );
       acknowledgement.current = [
         handsFree ? prompts(lang).complete(entry.reps) : "",
-        focus && canReply
-          ? resolved
-            ? changeCue(lang, resolved)
-            : liftCue(lang, focus.key)
-          : "",
+        finalAdvice && canReply ? finalAdvice.line : "",
       ]
         .filter(Boolean)
         .join(" ");
@@ -607,6 +672,7 @@ export function Session({
       setFast(false);
     }
     let reviewed = attempts;
+    const next = record(work, source);
     if (source === "camera" && measuresForm(item.id)) {
       const nextTrial: Trial = {
         id: item.id,
@@ -615,44 +681,22 @@ export function Session({
         metrics,
       };
       reviewed = appendTrial(attempts, nextTrial);
-      tick(
-        !metrics
-          ? "unclear"
-          : compareReps(lastTrial, nextTrial)?.resolved
-            ? "changed"
-            : "count",
-      );
+      const current = reviewed.at(-1);
+      visibleTrial.current = current;
+      const followUp = trainerComparison(lastTrial, current);
+      const response = responseToCue(trial, spoken.current, followUp);
+      const heard = response !== undefined;
+      const resolved = response === "improved";
+      tick(!metrics ? "unclear" : resolved ? "changed" : "count");
       setAttempts(reviewed);
-    } else if (source === "camera") tick();
-    const next = record(work, source);
-    if (
-      keepForm &&
-      next.training &&
-      source === "camera" &&
-      metrics &&
-      measuresForm(item.id)
-    ) {
-      const followUp = compareReps(lastTrial, reviewed.at(-1));
-      const heard = !!(
-        followUp &&
-        lastTrial &&
-        lastTrial.set === currentSet &&
-        lastTrial.number === count &&
-        spoken.current.has(repKey(lastTrial))
-      );
-      try {
-        captureForm(
-          prefix,
-          work.id,
-          next.training,
-          metrics,
-          heard,
-          !!followUp?.resolved,
-        );
-      } catch {
-        historyError(true);
+      if (keepForm && next.training && metrics) {
+        try {
+          captureForm(prefix, work.id, next.training, metrics, heard, resolved);
+        } catch {
+          historyError(true);
+        }
       }
-    }
+    } else if (source === "camera") tick();
     completions.current =
       sample && !next.rest
         ? [...completions.current.slice(-3), performance.now()]
@@ -697,6 +741,7 @@ export function Session({
   function onAlignment(status: Alignment | null) {
     setAlignment(status);
     if (status !== "ready") {
+      visibleTrial.current = undefined;
       lastRep.current = 0;
       completions.current = [];
       setFast(false);
@@ -863,7 +908,7 @@ export function Session({
     (stage === "ready" ||
       stage === "go" ||
       !!checking ||
-      (controls &&
+      (autoCamera &&
         (stage === "connecting" || stage === "pause" || stage === "rest")));
   return (
     <main
@@ -907,12 +952,15 @@ export function Session({
                     ? "preview"
                     : "paused"
               }
-              onControl={controls ? control : undefined}
+              onControl={autoCamera ? control : undefined}
               onReady={() => {
-                if (setup) openCheck(beforeNext ? "afterRest" : "ready");
+                if (!setup || document.hidden) return;
+                if (silentCamera) stageTo("go");
+                else if (controls)
+                  openCheck(beforeNext ? "afterRest" : "ready");
               }}
               onFailure={() => {
-                if (controls) {
+                if (autoCamera) {
                   quiet();
                   decide({
                     kind: "pause",
@@ -944,12 +992,15 @@ export function Session({
             <h2>{move.name}</h2>
             <b>{move.view} view · Camera setup</b>
             <p>
-              {framingSpeech("en-IN", item.id, "start")} Forma will ask you to
-              begin when the camera has a clear view.
+              {framingSpeech("en-IN", item.id, "start")}{" "}
+              {silentCamera
+                ? "Counting starts automatically once you’re in position."
+                : "Forma will ask you to begin when the camera has a clear view."}
             </p>
             <small>
               Hold a thumbs down to stop. Video stays on this device.
-              {measuresForm(item.id) &&
+              {!silentCamera &&
+                measuresForm(item.id) &&
                 " A double tick marks a change after a cue. A low tick means counted without a score."}
             </small>
             {warn && (
@@ -1178,6 +1229,12 @@ export function Session({
               </>
             ) : (
               <>
+                {silentCamera && (
+                  <small>
+                    Camera only · Mic off. Hold a V sign to pause, a thumbs up
+                    to resume or a thumbs down to stop.
+                  </small>
+                )}
                 {canReply &&
                   (stage === "ready" ||
                     (stage === "rest" && handsFree) ||
@@ -1265,12 +1322,13 @@ export function Session({
                 <button
                   className="secondary"
                   onClick={() => {
+                    if (silentCamera) setMode("off");
                     setCam(!cam);
                     setSamples([]);
                   }}
                 >
                   <Cam size={18} />
-                  {!controls && (stage === "pause" || stage === "rest")
+                  {!autoCamera && (stage === "pause" || stage === "rest")
                     ? cam
                       ? "Disable camera on resume"
                       : "Enable camera on resume"

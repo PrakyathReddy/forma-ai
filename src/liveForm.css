@@ -1,21 +1,3 @@
-.hero .form-open {
-  display: flex;
-  align-items: center;
-  align-self: flex-start;
-  width: fit-content;
-  gap: 8px;
-  color: var(--accent);
-  font-size: 14px;
-  font-weight: 750;
-  background: none;
-  border: none;
-  min-height: 42px;
-  margin: 10px 0 -7px;
-  padding: 0 4px 0 0;
-}
-.hero .form-open:hover {
-  color: var(--text);
-}
 .form-setup .eyebrow {
   color: var(--accent);
   display: flex;

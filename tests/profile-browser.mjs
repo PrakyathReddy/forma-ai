@@ -14,6 +14,13 @@ import {
 } from "../src/movementProfiles.ts";
 
 export async function checkProfileBrowser(browser, app, all = false) {
+  const measurements = new Map([
+    [0, "Extra tilt on rise"],
+    [1, "Body-line shift"],
+    [6, "Upper-arm shift"],
+    [40, "Knee bend change"],
+    [48, "Elbow angle gap"],
+  ]);
   const samples = new Map();
   for (const [id, move] of moves.entries()) {
     if (id >= 9 && !samples.has(move.family)) samples.set(move.family, id);
@@ -81,7 +88,8 @@ export async function checkProfileBrowser(browser, app, all = false) {
         { cycle: cycleFor(id), id },
       );
       await page.goto(app);
-      await click("Start workout");
+      await click("Settings");
+      await click("Start manually");
       await click("Use camera to count");
       await page.locator('.camera[data-alignment="ready"]').waitFor();
       await page.clock.pauseAt(new Date("2026-12-27T05:00:30Z"));
@@ -95,6 +103,10 @@ export async function checkProfileBrowser(browser, app, all = false) {
           const live = page.locator(".live-form");
           await expect(live).toContainText(angleLabel(id));
           await expect(live).toContainText("Rep match");
+          if (measurements.has(id))
+            await expect(live.locator(".match-evidence")).toContainText(
+              measurements.get(id),
+            );
           await expect(live.locator("meter")).toHaveCount(3);
           await layout();
           if (process.env.FORMA_CAPTURE === family)
@@ -103,6 +115,8 @@ export async function checkProfileBrowser(browser, app, all = false) {
       }
       const report = page.locator(".form-report");
       await expect(report).toContainText("5 of 5 scored");
+      if (measurements.has(id))
+        await expect(report).toContainText(measurements.get(id));
       await expect(report).toContainText("Rep match");
       await expect(report.locator(".replay-review")).toBeVisible();
       await layout();
@@ -116,7 +130,7 @@ export async function checkProfileBrowser(browser, app, all = false) {
       );
       assert.doesNotMatch(
         JSON.stringify(local),
-        /"(points|frames|replay|match|reference|observation)"/,
+        /"(points|frames|replay|match|reference|observation|biomechanics|confirmedAt|settledAt)"/,
       );
       await click("Back to studio");
       await click("Activity");

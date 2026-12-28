@@ -6,6 +6,7 @@ import { checkStudy3D } from "./study3d.mjs";
 import { checkRecovery } from "./recovery.mjs";
 import { checkCalibration } from "./calibration.mjs";
 import { checkStudio } from "./studio.mjs";
+import { checkTrainer } from "./trainer-browser.mjs";
 import { checkLiftCamera } from "./liftCamera.mjs";
 import { checkInterruptions } from "./interruptions.mjs";
 import { checkMovement } from "./movement.mjs";
@@ -62,7 +63,7 @@ try {
     await page.getByRole("combobox").selectOption("te-IN");
     await click("Activity");
     await page.locator("header .brand span").click();
-    await btn("Start workout").waitFor();
+    await btn("Start hands-free workout").waitFor();
     await click("Exercises");
     await page.getByText("Lateral arm raises", { exact: true }).click();
     await click("Add to workout");
@@ -72,7 +73,8 @@ try {
     await click("Decrease Bodyweight squats");
     await click("Save workout");
     await page.getByText("11 reps", { exact: true }).waitFor();
-    await click("Start workout");
+    await click("Settings");
+    await click("Start manually");
     await layout();
     await click("Use camera to count");
     const tracking = page.locator(".camera span");
@@ -85,7 +87,7 @@ try {
     await click("Begin set");
     await click("1 rep");
     await page.locator("header .brand").click();
-    await btn("Start workout").waitFor();
+    await btn("Start hands-free workout").waitFor();
     await click("Resume workout");
     await btn("Resume").waitFor();
     assert.equal(await page.locator(".tally b").innerText(), "1");
@@ -128,6 +130,7 @@ try {
   await checkTargets(browser, app);
   await checkMovementHistory(browser, app);
   await checkLiftCamera(browser, app);
+  await checkTrainer(browser, app);
   await Promise.all([
     checkVoicePrivacy(browser, app, { width: 390, height: 844 }),
     checkVoiceDecisions(browser, app),

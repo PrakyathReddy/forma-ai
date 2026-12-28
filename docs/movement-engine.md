@@ -44,6 +44,26 @@ These cutoffs are engineering choices. Independent testing is still needed to as
 
 The app processes the video locally. Up to eight joint replays, the personal reference, rep matches and secondary observations stay in memory. Existing per-set summaries remain available with Movement history enabled. A spoken cue sends text for speech synthesis. See [privacy and sync](../README.md#privacy-and-deployment).
 
+## Five live coaching checks
+
+Keep the phone still. In setup, the [framing guide](../src/framing.ts) checks the visible joints, the room to move and a steady start. It gives a specific direction only when the visible evidence supports one. A missing joint needed only for coaching can leave the main rep counter available. [Frame timing](../src/frameClock.ts) uses video timestamps where available and discards duplicate frames. A stalled stream clears the overlay and invalidates an unfinished movement. Inactivity, microphone and playback limits still use elapsed time.
+
+The [movement checks](../src/biomechanics.ts) measure changes in a two-dimensional view. They leave the path score unchanged. These thresholds filter noise in the prototype. They have no clinical interpretation.
+
+| Exercise | What the camera compares | Threshold for a repeated difference |
+| --- | --- | --- |
+| Bodyweight squat | Additional torso tilt after hip rise and knee extension begin, relative to the bottom | 12° |
+| Push-up | Change in the signed shoulder–hip–ankle angle from the beginning of the rep | 12° |
+| Standing biceps curl | Change in upper-arm orientation relative to the torso | 12° |
+| Barbell Romanian deadlift | Change in the hip–knee–ankle angle | 22° |
+| Barbell overhead press | Difference between simultaneous left and right elbow angles | 15° |
+
+One brief spike cannot trigger a correction. A difference must last at least 125 ms across at least three samples. A valid cycle needs at least eight samples, at least 80% model visibility for every required landmark and no frame gap over 150 ms. The check rejects unstable framing and large changes in projected scale. For example, a push-up uses the shoulder, hip and ankle for body-line stability. A rotating arm can change apparent length even with a fixed camera.
+
+A new movement cue requires the same direction on two consecutive reps with comparable view, side and range in the same uninterrupted set. A smaller excursion alone earns no credit. The improvement test requires a reduction of at least 6° and at least 20% from the smaller of the two previous readings. After improvement, a stable result suppresses the same cue. A spoken acknowledgment requires the previous cue to have finished playing. The next rep, a lost view or a check-in cancels stale audio. A per-rep cue that has not started within 2.4 seconds expires.
+
+A [voice check-in](../src/checkIn.ts) pauses counting and supports up to four reply windows. Users can ask the displayed form and count questions in each supported language. The local [trainer](../src/trainer.ts) chooses a response from measurements and the current set after speech transcription. A question cannot approve a proposed change, and a missing or uncertain result gets a direct acknowledgment. Local stop and mute checks run first. A reply window sends detected speech to Saaras. Bulbul receives the chosen text, which can include the remaining count or a qualitative observation. Camera frames, joint coordinates and measured angles stay local. The live checks work without enabling movement history.
+
 ## Evidence and limits
 
 | Local check | Result | What it checks |
@@ -67,6 +87,7 @@ For real recordings, run the development server with `npm run dev`. In another t
 ```sh
 npm run test:video -- front-squat /path/to/local.mp4
 node tests/recorded-movement.mjs --variants /path/to/clips
+node tests/recorded-movement.mjs --coaching /path/to/clips
 npm run test:calibration -- /path/to/clips
 ```
 

@@ -4,6 +4,11 @@ import { liftCue } from "../src/liftCues.ts";
 import { prompt } from "./voicePrivacy.mjs";
 import { vision } from "./movement.mjs";
 
+// A real WAV long enough for the next simulated rep to interrupt playback.
+const longPrompt = Buffer.concat([prompt, Buffer.alloc(16000 * 15)]);
+longPrompt.writeUInt32LE(longPrompt.length - 8, 4);
+longPrompt.writeUInt32LE(longPrompt.length - 44, 40);
+
 // Mock only the pose inference. This profile has a fixed upper arm and a
 // forearm of length 0.16 video heights. The source isn't square, so a failure
 // to convert the horizontal coordinate would distort the measured angles.
@@ -59,6 +64,14 @@ export async function setupCamera(page, app, errors, speak, listen) {
   await page.clock.install({ time: new Date("2026-12-27T05:00:00Z") });
   await page.addInitScript(() => {
     window.micRequests = 0;
+    // The virtual clock advances faster than real-time canvas streaming.
+    Object.defineProperty(
+      HTMLVideoElement.prototype,
+      "requestVideoFrameCallback",
+      {
+        value: undefined,
+      },
+    );
     Object.defineProperty(HTMLVideoElement.prototype, "currentTime", {
       get: () => performance.now() / 1000,
     });
@@ -95,6 +108,8 @@ export async function checkExampleAndEyesFree(browser, app) {
   });
   const errors = [],
     spoken = [];
+  const correction = liftCue("en-IN", "lower");
+  const requests = () => spoken.filter((text) => text === correction).length;
   page.setDefaultTimeout(9500);
   page.on("pageerror", (e) => errors.push(e.message));
   const click = (name) =>
@@ -105,8 +120,12 @@ export async function checkExampleAndEyesFree(browser, app) {
       app,
       errors,
       (route) => {
-        spoken.push(route.request().postDataJSON().text);
-        return route.fulfill({ contentType: "audio/wav", body: prompt });
+        const { text } = route.request().postDataJSON();
+        spoken.push(text);
+        return route.fulfill({
+          contentType: "audio/wav",
+          body: text === correction && requests() === 1 ? longPrompt : prompt,
+        });
       },
       (route) => route.fulfill({ json: { text: "start" } }),
     );
@@ -157,40 +176,68 @@ export async function checkExampleAndEyesFree(browser, app) {
       };
     });
     await click("Back to exercise guide");
-    for (let i = 0; i < 4; i++) await click("Decrease form reps");
     await click("Open camera preview");
     await click("Start hands-free");
     await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
     await page.clock.pauseAt(new Date("2026-12-27T05:00:10Z"));
-    for (const [i, lower] of [560, 1920, 1920, 1920].entries()) {
+    await page.evaluate(() => {
+      const play = HTMLAudioElement.prototype.play;
+      HTMLAudioElement.prototype.play = function () {
+        window.cueAudio = this;
+        this.addEventListener("ended", () => (window.delivered = this), {
+          once: true,
+        });
+        return play.call(this);
+      };
+    });
+    // Three comparable recoveries. The first cue is interrupted, the retry
+    // finishes, and the third correction is suppressed by the cooldown.
+    const timings = [560, 1920, 560, 1920, 560, 1920, 560, 1920];
+    for (const [i, lower] of timings.entries()) {
       await page.evaluate(
         ({ i, lower }) => {
           window.curlStart = performance.now();
           window.lowerMs = lower;
-          window.hipHidden = i === 2;
+          window.hipHidden = i === 6;
         },
         { i, lower },
       );
       await page.clock.runFor(1840 + lower + 510);
-      if (i === 1) {
+      if (i === 0) {
+        await expect
+          .poll(() =>
+            page.evaluate(
+              () => window.cueAudio?.duration > 10 && !window.cueAudio.paused,
+            ),
+          )
+          .toBe(true);
+      }
+      if (i === 2) {
+        await expect.poll(requests).toBe(2);
+        await expect
+          .poll(() => page.evaluate(() => window.delivered === window.cueAudio))
+          .toBe(true);
+      }
+      if (i === 1 || i === 3 || i === 5) {
         await expect(page.locator(".rep-change")).toContainText(
           "Lowering time",
         );
+        assert.equal(requests(), i === 1 ? 1 : 2);
         assert.deepEqual(
           await page.evaluate(() => window.ticks),
-          [880, 880, 880],
+          Array(i === 1 ? 2 : i + 2).fill(880),
         );
       }
-      if (i === 2) {
+      if (i === 6) {
         assert.equal(await page.evaluate(() => window.ticks.at(-1)), 392);
         await expect(page.locator(".live-form")).toContainText("Unscored");
       }
     }
-    await expect(page.locator(".form-report")).toContainText("3 of 4 scored");
+    await expect(page.locator(".form-report")).toContainText("7 of 8 scored");
     assert.equal(await page.evaluate(() => window.micRequests), 1);
     assert.deepEqual(errors, []);
     console.log(
-      "Camera-free six-move preview, opt-in start, count, change and unscored sounds passed",
+      "Camera-free preview, hands-free start, cancelled and retried cues, cooldown and rep sounds passed",
     );
   } finally {
     await page.close();
@@ -251,7 +298,8 @@ async function checkCalibratedCurls(browser, app, drift) {
       });
     });
     await page.goto(app);
-    await click("Start workout");
+    await click("Settings");
+    await click("Start manually");
     await click("Use camera to count");
     await page.locator('.camera[data-alignment="ready"]').waitFor();
     await page.clock.pauseAt(new Date("2026-12-27T05:00:30Z"));
@@ -467,10 +515,6 @@ async function checkQuickLift(browser, app) {
   const lang = "te-IN",
     correction = liftCue(lang, "lower"),
     recovered = liftCue(lang, "repeat");
-  const long = Buffer.concat([prompt, Buffer.alloc(16000 * 15)]);
-  long.writeUInt32LE(long.length - 8, 4);
-  long.writeUInt32LE(long.length - 44, 40);
-
   async function curl(lowerMs) {
     await page.evaluate((ms) => {
       window.curlStart = performance.now();
@@ -484,7 +528,7 @@ async function checkQuickLift(browser, app) {
       spoken.push(message);
       return route.fulfill({
         contentType: "audio/wav",
-        body: message.text === correction ? long : prompt,
+        body: message.text === correction ? longPrompt : prompt,
       });
     });
     await page.addInitScript(() => {

@@ -31,8 +31,7 @@ export async function checkMovementHistory(browser, app) {
     const option = page.getByRole("switch", { name: "Save movement history" });
     await expect(option).toHaveAttribute("aria-checked", "false");
     await option.click();
-    await click("Close");
-    await click("Start workout");
+    await click("Start manually");
     await click("Use camera to count");
     await page.locator('.camera[data-alignment="ready"]').waitFor();
     await page.clock.pauseAt(new Date("2026-12-27T05:00:30Z"));
@@ -162,7 +161,8 @@ export async function checkTargets(browser, app) {
       ]);
     });
     await page.goto(app);
-    await click("Start workout");
+    await click("Settings");
+    await click("Start manually");
     await click("Begin set");
     await click("Log all 12 reps");
     await click("Log weight & effort");
@@ -201,7 +201,8 @@ export async function checkTargets(browser, app) {
     await click("Apply new targets");
     await expect(page.locator(".exercise").first()).toContainText("20.5 kg");
     await page.reload();
-    await click("Start workout");
+    await click("Settings");
+    await click("Start manually");
     await expect(page.locator(".set-load")).toContainText("20.5 kg");
     await page.locator(".brand").click();
     await click("Activity");

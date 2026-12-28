@@ -29,13 +29,16 @@ const variantProfiles = {
   r1: "band-lateral-raise",
 };
 const selected = moves.find((m) => m.slug === move)?.slug;
+const coaching = move === "--coaching";
+if (coaching) assert.ok(file && !begin, "Use --coaching CLIPS_DIR.");
 const variants = move === "--variants";
 if (variants)
   assert.ok(
     file && !begin,
     "Use --variants CLIPS_DIR with the original benchmark files.",
   );
-const calibrated = move === "--calibration" || variants || !!selected;
+const calibrated =
+  move === "--calibration" || coaching || variants || !!selected;
 const benchmark = move === "--benchmark" || (calibrated && !selected);
 const fixture = (name) =>
   new URL("./fixtures/" + name + ".json", import.meta.url);
@@ -61,6 +64,10 @@ if (benchmark && !file) {
     controls: report.controls,
     total: report.total,
   });
+  console.log(
+    "First labeled reps and absolute return time errors for matched reps",
+  );
+  console.table(report.timing);
 } else {
   const app = new URL(process.env.FORMA_URL || "http://127.0.0.1:5180");
   assert.ok(
@@ -81,6 +88,8 @@ if (benchmark && !file) {
     ? await loadJSON(begin ?? fixture("movement"))
     : [{ move, file }];
   if (benchmark) validateClips(clips);
+  if (coaching)
+    clips = clips.filter((c) => ["squat", "pushup"].includes(c.move));
   if (variants) {
     clips = clips.filter((c) => Object.hasOwn(variantProfiles, c.id));
     assert.equal(clips.length, Object.keys(variantProfiles).length);
@@ -116,7 +125,11 @@ if (benchmark && !file) {
       });
       await page.goto(app.href);
       assert.equal(new URL(page.url()).origin, app.origin);
-      const profile = variants ? variantProfiles[clip.id] : selected;
+      const profile = variants
+        ? variantProfiles[clip.id]
+        : coaching
+          ? moves[exercises.indexOf(clip.move)].slug
+          : selected;
       const exerciseId = profile
         ? moves.findIndex((m) => m.slug === profile)
         : exercises.indexOf(clip.move);
@@ -154,6 +167,16 @@ if (benchmark && !file) {
             : undefined;
           let formScored = 0;
           const blockedFrames = {};
+          const coach = profile
+            ? await import("/src/repInsights.ts")
+            : undefined;
+          const evidence = profile
+            ? await import("/src/biomechanics.ts")
+            : undefined;
+          let trials = [];
+          let withMechanics = 0,
+            repeated = 0,
+            improved = 0;
           const measurements = [];
           const pose = await PoseLandmarker.createFromOptions(
             await FilesetResolver.forVisionTasks("/wasm"),
@@ -207,6 +230,21 @@ if (benchmark && !file) {
                 t * 1000,
                 canvas.height,
               ).metrics;
+              if (reading.rep && coach) {
+                trials = coach.appendTrial(trials, {
+                  id: exerciseId,
+                  set: 1,
+                  number: times.length + 1,
+                  metrics,
+                });
+                const state = evidence.mechanicsFeedback(
+                  trials.at(-2),
+                  trials.at(-1),
+                )?.state;
+                if (metrics?.biomechanics) withMechanics++;
+                if (state === "repeated") repeated++;
+                if (state === "improved") improved++;
+              }
               if (metrics) {
                 formScored++;
                 const {
@@ -239,7 +277,15 @@ if (benchmark && !file) {
           }
           return {
             ...(profile
-              ? { profile, formScored, blockedFrames, measurements }
+              ? {
+                  profile,
+                  formScored,
+                  withMechanics,
+                  repeated,
+                  improved,
+                  blockedFrames,
+                  measurements,
+                }
               : {}),
             reps: times.length,
             measured,
@@ -295,6 +341,26 @@ if (benchmark && !file) {
         sampleRate,
         clips: outputs,
       });
+      if (coaching)
+        report.coverage = outputs.map(
+          ({
+            id,
+            move,
+            reps,
+            formScored,
+            withMechanics,
+            repeated,
+            improved,
+          }) => ({
+            id,
+            move,
+            reps,
+            formScored,
+            withMechanics,
+            repeated,
+            improved,
+          }),
+        );
       if (variants)
         report.variants = outputs.map(({ id, profile, formScored }) => ({
           id,

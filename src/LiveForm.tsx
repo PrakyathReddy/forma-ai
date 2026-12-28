@@ -13,13 +13,8 @@ import {
   type Trial,
   type RepMetrics,
 } from "./formMetrics";
-import { liftCue } from "./liftCues";
-import { changeCue } from "./changeCopy";
-import {
-  compareReps,
-  type Comparison,
-  timeLabel as seconds,
-} from "./repInsights";
+import { guidance, trainerComparison } from "./trainer";
+import { type Comparison, timeLabel as seconds } from "./repInsights";
 import { arcOf } from "./repMatch";
 import { ReplayReview } from "./ReplayReview";
 import "./liveForm.css";
@@ -163,11 +158,17 @@ function RepAnalysis({ trial }: { trial: Trial }) {
           {r.fullRange != null ? "Observed arc" : "Scored arc"}{" "}
           <b>{arcOf(r)}°</b>
         </span>
-        {r.observation && (
+        {r.biomechanics && (
           <span>
-            {r.observation.label} <b>{r.observation.degrees}°</b>
+            {r.biomechanics.label} <b>{r.biomechanics.degrees}°</b>
           </span>
         )}
+        {r.observation &&
+          (!r.biomechanics || r.biomechanics.key === "squat") && (
+            <span>
+              {r.observation.label} <b>{r.observation.degrees}°</b>
+            </span>
+          )}
       </div>
       {reference && (
         <div className="match-source">
@@ -197,6 +198,7 @@ export function LiveForm({
   lang: Lang;
 }) {
   const r = trial?.metrics;
+  const advice = trial && guidance(trial, comparison, lang);
   return (
     <section className="live-form" aria-label="Live form analysis">
       <div className="meter-top">
@@ -238,6 +240,16 @@ export function LiveForm({
           "Tracking unclear. Reframe and return to the start."
         ) : trial && !r ? (
           "Rep counted. Tracking was too uncertain to score it."
+        ) : comparison?.mechanics && trial ? (
+          <>
+            <span className="rep-change">
+              {comparison.label} · Reps {trial.number - 1}–{trial.number}
+              <b>
+                {comparison.before} → {comparison.after}
+              </b>
+            </span>
+            <span lang={htmlLang(lang)}>{advice?.line}</span>
+          </>
         ) : comparison?.resolved && trial ? (
           <span className="rep-change">
             {comparison.label} · Rep {trial.number - 1} → {trial.number}
@@ -246,7 +258,7 @@ export function LiveForm({
             </b>
           </span>
         ) : r ? (
-          <span lang={htmlLang(lang)}>{liftCue(lang, r.focus)}</span>
+          <span lang={htmlLang(lang)}>{advice?.line}</span>
         ) : scaleStatus === "ok" ? (
           "Height calibrated · Keep your distance from the camera steady."
         ) : scaleStatus !== "off" ? (
@@ -303,6 +315,12 @@ export function ScoreHelp() {
         the measurement was unavailable.
       </p>
       <p>
+        Extra tilt, body-line shift, upper-arm shift, knee bend change and elbow
+        angle gap are estimates in the camera view. They don't change the path
+        score. Forma checks for the same pattern on two comparable reps before
+        giving a specific cue.
+      </p>
+      <p>
         Replays use visible joints only. An interruption, a different tracking
         side or a large shift in the picture can turn off comparison. A single
         camera can still miss movement toward or away from the lens.
@@ -325,8 +343,9 @@ export function FormReport({
     r = trial.metrics;
   const clear = good.length;
   const id = trial.id;
-  const comparison = compareReps(attempts.at(-2), trial);
-  const resolved = comparison?.resolved;
+  const comparison = trainerComparison(attempts.at(-2), trial);
+  const advice = guidance(trial, comparison, lang);
+  const resolved = advice.kind === "change";
   const proof = !r
     ? "The camera couldn’t verify the full path of this rep."
     : focus.key === "lower"
@@ -352,16 +371,14 @@ export function FormReport({
           <Crosshair size={16} />{" "}
           {resolved
             ? "What changed"
-            : focus.key === "repeat"
+            : advice.kind === "wait"
               ? "Keep this rhythm"
               : "One thing to focus on"}
         </div>
-        <strong lang={htmlLang(lang)}>
-          {resolved ? changeCue(lang, resolved) : liftCue(lang, focus.key)}
-        </strong>
+        <strong lang={htmlLang(lang)}>{advice.line}</strong>
         <p>
           {moves[id].name} · Set {trial.set}, rep {trial.number}.{" "}
-          {resolved && comparison
+          {(resolved || comparison?.mechanics) && comparison
             ? comparison.label +
               " " +
               comparison.before +

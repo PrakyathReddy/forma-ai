@@ -15,7 +15,8 @@ try {
   await page.goto(process.env.FORMA_URL || "http://127.0.0.1:5180");
   await page.getByLabel("Coaching language").selectOption("te-IN");
   await click("Voice guidance");
-  await click("Start workout");
+  await click("Settings");
+  await click("Start manually");
   await click("Begin set");
   for (let i = 0; i < 4; i++) await click("1 rep");
   await page.reload();

@@ -3,7 +3,9 @@ import type { MotionRep } from "./motion";
 import { calibratedTracker, type Alignment } from "./calibration";
 import { framingSpeech } from "./framingCopy";
 import { poseOverlay } from "./poseOverlay";
-import { maxFrameGapMs, type Point } from "./tracker";
+import type { Point } from "./tracker";
+import { mechanicsKey } from "./biomechanics";
+import { watchVideoFrames } from "./frameClock";
 import { familyOf, angleLabel } from "./movementProfiles";
 import { handTestId, moves, type Lang } from "./domain";
 import { HeightScale } from "./HeightScale";
@@ -74,6 +76,7 @@ export function Camera({
   // detector and stream alive when only the counting state changes.
   const track = useMemo(
     () => ({
+      focus: mechanicsKey(id),
       pose: calibratedTracker(id, counting),
       meter: formMeter(id),
       checkHeight: createHeightCheck(),
@@ -113,7 +116,7 @@ export function Camera({
       stream: MediaStream | undefined,
       detector: Detector | undefined,
       controls: HandDetector | undefined,
-      raf = 0;
+      cancelFrames: (() => void) | undefined;
     const v = video.current!,
       c = canvas.current!,
       ctx = c.getContext("2d")!;
@@ -137,7 +140,7 @@ export function Camera({
         t.removeEventListener("ended", lost);
         t.stop();
       });
-      cancelAnimationFrame(raf);
+      cancelFrames?.();
       detector?.close();
       detector = undefined;
       controls?.close();
@@ -193,8 +196,7 @@ export function Camera({
         if (done) return release();
         if (hand && current.current.active && !document.hidden)
           current.current.onReady?.();
-        let last = -1,
-          videoTime = -1,
+        let last = -Infinity,
           controlFrame = -Infinity,
           requested = false,
           read = gestureControl(),
@@ -222,7 +224,6 @@ export function Camera({
         const loop = (t: number) => {
           try {
             if (done || !detector) return;
-            raf = requestAnimationFrame(loop);
             const {
               active,
               counting,
@@ -240,15 +241,7 @@ export function Camera({
             // Analyze each new video frame the browser can deliver for
             // phase timing. Keep the lighter sampling rate for other modes.
             if ((hand || !measuresForm(move)) && t - last < 50) return;
-            if (v.readyState < 2 || v.currentTime === videoTime) {
-              if (t - last > maxFrameGapMs) {
-                report(null);
-                setNote("Waiting for camera frames…");
-              }
-              return;
-            }
             last = t;
-            videoTime = v.currentTime;
             if (c.width !== v.videoWidth || c.height !== v.videoHeight) {
               scale.current = undefined;
               current.current.guard.reset();
@@ -299,8 +292,13 @@ export function Camera({
                 x: k.x * c.width,
                 y: k.y * c.height,
               })) || [];
-            if (held) {
-              // Discard a partial cycle as soon as a command pose appears.
+            // A brief hand shape in a squat can look like a command. Keep
+            // measuring the body until a hold is confirmed. A thumbs-up
+            // cannot resume an already active set. Hand practice still
+            // reserves the whole gesture for control, including its onset.
+            const command =
+              !hand && counting && held?.action === "resume" ? undefined : held;
+            if (command && (hand || !counting || command.latched)) {
               if (hand) track.hand(undefined, undefined, t);
               else {
                 track.draw(
@@ -314,7 +312,9 @@ export function Camera({
                 report(null);
               }
               setNote(
-                held.latched ? "Release gesture" : "Hold to " + held.action,
+                command.latched
+                  ? "Release gesture"
+                  : "Hold to " + command.action,
               );
             } else if ("gestures" in result) {
               const visible =
@@ -404,8 +404,33 @@ export function Camera({
                   track.plotted = t;
                   track.lastAngle = result.plot?.degrees;
                 }
+                if (command) {
+                  // Never advance a set during a possible stop or pause.
+                  // Discard any completion that coincides with the command.
+                  if (frame.rep) report(null);
+                  setNote(
+                    "Hold to " + (command.action === "stop" ? "stop" : "pause"),
+                  );
+                  return;
+                }
                 if (frame.rep) onRep(frame.sample, result.metrics);
               }
+              // These secondary landmarks enable coaching but aren't
+              // required to count the primary joint. Give a placement hint
+              // without erasing a valid squat, curl or push-up.
+              const j = frame.joint;
+              const obscured = (k: number) => (pts[k]?.visibility ?? 0) < 0.8;
+              const extra =
+                j === undefined
+                  ? undefined
+                  : track.focus === "squat" && obscured(j - 12)
+                    ? "Show your near shoulder to check torso tilt"
+                    : track.focus === "pushup" &&
+                        (obscured(j + 12) || obscured(j + 16))
+                      ? "Show your near hip and ankle to check your body line"
+                      : track.focus === "curl" && obscured(j + 12)
+                        ? "Show your near hip to check your upper arm"
+                        : undefined;
               const hint =
                 frame.status === "steady"
                   ? "Hold still for a moment"
@@ -415,10 +440,8 @@ export function Camera({
                   ? frame.status === "empty"
                     ? moves[move].view + " view · Step fully into frame"
                     : hint
-                  : familyOf(move) === "curl" &&
-                      frame.joint !== undefined &&
-                      (pts[frame.joint + 12]?.visibility ?? 0) < 0.7
-                    ? "Show your near hip for a score"
+                  : extra
+                    ? (counting ? "Tracking movement · " : "") + extra
                     : (counting ? "Tracking movement" : "Camera ready") +
                       (frame.angleDeg == null
                         ? ""
@@ -456,7 +479,18 @@ export function Camera({
             lost();
           }
         };
-        raf = requestAnimationFrame(loop);
+        cancelFrames = watchVideoFrames(v, loop, () => {
+          held = undefined;
+          reference.current = [];
+          // Hand practice and height guides can draw without an alignment.
+          if (available === null) ctx.clearRect(0, 0, c.width, c.height);
+          report(null);
+          setNote(
+            current.current.active && !document.hidden
+              ? "Waiting for camera frames…"
+              : "Tracking paused",
+          );
+        });
       } catch {
         lost();
       }

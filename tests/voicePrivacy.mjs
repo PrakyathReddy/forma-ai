@@ -97,9 +97,8 @@ export async function checkVoicePrivacy(browser, app, viewport) {
       }, mode);
       if (mode === "silence") await page.clock.install();
       await page.goto(app);
-      await button("Start workout").click();
       assert.equal(await page.evaluate(() => window.audit.requests), 0);
-      await button("Start hands-free").click();
+      await button("Start hands-free workout").click();
       if (mode === "camera-denied") {
         await button("Resume").waitFor();
         assert.equal(await page.evaluate(() => window.audit.requests), 0);

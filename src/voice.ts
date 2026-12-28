@@ -87,7 +87,12 @@ export function quiet() {
 
 // Regular cues return when playback starts. A voice turn must hear the actual
 // end of the prompt before it can open the microphone, even on slow devices.
-function playSpeech(text: string, lang: Lang, turn?: AbortSignal) {
+function playSpeech(
+  text: string,
+  lang: Lang,
+  turn?: AbortSignal,
+  maxStartMs?: number,
+) {
   turn?.throwIfAborted();
   quiet();
   const ac = (controller = new AbortController());
@@ -100,7 +105,14 @@ function playSpeech(text: string, lang: Lang, turn?: AbortSignal) {
           30000,
         )
       : undefined;
+    // Don't start a time-sensitive correction after its useful window.
+    // Once audio is playing, let the existing rep/stage cancellation own it.
+    const stale =
+      maxStartMs === undefined
+        ? undefined
+        : window.setTimeout(cancel, maxStartMs);
     function finish(error?: unknown) {
+      window.clearTimeout(stale);
       window.clearTimeout(timer);
       turn?.removeEventListener("abort", cancel);
       ac.signal.onabort = null;
@@ -129,6 +141,7 @@ function playSpeech(text: string, lang: Lang, turn?: AbortSignal) {
       };
       audio.src = URL.createObjectURL(blob);
       await audio.play();
+      window.clearTimeout(stale);
       if (!turn) resolve();
     }
     void play().catch(finish);
@@ -143,8 +156,9 @@ export async function speakAndWait(
   text: string,
   lang: Lang,
   signal: AbortSignal,
+  maxStartMs?: number,
 ): Promise<void> {
-  return playSpeech(text, lang, signal);
+  return playSpeech(text, lang, signal, maxStartMs);
 }
 
 export async function preview(plan: Plan, lang: Lang): Promise<string> {

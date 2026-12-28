@@ -16,7 +16,7 @@ const vision = `
         gestures: [[{categoryName: window.gesture, score:.98}]],
         handedness: [[{categoryName:"Right"}]],
         landmarks: [Array.from({length:21}, (_,i) =>
-          ({x:.3+.09*(i%5),y:.25+.1*Math.floor(i/5),z:0,visibility:1}))]
+          ({x:.3+.09*(i%5),y:i===4 && window.gesture==="Thumb_Down" ? .82 : .25+.1*Math.floor(i/5),z:0,visibility:1}))]
       };
     }
   }
@@ -275,7 +275,7 @@ export async function checkHandPractice(browser, app, viewport) {
     await btn("Start hands-free").click();
     await listening.waitFor();
     await page.locator("header .brand img").click();
-    await btn("Start workout").waitFor();
+    await btn("Start hands-free workout").waitFor();
     await expect(btn("Studio")).toHaveAttribute("aria-current", "page");
     assert.equal(new URL(page.url()).searchParams.has("test"), false);
     await release();

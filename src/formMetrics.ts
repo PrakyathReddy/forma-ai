@@ -7,6 +7,13 @@ import {
 } from "./movementProfiles.ts";
 import type { Reference, Match } from "./repMatch.ts";
 import {
+  mechanicsKey,
+  mechanicsFrame,
+  measureMechanics,
+  type Biomechanics,
+  type MechanicsFrame,
+} from "./biomechanics.ts";
+import {
   observedAngle,
   secondaryMeasure,
   type Observation,
@@ -23,6 +30,7 @@ const hasDrift = (id: number) =>
 
 export type RepMetrics = {
   observation?: Observation;
+  biomechanics?: Biomechanics;
   fullRange?: number;
   side?: "left" | "right";
   visibility?: number;
@@ -50,6 +58,9 @@ export type Trial = {
   establishing?: 1 | 2;
   variable?: boolean;
   match?: Match;
+  // Local to comparable camera reps in this set. Never part of saved metrics.
+  confirmedAt?: number;
+  settledAt?: number;
 };
 export type Plot = {
   phase: LivePhase;
@@ -59,6 +70,7 @@ export type Plot = {
 };
 
 type Sample = {
+  mechanics?: MechanicsFrame;
   other?: number;
   degrees: number;
   lean?: number;
@@ -164,6 +176,7 @@ function lean(id: number, p: Point[], shoulder: number) {
 // calibrated tracker. It can accept a rep we cannot split or score.
 export function formMeter(id: number) {
   const replay = replayBuffer(id);
+  const key = mechanicsKey(id);
   let segment = Symbol(),
     validScale: number | undefined;
   let meter = phaseMeter(id),
@@ -263,6 +276,15 @@ export function formMeter(id: number) {
       ),
       lean: hasDrift(id) ? lean(id, points, joint) : undefined,
     };
+    if (key && comparableView)
+      current.mechanics = mechanicsFrame(
+        key,
+        points,
+        joint,
+        t,
+        height,
+        current.lean,
+      );
     if (!neutral && anchor) {
       if (returning || cycle.length === 0) cycle = [anchor];
       returning = false;
@@ -288,6 +310,14 @@ export function formMeter(id: number) {
       ? Math.round(100 * Math.min(...cycle.map((f) => f.visibility ?? 0)))
       : undefined;
     const observation = secondaryMeasure(id, cycle, check?.drift);
+    const comparableSegment =
+      comparableView && (scale === undefined || validScale !== undefined)
+        ? segment
+        : undefined;
+    const biomechanics =
+      key && check && clip && comparableSegment
+        ? measureMechanics(key, cycle)
+        : undefined;
     cycle = [];
     returning = false;
     if (!split || !check) return { plot };
@@ -306,15 +336,13 @@ export function formMeter(id: number) {
       metrics: {
         ...details,
         observation,
+        biomechanics,
         fullRange: reading.sample?.rangeDeg,
         visibility,
         side: joint % 2 ? "left" : "right",
         focus: priority(id, details),
         replay: clip,
-        segment:
-          comparableView && (scale === undefined || validScale !== undefined)
-            ? segment
-            : undefined,
+        segment: comparableSegment,
       },
     };
   }
