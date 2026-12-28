@@ -141,6 +141,8 @@ export async function checkHandPractice(browser, app, viewport) {
         return output.stream;
       };
     });
+    // Exercise short reply windows on browsers without AudioWorklet support.
+    await page.addInitScript(() => {window.AudioWorkletNode = undefined;});
     await page.goto(app);
     await btn("Exercises").click();
     const initial = await snapshot();

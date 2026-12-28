@@ -147,6 +147,8 @@ export async function checkAdaptiveCues(browser, app) {
         body: correction ? longPrompt : prompt,
       });
     });
+    // Exercise short reply windows on browsers without AudioWorklet support.
+    await page.addInitScript(() => {window.AudioWorkletNode = undefined;});
     await page.goto(app);
     await simulateDevices(page, false);
     await page
@@ -296,6 +298,8 @@ export async function checkHandsFree(
   const progress = () =>
     page.evaluate(() => JSON.parse(localStorage["forma.inProgress"] || "null"));
   try {
+    // Exercise short reply windows on browsers without AudioWorklet support.
+    await page.addInitScript(() => {window.AudioWorkletNode = undefined;});
     await page.goto(app);
     await page.getByLabel("Coaching language").selectOption("te-IN");
     await simulateDevices(page, live);
@@ -467,6 +471,8 @@ export async function checkVoiceDecisions(
       unblock = r;
     });
     try {
+      // Exercise short reply windows on browsers without AudioWorklet support.
+      await page.addInitScript(() => {window.AudioWorkletNode = undefined;});
       await page.goto(app);
       await simulateDevices(page, false);
       await page.route("**/api/**", async (r) => {

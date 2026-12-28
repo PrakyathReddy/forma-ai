@@ -45,6 +45,17 @@ async function send(path: string, data: object, signal?: AbortSignal) {
     );
   return response;
 }
+export async function opening(
+  currentId: number,
+  lang: Lang,
+  signal: AbortSignal,
+): Promise<string> {
+  return (
+    await (
+      await send("coach", { kind: "opening", currentId, lang }, signal)
+    ).json()
+  ).line;
+}
 export async function listen(
   blob: Blob,
   signal?: AbortSignal,

@@ -235,13 +235,37 @@ final class VoiceService {
         }
     }
 
+    struct Response: Decodable {
+        let kind: String
+        let reply: String
+    }
+
+    func opening(_ move: Int, lang: String) async throws -> String {
+        struct Opening: Decodable { let line: String }
+        let data = try JSONSerialization.data(withJSONObject: ["kind": "opening", "currentId": move, "lang": lang])
+        let response = try await post(data, to: .coach)
+        try Task.checkCancellation()
+        return try JSONDecoder().decode(Opening.self, from: response).line
+    }
+
+    func respond(_ text: String, move: Int, lang: String, recent: [[String]]) async throws -> Response {
+        let payload: [String: Any] = [
+            "text": text, "lang": lang, "currentId": move, "handsFree": true,
+            "dialogue": Array(recent.suffix(3)),
+            "prior": ["seconds": 300, "quiet": false, "standing": false, "avoid": [Int]()] as [String: Any]
+        ]
+        let response = try await post(JSONSerialization.data(withJSONObject: payload), to: .adjust)
+        try Task.checkCancellation()
+        return try JSONDecoder().decode(Response.self, from: response)
+    }
+
     private func post(_ data: Data, to endpoint: VoiceEndpoint) async throws -> Data {
         let request = endpoint.request(data)
         let config = URLSessionConfiguration.ephemeral
         config.urlCache = nil
         config.httpCookieStorage = nil
         config.urlCredentialStorage = nil
-        config.timeoutIntervalForResource = endpoint == .listen ? 10 : 3
+        config.timeoutIntervalForResource = endpoint == .speak ? 4 : 10
         let session = URLSession(configuration: config)
         network = session
         defer {
@@ -257,7 +281,7 @@ final class VoiceService {
 }
 
 enum VoiceEndpoint: String {
-    case listen, speak
+    case listen, speak, coach, adjust
 
     func request(_ data: Data) -> URLRequest {
         let origin = "https://forma.beyondmatter.ai"

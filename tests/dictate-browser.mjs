@@ -90,6 +90,8 @@ export async function checkDictate(browser, app) {
       });
       const click = (name) =>
         page.getByRole("button", { name, exact: true }).click();
+      // Exercise short reply windows on browsers without AudioWorklet support.
+      await page.addInitScript(() => {window.AudioWorkletNode = undefined;});
       await page.goto(app);
       await click("Settings");
       if (auto) {

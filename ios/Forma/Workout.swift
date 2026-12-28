@@ -60,7 +60,7 @@ final class Workout {
 
     func start(
         _ move: Exercise, target: Int, language: String, voiceOn: Bool, simulated: Bool = false,
-        guided: Bool = false
+        guided: Bool = false, conversational: Bool = false
     ) {
         release()
         guide = nil
@@ -68,7 +68,9 @@ final class Workout {
         goal = min(30, max(1, target))
         self.language = language
         demo = simulated
-        audio = voiceOn && !simulated
+        recent.removeAll()
+        self.conversational = conversational && voiceOn && !guided
+        audio = voiceOn && (!simulated || self.conversational)
         canAnswer = false
         reps = []
         began = false
@@ -94,6 +96,16 @@ final class Workout {
         UIApplication.shared.isIdleTimerDisabled = true
         stage = .starting
         if demo {
+            if conversational {
+                message = "Preparing voice coach…"
+                session = Task {
+                    let allowed = await AVAudioApplication.requestRecordPermission()
+                    guard !Task.isCancelled, stage == .starting else { return }
+                    canAnswer = allowed && audio
+                    resume()
+                }
+                return
+            }
             resume()
             return
         }
@@ -103,7 +115,7 @@ final class Workout {
                 try await camera.start()
                 guard !Task.isCancelled else { return }
                 // Request permission while the phone is still in reach. Only a
-                // later V sign or Ask tap starts a short recording.
+                // recording starts after the session enters the active state.
                 if audio {
                     let allowed = await AVAudioApplication.requestRecordPermission()
                     guard !Task.isCancelled else { return }
@@ -122,6 +134,11 @@ final class Workout {
             var nextFrame = ContinuousClock.now
             while !Task.isCancelled, stage == .active, !(guide?.finished ?? (demoIndex >= goal * 93)) {
                 do {
+                    if conversational && isAnswering {
+                        try await Task.sleep(for: .milliseconds(40))
+                        nextFrame = .now
+                        continue
+                    }
                     guard let engine else { throw MovementEngine.Failure.bundle }
                     let next: Reading?
                     if let guide {
@@ -149,6 +166,9 @@ final class Workout {
         }
     }
 
+    @ObservationIgnored private var conversational = false
+    @ObservationIgnored private var recent = [[String]]()
+
     private var demoHint: String {
         switch exercise {
         case .squat: "Watch the knee bend and straighten."
@@ -165,7 +185,7 @@ final class Workout {
             startShowcase()
             return
         }
-        start(exercise, target: goal, language: language, voiceOn: false, simulated: true)
+        start(exercise, target: goal, language: language, voiceOn: audio, simulated: true, conversational: conversational)
     }
 
     func resume() {
@@ -181,10 +201,12 @@ final class Workout {
         if demo {
             guide?.resumeAudio()
             runDemo()
+            if conversational { converse(introduce: demoIndex == 0) }
         } else {
             armTimeout()
             lastHint = nil
             lastSpoken = .now - .seconds(5)
+            if conversational && began { converse(introduce: false) }
         }
     }
 
@@ -246,7 +268,8 @@ final class Workout {
             message = demo ? demoHint : "Ready. Start moving at your pace."
             if !demo {
                 cancelAudio()
-                if !began { say(engine?.prompt("begin")) }
+                if conversational { converse(introduce: !began) }
+                else if !began { say(engine?.prompt("begin")) }
                 began = true
                 lastHint = nil
             }
@@ -264,7 +287,72 @@ final class Workout {
         }
         if !demo {
             armTimeout()
-            if let line = rep.cue { say(line) } else { cancelAudio() }
+            if let line = rep.cue {
+                if conversational { converse(introduce: false, cue: line) }
+                else { say(line) }
+            } else if !conversational { cancelAudio() }
+        }
+    }
+
+    // No simulated user or scripted conversation. The movement engine
+    // owns measurements and only the person's words can resume a set.
+    private func converse(introduce: Bool, cue: String? = nil) {
+        guard audio, conversational, let engine else { return }
+        cancelAudio()
+        speech = Task {
+            if let cue {
+                await voice.speak(cue, lang: language)
+            } else if introduce, let line = try? await voice.opening(exercise.id, lang: language),
+                !Task.isCancelled, reps.isEmpty {
+                await voice.speak(line, lang: language)
+            }
+            while !Task.isCancelled && canAnswer && (stage == .active || stage == .checkIn) {
+                do {
+                    let question = try await voice.listen()
+                    try Task.checkCancellation()
+                    if question.isEmpty {
+                        if stage == .checkIn { pause(); return }
+                        continue
+                    }
+                    isAnswering = true
+                    let intent = engine.command(question)
+                    let answer: String
+                    switch intent {
+                    case "stop": finish(); return
+                    case "mute": mute(); return
+                    case "pause", "rest", "decline": pause(); return
+                    case "resume", "accept":
+                        if stage == .checkIn { resume(); return }
+                        isAnswering = false
+                        continue
+                    case "why", "form", "repeat", "progress", "count", "replay":
+                        answer = answerFor(intent)
+                    default:
+                        let turn = try await voice.respond(question, move: exercise.id, lang: language, recent: recent)
+                        try Task.checkCancellation()
+                        switch turn.kind {
+                        case "stop": finish(); return
+                        case "answer":
+                            answer = turn.reply
+                            recent = Array((recent + [[question, answer]]).suffix(3))
+                        case "observation": answer = answerFor("form")
+                        default: pause("Paused. Review the set before continuing."); return
+                        }
+                    }
+                    isAnswering = true
+                    message = answer
+                    await voice.speak(answer, lang: language)
+                    try Task.checkCancellation()
+                    isAnswering = false
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    isAnswering = false
+                    canAnswer = false
+                    message = error.localizedDescription
+                    if stage == .checkIn { pause(message) }
+                    return
+                }
+            }
         }
     }
 
@@ -305,7 +393,14 @@ final class Workout {
     }
 
     func ask() {
-        guard !demo, audio, canAnswer, let engine, stage == .active || stage == .paused else { return }
+        guard audio, canAnswer, let engine, stage == .active || stage == .paused else { return }
+        if conversational && demo {
+            pause()
+            stage = .checkIn
+            converse(introduce: false)
+            return
+        }
+        guard !demo else { return }
         if !observingQuestion {
             do { try engine.beginQuestion() } catch {
                 suspend(error.localizedDescription)
@@ -316,6 +411,7 @@ final class Workout {
         pause()
         guard stage == .paused else { return }
         stage = .checkIn
+        if conversational { converse(introduce: false); return }
         message = engine.prompt("resume")
         speech = Task {
             await voice.speak(message, lang: language)
@@ -367,6 +463,7 @@ final class Workout {
 
     private func release() {
         guide?.stopAudio()
+        recent.removeAll()
         observingQuestion = false
         session?.cancel()
         session = nil
@@ -390,7 +487,7 @@ final class Workout {
 
     func background() {
         cancelAudio()
-        if demo && stage == .active {
+        if demo && (stage == .active || stage == .checkIn || stage == .starting) {
             pause()
         } else if !demo && stage != .suspended {
             suspend("Session paused. Camera and microphone are off.")
@@ -405,7 +502,7 @@ final class Workout {
             return
         }
         stage = .review
-        if completed {
+        if completed && !demo {
             let line = [reps.last?.cue, engine?.prompt("complete", n: reps.count)]
                 .compactMap { $0 }.joined(separator: " ")
             say(line)

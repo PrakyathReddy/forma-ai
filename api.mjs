@@ -6,7 +6,7 @@ import { addVoiceAgent } from "./voice-agent.mjs";
 import { addDocument } from "./document.mjs";
 import { addExplain } from "./explain.mjs";
 import express from "express";
-import { languages } from "./src/domain.ts";
+import { languages, moves, handTestId, handTestName } from "./src/domain.ts";
 import { addPreview } from "./preview.mjs";
 import { addAdjustment } from "./adjust.mjs";
 import { coachInput, completion, coachReply } from "./coach.mjs";
@@ -54,7 +54,9 @@ export function addApi(app, client, apiKey, services = {}) {
     // measurements or generated answers. An asset failure falls back to Bulbul.
     const file = speech[lang + ":" + text];
     if (file && /^[a-f0-9]{64}\.wav$/.test(file)) {
-      const clip = await readFile(new URL("./hosting/speech/" + file, import.meta.url)).catch(() => null);
+      const clip = await readFile(
+        new URL("./hosting/speech/" + file, import.meta.url),
+      ).catch(() => null);
       if (clip?.length) return res.type("audio/wav").send(clip);
     }
     const result = await client.textToSpeech.convert(
@@ -71,6 +73,46 @@ export function addApi(app, client, apiKey, services = {}) {
   addPreview(app, client, opts);
   addAdjustment(app, client, opts);
   app.post("/api/coach", async (req, res) => {
+    if (req.body?.kind === "opening") {
+      const { currentId, lang } = req.body;
+      const hand = currentId === handTestId;
+      const move = Number.isInteger(currentId) && moves[currentId];
+      if (
+        (!hand && !move) ||
+        typeof lang !== "string" ||
+        !Object.hasOwn(languages, lang)
+      )
+        return res.sendStatus(400);
+      const response = await client.chat.completions(
+        {
+          model: "sarvam-105b-conversations",
+          messages: [
+            {
+              role: "system",
+              content:
+                "You are Forma speaking at the beginning of an exercise. In the requested language, use one friendly sentence under twelve words to guide the movement from the supplied cue. No greeting, questions, markup, counts, new advice, assessments, or claims you can see the person. Output spoken text only.",
+            },
+            {
+              role: "user",
+              content: JSON.stringify({
+                language: lang,
+                exercise: hand ? handTestName : move.name,
+                cue: hand
+                  ? "Show an open palm, make a loose fist and reopen your hand."
+                  : move.tip,
+              }),
+            },
+          ],
+          temperature: 0.4,
+          max_tokens: 90,
+        },
+        opts,
+      );
+      const line = response.choices?.[0]?.message?.content?.trim();
+      if (!line || line.length > 180 || /https?:|[<>#*]|\p{N}/iu.test(line))
+        return res.sendStatus(502);
+      return res.json({ line });
+    }
     if (req.body?.kind === "weekly")
       return weeklyReview(req, res, client, opts);
     const input = coachInput(req.body);

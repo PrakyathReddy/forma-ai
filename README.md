@@ -6,7 +6,7 @@ Forma sees how you move, listens to how you feel, and adapts to your goals. Powe
 
 Built from scratch for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon), **Hit the Gym** track.
 
-**[Try three reps from your chair](https://forma.beyondmatter.ai/?test=hand)** · Choose **Start hands-free**. When you see **Listening**, say “start”. Show an open palm, make a fist and reopen it. After two squeezes, ask “How did I do?” for the measured time. Say “yes” to finish the third rep, then “done”. Practice stays out of your workout history.
+**[Try three reps from your chair](https://forma.beyondmatter.ai/?test=hand)** · Choose **Start hands-free**, show an open palm and ask the coach a question while you move.
 
 Without camera or mic access, choose **Explore a sample rep** on the same page. Open **Why this cue?** and compare the next simulated push-up. The example uses simulated body movement. The live hand exercise measures timing only.
 
@@ -20,14 +20,7 @@ Without camera or mic access, choose **Explore a sample rep** on the same page. 
 
 ## Try the conversational coach
 
-Choose **Settings → Live conversation** and **Log sets by voice** for this visit. Leave voice guidance on. Use **Start hands-free workout** once. You can use either option independently.
-
-1. During a set, hold up a V and release it. Counting pauses. When the live mic indicator appears, you can interrupt the coach. Ask “How was that rep?” When Forma has observed a pattern, ask “Why does that matter?” or “How do I change it?” Ask “Show me that rep” or “ఆ రెప్ చూపించు” for an on-device replay. Say “resume” to continue. Questions that need movement evidence return to short check-ins, so wait for **Listening** after the reply.
-2. After completing the workout, try “Twelve and a half kilos, effort eight.” Confirm the readback with “yes” or correct both values. Say “bodyweight, effort six” for an unweighted set. Silence or a stop leaves unconfirmed entries untouched.
-3. To prepare a workout without a camera, try **Workout plan → Import plan** with a single-page workout sheet. Use **Prepare setup** to compare view or equipment changes. Both actions show the proposed routine for your approval.
-4. Open the exercise guide for a bodyweight squat, push-up, standing curl, barbell Romanian deadlift or barbell overhead press. **Listen to guide** plays the narration in English, Telugu or Hindi alongside the movement animation.
-
-See [integration setup, checks and limits](docs/coaching-products.md). Availability depends on the selected browser and server configuration.
+Choose **Start hands-free workout** and grant camera and microphone access. Once tracking starts, ask a question in your own words. Try “Why is lowering slowly harder?” and interrupt the answer with “Can you explain that more simply?” No separate conversation setting is needed.
 
 ## Try Forma without signing in
 
@@ -106,7 +99,7 @@ Height, visible joint coordinates for replay and detailed rep measurements stay 
 
 ## Set up the camera
 
-**Start hands-free workout** checks your camera view and waits for a steady starting position. With standard voice guidance, Forma then asks whether to begin. With voice guidance off, Forma begins counting automatically with the mic off. If a joint is cropped, follow the framing cue and hold the starting position briefly. Forma can speak setup directions in your selected language. The microphone stays off through setup. Choose **Use manual counting** to leave setup without granting microphone access.
+**Start hands-free workout** checks your camera view and waits for a steady starting position. On supported browsers, the set starts automatically and the coach listens while you move. With voice guidance off, Forma begins counting automatically with the mic off. If a joint is cropped, follow the framing cue and hold the starting position briefly. Forma can speak setup directions in your selected language. The microphone stays off through setup. Choose **Use manual counting** to leave setup without granting microphone access.
 
 During a set, a lost view discards an unfinished rep. The tally stays visible. Return to the starting position to resume counting automatically. A time-limited finish keeps its original deadline. If a clear start is unavailable for 45 seconds during hands-free setup, Forma pauses and turns off the camera.
 
@@ -114,36 +107,13 @@ For silent camera counting, turn off **Voice guidance** before starting. There a
 
 ## Test with one hand
 
-Open **Exercises → Hand test** or the [local hand test](http://127.0.0.1:5180/?test=hand). Choose **Start hands-free** once and allow camera and microphone access if prompted. You can now put the phone down.
-
-1. After the opening question, say **“start.”** Show one open palm, make a loose fist, then reopen your hand. Hold each position briefly. Each full cycle counts once and plays a short tick.
-2. After two reps Forma pauses. Ask **“How did I do?”** to hear the last squeeze time or **“How many left?”** to check the count. Wait for **Listening** and say **“yes”** for the last rep, ask for a change or say **“pause.”**
-3. After the last rep say **“again”** to start another round or **“done”** to release the camera and mic. No response to this final question also ends practice.
-
-Only your hand needs to be in frame. [MediaPipe Gesture Recognizer](https://ai.google.dev/edge/mediapipe/solutions/vision/gesture_recognizer/web_js) runs locally. Practice never changes Activity, your workout or your backup. Switch off **Voice coach** for silent tracking with no microphone access or Sarvam calls. If voice access fails after a rep, choose **Continue with camera** to keep the count and finish silently. Squeeze times run from the last observed open palm before closing to the first frame of a confirmed reopening. They do not measure strength or technique.
+Start [hand practice](https://forma.beyondmatter.ai/?test=hand). Close and reopen your hand three times. After the first rep, ask about your squeeze time or ask a general question. Practice leaves workout history untouched.
 
 ## Talk while moving
 
-On the website, enable **Settings → Talk during sets**, then start a hands-free workout with voice guidance on. The first set starts after camera setup. In the [chair exercise](https://forma.beyondmatter.ai/?test=hand), use the **Talk during sets** switch on the practice screen. Ask a question between reps or interrupt an answer. Try “Why do people slow down the lowering phase?” followed by “Can you explain that more simply?” Then ask “How many left?” or say “stop”.
+The browser detects sustained sound locally and sends clips of up to eight seconds to Saaras. Background voices can trigger detection. Sarvam 105B generates an opening cue and conversational replies. Up to three recent exchanges provide context during the active conversation. Bulbul speaks the result. Counts, movement evidence, stop commands and confirmation checks use constrained logic. A delayed opening is skipped so you can start right away.
 
-This optional mode keeps the mic open during active counting. Forma detects sustained sound locally and sends clips up to eight seconds to Saaras. Background conversations can trigger it. Sarvam 105B can answer general questions with the exercise name and up to three recent exchanges. These turns stay in memory for the current conversation. Generated answers can be wrong. Exact count and movement questions use local workout data. A proposed plan change still needs confirmation.
-
-The mic closes when you leave the active set, switch tabs or turn off hands-free. No rep for 45 seconds ends open listening. Approval prompts and the end of the hand test use short reply windows. This feature is separate from the optional V-sign Voice Agents call. The iPhone simulator's guided conversation remains scripted.
-
-## Try hands-free coaching
-
-These steps describe the standard mode with **Talk during sets** off.
-
-1. Select your coaching language, leave **Voice guidance** on, then choose **Start hands-free workout** in Studio. Allow camera and microphone access when your browser asks. This opts in for this session only. To use the controls without granting device permissions, choose **Settings → Start manually → Begin set**.
-2. Wait for the **Listening** countdown after Forma finishes speaking. Say “yes” to start, or ask for a change. For squats or push-ups, use the side view. When Forma asks about a change in movement, it keeps counting with the mic off. If your next measured rep clears the warning, Forma cancels the question, even during playback. Otherwise it pauses counting to listen once the question ends. It also checks in before the next set after a scheduled rest.
-3. To ask for a change, hold a V sign or wait 15 seconds without a counted rep. Try “కొంచెం tired గా ఉంది. ఇంకో minute మాత్రమే ఉంది.” Forma can propose a short rest and one final set, keeping all earlier reps. Say “okay” or “సరే” to accept, or correct it with “skip this one”. Each revision needs fresh approval.
-4. During **Listening**, “continue” resumes the current set, “pause” pauses counting and prompts a single follow-up after 15 seconds, and “stop” ends the workout and saves completed reps. A completed hands-free workout saves automatically and speaks the total. An approved timed finish ends at its deadline with the actual reps counted.
-
-**Voice and gesture controls** are available when starting hands-free with voice guidance on. Hold one clear gesture for about a second. A V sign starts a check-in, thumbs up resumes a paused set or skips rest, and a clear thumbs down with the thumb extending below your curled fingers stops locally, even during playback or recording. Release between commands. Gestures never approve proposed workout changes. Detection depends on framing and lighting. You can stop moving at any time.
-
-**Standard check-ins.** Listening lasts up to eight seconds after each spoken question and closes early after a pause in speech. The mic is off while counting and during playback. Voice commands only work during a reply window and require transcription. Detected sound, including background noise, goes to Saaras. Silence sends nothing and leaves counting paused. For 45 seconds you can resume using camera shortcuts, then the camera turns off. Forma requests a screen wake lock when supported. **Turn off hands-free**, muting, switching apps, opening Settings or reloading cancels the active conversation. Camera or microphone permissions granted later cannot restart it.
-
-The [voice planner](src/voicePlan.ts) considers the first eligible unfinished exercise in the current round. It uses the median of the last three uninterrupted camera rep intervals for that exercise, rounded up with a four-second minimum. Other movements use four seconds. It budgets up to 60 seconds of active work and includes requested rest. A spoken time limit starts when recording starts. Forma reserves 15 seconds for review and checks the real clock again on approval. An expired offer requires a new decision. **Adjust workout** still supports a longer, multi-exercise finish.
+Mute voice to keep the mic off. Leaving the active set or hiding the tab closes listening. Browsers without audio worklet support use short listening windows. Watch the listening indicator before speaking.
 
 ## Change a workout mid-set
 
@@ -208,7 +178,7 @@ For local development, two independent browser profiles on [localhost](http://lo
 
 1. Choose a coaching language in the top bar. This sets the language for replies and spoken workout cues.
 2. Tap the microphone and say “Give me a five-minute standing workout without jumping.” Tap again to send. You can also type. Review the suggestion, then choose **Use this workout** or **Edit plan**.
-3. Choose **Start hands-free workout**. Frame your body from the indicated angle, wait for the spoken question and say “yes” when listening starts. Start in the neutral position, move through a comfortable range and return. A brief pause at each end helps the tracker. Use manual controls if a rep is missed.
+3. Choose **Start hands-free workout**. Frame your body from the indicated angle, wait for tracking to start. Start in the neutral position, move through a comfortable range and return. A brief pause at each end helps the tracker. Use manual controls if a rep is missed.
 4. Rest between sets. **Log all** credits the full set, including reps already detected. At the end, choose **Get Sarvam recap** for a spoken summary or review local history under **Activity**.
 
 ## How the coach works
@@ -217,7 +187,7 @@ For local development, two independent browser profiles on [localhost](http://lo
 | --- | --- |
 | Cue follow-ups | Forma recognizes [direct questions](src/evidenceVoice.ts) locally. For a follow-up like “Why does that matter?”, [Token Factory with Gemma 4](explain.mjs) classifies the question. [Forma selects the explanation](src/cueEvidence.ts) from the measured rep on the device. |
 | Post-workout set logging | [Dictate](dictate.mjs) extracts explicit total kg and effort into structured fields. An independent spoken confirmation commits the values. |
-| Interruptible pauses | [Voice Agents](src/VoiceAgentStream.ts) uses a [server-signed session](voice-agent.mjs) for an opt-in conversation. Gesture stops remain local. |
+| Live conversation | [Open coach](src/useOpenCoach.ts) listens during movement and cancels speech when interrupted. |
 | Import | [Document AI](document.mjs) extracts an exercise table from a JPEG, PNG or simple PDF into an editable preview. |
 | Narrated guides | [Content Studio dubbing](scripts/dub-guides.mjs) produces Telugu and Hindi speech and captions from English guides using a preset voice. [Guide playback](src/GuideAudio.tsx) uses the [prepared clips](public/coaching). |
 | Session preparation | [Cowork managed agent](cowork.mjs) suggests a setup order. Forma checks every exercise ID and keeps the original weights, rounds and reps. |
@@ -233,7 +203,7 @@ Regular plans assume four seconds per rep and 30 seconds of rest between sets. H
 
 ## Privacy and deployment
 
-The two voice options are off by default, scoped to this visit and excluded from sync. An explicit live check-in can stream audio to Sarvam Voice Agents while the coach speaks, for up to 60 seconds. The exercise name is provided to the agent. The platform may retain call logs. If a transcript is missing, Saaras can recheck up to three short clips per conversation for stop, mute or pause commands. Automatic prompts and inactivity checks use the standard short reply windows. Dictate receives set details only in the voice logging flow. Selecting a file does not upload it until you agree to send it for review. Only submit workout pages you have permission to share.
+Voice is enabled by default. The start screen discloses microphone use. You can turn voice off before starting. Dictate receives set details only in the voice logging flow. Selecting a file does not upload it until you agree to send it for review. Only submit workout pages you have permission to share.
 
 Cowork receives exercise identifiers, names, camera views, equipment categories and your setup priority in a fresh conversation. It receives no weight amounts, rep targets, account data or history. Sarvam may retain the conversation. The exercise guide uses prerecorded speech from fixed scripts.
 

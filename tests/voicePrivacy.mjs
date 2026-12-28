@@ -96,6 +96,8 @@ export async function checkVoicePrivacy(browser, app, viewport) {
         };
       }, mode);
       if (mode === "silence") await page.clock.install();
+      // Exercise short reply windows on browsers without AudioWorklet support.
+      await page.addInitScript(() => {window.AudioWorkletNode = undefined;});
       await page.goto(app);
       assert.equal(await page.evaluate(() => window.audit.requests), 0);
       await button("Start hands-free workout").click();

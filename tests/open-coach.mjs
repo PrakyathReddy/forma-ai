@@ -43,6 +43,11 @@ try {
       return live ? r.continue() : r.fulfill({ json: { text } });
     }
     const data = req.postDataJSON();
+    if (path === "/api/coach" && data.kind === "opening") {
+      return live
+        ? r.continue()
+        : r.fulfill({ json: { line: "A fresh introduction." } });
+    }
     if (path === "/api/adjust") {
       history.push(data.dialogue);
       return live
@@ -118,13 +123,16 @@ try {
   });
   await p.goto(workout ? app : app + "/?test=hand");
   if (workout) await p.getByRole("button", { name: "Settings" }).click();
-  const toggle = p.getByRole(workout ? "checkbox" : "switch", {
-    name: /Talk during sets/,
-  });
-  await expect(toggle).not.toBeChecked();
-  await toggle.check();
+  await expect(
+    p.getByRole(workout ? "checkbox" : "switch", {
+      name: /Talk during sets|Live conversation/,
+    }),
+  ).toHaveCount(0);
   if (workout)
     await p.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(
+    p.getByRole("button", { name: "Start hands-free" }),
+  ).toHaveAccessibleDescription(/Mic on.*Sarvam/i);
   assert.equal(await p.evaluate(() => window.tracks.length), 0);
   if (live)
     await p.evaluate(async (lines) => {

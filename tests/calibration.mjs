@@ -104,6 +104,8 @@ export async function checkCalibration(browser, app) {
         await page.addInitScript(() => {
           window.cameraDenied = true;
         });
+      // Exercise short reply windows on browsers without AudioWorklet support.
+      await page.addInitScript(() => {window.AudioWorkletNode = undefined;});
       await page.goto(app);
       if (silent) await button("Voice guidance").click();
       await page.getByLabel("Coaching language").selectOption(lang);

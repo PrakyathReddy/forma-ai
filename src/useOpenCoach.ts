@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { segmentSpeech } from "./openMic";
 import { wavClip } from "./interruptGuard";
-import { adjust, listen, quiet, speakAndWait } from "./voice";
+import { adjust, listen, quiet, speakAndWait, opening } from "./voice";
 import { voiceCommand } from "./voiceIntent";
 import {
   trainerQuestion,
@@ -13,6 +13,15 @@ import { evidenceQuestion } from "./evidenceVoice";
 import { handTestId, type Lang } from "./domain";
 import { exercise, type Workout } from "./workout";
 import type { CheckIn, Decision } from "./checkIn";
+
+// Older browsers can still use the same AI through short reply windows.
+export function supportsConversation() {
+  return (
+    typeof AudioWorkletNode !== "undefined" &&
+    typeof AudioContext !== "undefined" &&
+    "audioWorklet" in AudioContext.prototype
+  );
+}
 
 type Options = {
   active: boolean;
@@ -29,6 +38,7 @@ export function useOpenCoach(options: Options) {
   const { active, lang, work } = options;
   const latest = useRef(options);
   latest.current = options;
+  const introduced = useRef("");
   const [status, set] = useState("");
   const move = exercise(work).id;
   useLayoutEffect(() => {
@@ -219,6 +229,27 @@ export function useOpenCoach(options: Options) {
       audio.createMediaStreamSource(mic).connect(node);
       node.connect(audio.destination);
       set("Listening");
+      const key = work.id + "-" + work.index + "-" + move;
+      if (introduced.current === key || work.count || work.banked) return;
+      introduced.current = key;
+      const intro = (request = new AbortController());
+      try {
+        const line = await opening(
+          move,
+          lang,
+          AbortSignal.any([intro.signal, AbortSignal.timeout(2600)]),
+        );
+        if (
+          !line ||
+          closed ||
+          intro.signal.aborted ||
+          latest.current.work.count
+        )
+          return;
+        await speakAndWait(line, lang, intro.signal, 1600);
+      } catch {
+        /* A late introduction must never block listening. */
+      }
     }
     document.addEventListener("visibilitychange", hidden);
     window.addEventListener("pagehide", close);

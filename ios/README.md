@@ -1,31 +1,18 @@
 # Forma AI on iPhone
 
-[Watch the guided workout (57s)](https://forma.beyondmatter.ai/forma-guided-workout.mp4) · [Video in this repository](../public/forma-guided-workout.mp4) · [Build and test](#build-and-test)
+[Earlier guided workout demo (57s)](https://forma.beyondmatter.ai/forma-guided-workout.mp4) · [Video in this repository](../public/forma-guided-workout.mp4) · [Build and test](#build-and-test)
 
 This SwiftUI app focuses on one hands-free set at a time. It supports bodyweight squats, push-ups, standing curls, barbell Romanian deadlifts and barbell overhead presses. Sign-in, plan editing, the full library and synced history remain in the [web app](https://forma.beyondmatter.ai/). Only your settings persist on iPhone.
 
 ## Try it in the simulator
 
-On a new checkout, [build the app in Xcode](#build-and-test) first. After that, double-click [Open Forma.command](Open%20Forma.command) in Finder. Tap **Start test workout** once. The guided push-up workout takes about 40 seconds, followed by a side-by-side replay. It runs offline with English and Telugu speech and English captions. You can mute or pause at any time.
-
-1. Forma begins with an eight-rep target. It waits for a repeated body-line shift before giving a cue.
-2. The athlete asks why in Telugu. The coach explains the observation while the app replays the second rep at half speed.
-3. The athlete has only 20 seconds left. Forma keeps two completed reps, proposes one more, then rechecks the time budget when the athlete agrees.
-4. The athlete asks if the next rep improved. Forma compares the same measurement, shows both motions and holds the measured frames. Tap any rep to inspect its timing and path score. **Run again** resets the whole example.
-
-**What the demo measures.** The movement is simulated. Forma feeds illustrated landmarks through its on-device counter, timing and cue logic at 25 Hz. During the conversation the illustrated athlete holds still, so the engine can check that the view stays stable. The shorter goal uses the same [voice plan](../src/voicePlan.ts) as the web app. It reserves 15 seconds for the proposal and reply and budgets at least four seconds per remaining rep. Pausing the simulation also pauses its clock.
-
-**How the voices work.** Sarvam Bulbul produced both stock voices. Saaras transcribed the synthetic athlete in code-mixed mode. Sarvam 105B and the existing [adjustment handler](../adjust.mjs) interpreted the 20-second request. These inputs were generated in advance and bundled with the demo. The app checks the relevant observation and confirmation before playing the corresponding result. It never requests a camera, microphone, account or server connection during the demo. No training history is written. To deliberately regenerate these assets with Sarvam, see [the voice script](../scripts/voice-ios-showcase.mjs). Normal builds and tests use the bundled files.
-
-**Custom sets.** Tap **Edit set** and select one of five exercises to try a silent simulation of 1–30 reps in a selected coaching language. Choose **Guided workout** in the same sheet to return to the narrated example. **Done** applies the selection for this session. **Cancel** leaves it unchanged. The close button ends the set and shows completed reps, if any. Switching apps automatically pauses playback.
-
-The launcher uses an existing simulator installation or the local simulator build at `ios/Generated/Simulator/Forma.app`.
+Choose **Start test workout**. Movement is simulated. Voice uses the microphone and Forma’s hosted Sarvam service. Allow microphone access to ask a question when **Listening** appears. The phone alternates listening and speaking. To test without microphone access, turn off **Voice coach** in **Edit set** before starting.
 
 ## Live mode on a physical iPhone
 
 1. Use **Edit set** to choose the exercise, rep target and coaching language. The interface is in English. Voice supports English and ten Indian languages. Turning voice off disables speaker cues and microphone use.
 2. Stand the phone upright. Keep only yourself in view. Use the front camera and the angle shown on the exercise. Tap **Start hands-free workout**. On the first use, allow the camera and, if voice is on, the microphone. Wait for **Tracking** before moving. Return to the start position if the camera loses sight of you.
-3. Hold a V sign for about a second to ask a question, or to pause when voice is off. Release between gestures. When **Listening** appears, ask “Why did you say that?”, “Was that better?” or “How many left?” Say “continue” or “stop” during a reply window. A thumbs up resumes counting. A thumbs down ends the set locally. The on-screen controls work if a gesture is missed.
+3. Talk during listening windows. You can also hold a V sign for about a second to request a check-in, or to pause when voice is off. Release between gestures. When **Listening** appears, ask “Why did you say that?”, “Was that better?” or “How many left?” Say “continue” or “stop” during a reply window. A thumbs up resumes counting. A thumbs down ends the set locally. The on-screen controls work if a gesture is missed.
 4. At the target, or after ending early, select each rep in the review to see the available timing, path score, coaching and measured joint positions. Leaving the review clears these details. The path score measures the projected motion of one joint. It cannot establish whether a lift was safe.
 
 ## Data and implementation

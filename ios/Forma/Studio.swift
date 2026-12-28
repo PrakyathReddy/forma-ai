@@ -125,13 +125,12 @@ struct SetOptions {
     var language = "en-IN"
     var voice = true
     var simulated = true
-    var guided = false
 
     // The simulator is a zero-setup test environment. Its transient choices
     // never replace the person's live workout preferences.
     static var initial: Self {
         #if targetEnvironment(simulator)
-            return Self(guided: true)
+            return Self()
         #else
             let stored = UserDefaults.standard
             return Self(
@@ -156,7 +155,6 @@ struct SetOptions {
     var target: String { reps == 1 ? "1 rep" : "\(reps) reps" }
 
     var description: String {
-        if guided { return "English + తెలుగు  ·  About 45 sec" }
         return simulated
             ? "\(target)  ·  About \(Int((Double(reps) * 3.72).rounded())) sec" : "\(target)  ·  \(exercise.view)"
     }
@@ -193,14 +191,14 @@ struct Studio: View {
                             Spacer(minLength: 0)
                             guide(size: body.size)
                             VStack(spacing: 8) {
-                                Text(options.guided ? "Push-up coaching" : options.exercise.name)
+                                Text(options.exercise.name)
                                     .font(.system(.largeTitle, design: .default, weight: .bold))
                                     .tracking(-0.95)
                                     .multilineTextAlignment(.center)
                                     .lineLimit(2).minimumScaleFactor(0.62)
                                     .accessibilityIdentifier("exerciseName")
                                 Text(
-                                    textSize.isAccessibilitySize && options.simulated && !options.guided
+                                    textSize.isAccessibilitySize && options.simulated
                                         ? options.target : options.description
                                 )
                                 .font(.body.weight(.medium))
@@ -224,26 +222,18 @@ struct Studio: View {
                 }
                 VStack(spacing: 15) {
                     Button {
-                        if options.guided {
-                            session.startShowcase()
-                        } else {
-                            session.start(
-                                options.exercise, target: options.reps, language: options.language,
-                                voiceOn: options.voice, simulated: options.simulated)
-                        }
+                        session.start(
+                            options.exercise, target: options.reps, language: options.language,
+                            voiceOn: options.voice, simulated: options.simulated, conversational: options.voice)
                     } label: {
                         Label(
-                            options.guided
-                                ? "Start test workout"
-                                : (options.simulated ? "Start test set" : "Start hands-free workout"),
+                            options.simulated ? "Start test workout" : "Start hands-free workout",
                             systemImage: "play.fill")
                     }.buttonStyle(PrimaryButton()).accessibilityIdentifier("startWorkout")
                     Text(
-                        options.guided
-                            ? "Simulated workout with audio. No camera or mic."
-                            : options.simulated
-                                ? "Runs automatically. No camera or mic needed."
-                                : "Wait for Tracking before your first rep."
+                        options.voice
+                            ? (options.simulated ? "Simulated reps. " : "") + "Mic on during sets. Sarvam processes speech in clips up to 8 seconds, including background voices."
+                            : "Voice and microphone off."
                     )
                     .multilineTextAlignment(.center).font(.footnote).foregroundStyle(Color.soft)
                 }
@@ -299,31 +289,9 @@ private struct EditSet: View {
                         Text("Test set").tag(true)
                     }.pickerStyle(.segmented)
                 #endif
-                #if targetEnvironment(simulator)
-                    Section {
-                        Button {
-                            draft.guided = true
-                            draft.exercise = .pushup
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "waveform").font(.title2).frame(width: 54)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text("Guided workout").foregroundStyle(.white).bold()
-                                    Text("English + తెలుగు  ·  45 sec").font(.caption).foregroundStyle(Color.soft)
-                                }
-                                Spacer()
-                                if draft.guided {
-                                    Image(systemName: "checkmark.circle.fill").font(.title3)
-                                }
-                            }.frame(minHeight: 50).contentShape(Rectangle())
-                        }.accessibilityIdentifier("guidedWorkout")
-                            .accessibilityAddTraits(draft.guided ? .isSelected : [])
-                    }
-                #endif
                 Section(draft.simulated ? "Custom set" : "Exercise") {
                     ForEach(Exercise.allCases) { exercise in
                         Button {
-                            draft.guided = false
                             draft.exercise = exercise
                         } label: {
                             HStack(spacing: 12) {
@@ -337,45 +305,43 @@ private struct EditSet: View {
                                     }
                                 }
                                 Spacer(minLength: 0)
-                                if !draft.guided && draft.exercise == exercise {
+                                if draft.exercise == exercise {
                                     Image(systemName: "checkmark.circle.fill").font(.title3)
                                 }
                             }.frame(minHeight: 52).contentShape(Rectangle())
                         }.accessibilityIdentifier("move-\(exercise.id)")
                             .accessibilityAddTraits(
-                                !draft.guided && exercise == draft.exercise ? .isSelected : [])
+                                exercise == draft.exercise ? .isSelected : [])
                     }
                 }
-                if !draft.guided {
-                    Section {
-                        HStack {
-                            Text("Reps")
-                            Spacer()
-                            Button {
-                                draft.reps = max(1, draft.reps - 1)
-                            } label: {
-                                Image(systemName: "minus").frame(width: 44, height: 44)
-                            }.accessibilityLabel("Decrease reps").disabled(draft.reps <= 1)
-                            Text("\(draft.reps)").font(.title3.bold()).monospacedDigit()
-                                .frame(minWidth: 34).accessibilityIdentifier("repTarget")
-                            Button {
-                                draft.reps = min(30, draft.reps + 1)
-                            } label: {
-                                Image(systemName: "plus").frame(width: 44, height: 44)
-                            }.accessibilityLabel("Increase reps").disabled(draft.reps >= 30)
-                        }.buttonStyle(.borderless)
-                        if !draft.simulated { Toggle("Voice coach", isOn: $draft.voice) }
-                        Picker("Coaching language", selection: $draft.language) {
-                            ForEach(CoachingLanguage.options) { language in
-                                Text(language.name).tag(language.id)
-                            }
-                        }.accessibilityIdentifier("language")
-                    } footer: {
-                        if !draft.simulated && draft.voice {
-                            Text(
-                                "Spoken cues use Sarvam. A V sign or Ask starts a short reply window. Only sound during that window is sent for transcription."
-                            )
+                Section {
+                    HStack {
+                        Text("Reps")
+                        Spacer()
+                        Button {
+                            draft.reps = max(1, draft.reps - 1)
+                        } label: {
+                            Image(systemName: "minus").frame(width: 44, height: 44)
+                        }.accessibilityLabel("Decrease reps").disabled(draft.reps <= 1)
+                        Text("\(draft.reps)").font(.title3.bold()).monospacedDigit()
+                            .frame(minWidth: 34).accessibilityIdentifier("repTarget")
+                        Button {
+                            draft.reps = min(30, draft.reps + 1)
+                        } label: {
+                            Image(systemName: "plus").frame(width: 44, height: 44)
+                        }.accessibilityLabel("Increase reps").disabled(draft.reps >= 30)
+                    }.buttonStyle(.borderless)
+                    Toggle("Voice coach", isOn: $draft.voice).accessibilityIdentifier("coachVoice")
+                    Picker("Coaching language", selection: $draft.language) {
+                        ForEach(CoachingLanguage.options) { language in
+                            Text(language.name).tag(language.id)
                         }
+                    }.accessibilityIdentifier("language")
+                } footer: {
+                    if draft.voice {
+                        Text(
+                            "Listening starts during the set. Sarvam processes speech, exercise name and up to three recent exchanges. Mute or stop to close the mic."
+                        )
                     }
                 }
                 if !draft.simulated {

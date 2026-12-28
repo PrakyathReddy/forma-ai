@@ -109,12 +109,10 @@ try {
     await shot("guide");
     await page.keyboard.press("Escape");
     await button("Settings").click();
-    await page.getByText("Hands-free options").waitFor();
+    await page.getByText("After your workout").waitFor();
     assert.equal(status, 0);
     const live = page.getByRole("checkbox", { name: /Live conversation/ });
-    await live.click();
-    await expect(page.getByText(/Live agent unavailable/)).toBeVisible();
-    await expect(live).not.toBeChecked();
+    await expect(live).toHaveCount(0);
     await shot("settings");
     await page.keyboard.press("Escape");
     assert.deepEqual(issues, []);

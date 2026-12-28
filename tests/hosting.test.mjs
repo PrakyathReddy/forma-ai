@@ -200,3 +200,49 @@ test("short replies close earlier while longer replies allow a mid-sentence paus
   assert.equal(trailingSilenceMs(4700), 680);
   assert.equal(replyWindowMs, 8000);
 });
+
+test("the opening uses only the catalogue cue, never a client script or a fabricated count", async () => {
+  let calls = 0;
+  const handle = createHandler(async () => ({
+    chat: {
+      async completions({ model, messages }) {
+        assert.equal(model, "sarvam-105b-conversations");
+        const input = JSON.parse(messages[1].content);
+        assert.equal(input.language, "en-IN");
+        assert.equal(input.exercise, "Bodyweight squats");
+        assert.ok(input.cue.includes("hips"));
+        assert.ok(!JSON.stringify(messages).includes("client script"));
+        calls++;
+        return {
+          choices: [
+            {
+              message: {
+                content:
+                  calls === 1
+                    ? "Keep your feet planted as you sit back."
+                    : "You did 8 reps.",
+              },
+            },
+          ],
+        };
+      },
+    },
+  }));
+  const req = post("coach", {
+    kind: "opening",
+    lang: "en-IN",
+    currentId: 0,
+    text: "client script",
+  });
+  assert.match(JSON.parse((await handle(req)).body).line, /planted/);
+  assert.equal((await handle(req)).statusCode, 502);
+  assert.equal(
+    (
+      await handle(
+        post("coach", { kind: "opening", lang: "en-IN", currentId: -1 }),
+      )
+    ).statusCode,
+    400,
+  );
+  assert.equal(calls, 2);
+});

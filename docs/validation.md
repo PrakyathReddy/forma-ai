@@ -14,7 +14,7 @@ See [movement results](benchmark.md#first-rep-update) for the separate recorded-
 
 ## Talking during a set
 
-Run `node tests/open-coach.mjs` and `node tests/open-coach.mjs --workout` against a local server. The browser runs the actual audio worklet with simulated devices and mocked API responses. The checks cover explicit opt-in, silence, an interrupted answer, a follow-up, a count and a spoken stop. Add `--live` to use Sarvam credits for synthetic input, transcription, conversation and speech. No real microphone is used. Local tests cannot establish performance in a noisy gym or with speaker echo.
+Run `node tests/open-coach.mjs` and `node tests/open-coach.mjs --workout` against a local server. The browser runs the actual audio worklet with simulated devices and mocked API responses. The checks cover the default conversation after starting, silence, an interrupted answer, a follow-up, a count and a spoken stop. Add `--live` to use Sarvam credits for synthetic input, transcription, conversation and speech. No real microphone is used. Local tests cannot establish performance in a noisy gym or with speaker echo.
 
 ## Voice timing
 

@@ -286,7 +286,9 @@ struct LiveSet: View {
             return "Check-ins need microphone access in Settings. V sign to pause."
         }
         if session.stage == .checkIn { return "Ask about the last rep, say “continue” or say “stop”." }
-        if paused { return "Thumbs up to resume  ·  Thumbs down to finish" }
+        if paused { return session.demo ? "Resume to continue the set" : "Thumbs up to resume  ·  Thumbs down to finish" }
+        if session.canAnswer { return session.listening ? "Ask a question or say “stop”." : "Speak when Listening appears." }
+        if session.demo { return "Simulated movement" }
         if session.reading?.ready != true {
             return "Stay alone in frame. Wait for Tracking before the first rep."
         }

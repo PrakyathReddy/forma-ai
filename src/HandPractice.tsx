@@ -13,7 +13,7 @@ import {
   ArrowRight,
   ShieldCheck,
 } from "lucide-react";
-import { useOpenCoach } from "./useOpenCoach";
+import { supportsConversation, useOpenCoach } from "./useOpenCoach";
 import { Camera } from "./Camera";
 import { GestureHelp, HandsFree } from "./HandsFree";
 import { handTestId, type Lang } from "./domain";
@@ -52,7 +52,7 @@ export function HandPractice({
   const [check, setCheck] = useState<CheckIn>();
   const [note, setNote] = useState("");
   const [sample, showSample] = useState(false);
-  const [open, setOpen] = useState(false);
+  const open = supportsConversation();
   const [voice, setVoice] = useState(true);
   const [times, setTimes] = useState<number[]>([]);
   const [retry, setRetry] = useState(false);
@@ -178,7 +178,7 @@ export function HandPractice({
     tick();
     setWork(next);
     if (finished(next)) {
-      if (enabled) ask("handAgain");
+      if (enabled && !open) ask("handAgain");
       else stop();
     } else if (enabled && !open && totalReps(next) === 2) {
       ask("handContinue", readings);
@@ -393,21 +393,10 @@ export function HandPractice({
                       onChange={(e) => setVoice(e.target.checked)}
                     />
                   </label>
-                  {voice && (
-                    <label className="practice-voice">
-                      <Mic size={19} /> Talk during sets
-                      <input
-                        type="checkbox"
-                        role="switch"
-                        checked={open}
-                        onChange={(e) => setOpen(e.target.checked)}
-                      />
-                    </label>
-                  )}
                   <small id="practice-consent">
                     {voice
                       ? open
-                        ? "Start moving right away. Mic stays on during the set. Sarvam processes detected speech in clips up to 8 seconds, including possible background voices, and recent exchanges for follow-ups."
+                        ? "Ask me anything while you move. Mic on during the set. Sarvam processes speech in clips up to 8 seconds, including background voices."
                         : done || retry
                           ? "After each question, Sarvam processes up to 8 seconds of mic audio."
                           : "Say “start”. After two reps, ask “How did I do?” or say “yes” to finish the set. Sarvam processes up to 8 seconds of mic audio after each question."

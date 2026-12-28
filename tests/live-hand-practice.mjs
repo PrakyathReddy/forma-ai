@@ -34,6 +34,8 @@ try {
       api.push(r.status());
     }
   });
+  // Exercise short reply windows on browsers without AudioWorklet support.
+  await p.addInitScript(() => {window.AudioWorkletNode = undefined;});
   await p.goto(app.origin + "/?test=hand");
   const start = p.getByRole("button", {
     name: "Start hands-free",

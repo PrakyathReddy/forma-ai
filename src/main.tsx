@@ -57,7 +57,6 @@ import {
   totalReps,
   type Workout,
 } from "./workout";
-import { voiceAgentReady } from "./VoiceAgent";
 import "./coachingTools.css";
 import { PreparePlan } from "./PreparePlan";
 import { GuideAudio } from "./GuideAudio";
@@ -621,34 +620,8 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
     [today, setToday] = useState(() => dayOf(Date.now()));
   const coach = useRef<CoachActions>(null);
   // Consent is scoped to this visit and is never copied through account sync.
-  const [openCoach, setOpenCoach] = useState(false);
-  const [liveQuestions, setLiveQuestions] = useState(false);
   const [voiceLogging, setVoiceLogging] = useState(false);
-  const [connection, setConnection] = useState<
-    "idle" | "checking" | "unavailable"
-  >("idle");
-  const checkingAgent = useRef<AbortController | null>(null);
   useEffect(() => {
-    setConnection("idle");
-    return () => checkingAgent.current?.abort();
-  }, [modal, prefix]);
-  async function optIntoLive(checked: boolean) {
-    checkingAgent.current?.abort();
-    setLiveQuestions(false);
-    if (!checked) {
-      setConnection("idle");
-      return;
-    }
-    const ac = (checkingAgent.current = new AbortController());
-    setConnection("checking");
-    const ok = await voiceAgentReady(ac.signal);
-    if (ac.signal.aborted) return;
-    setConnection(ok ? "idle" : "unavailable");
-    setLiveQuestions(ok);
-  }
-  useEffect(() => {
-    setLiveQuestions(false);
-    setOpenCoach(false);
     setVoiceLogging(false);
   }, [prefix]);
 
@@ -1104,8 +1077,6 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
             initial={session.initial}
             restored={session.restored}
             startHandsFree={session.handsFree}
-            openCoach={openCoach}
-            liveQuestions={liveQuestions}
             voiceLogging={voiceLogging}
             previewCamera={session.previewCamera}
             blocked={modal !== null}
@@ -1279,14 +1250,7 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
                       <small id="studio-consent">
                         Video stays on this device.{" "}
                         {voice
-                          ? (openCoach
-                              ? "Mic on during sets. Sarvam processes speech, including possible background voices."
-                              : "After prompts, Sarvam processes short voice replies.") +
-                            (liveQuestions
-                              ? " A V sign starts a live mic conversation for up to 60 seconds."
-                              : openCoach
-                                ? ""
-                                : " Each reply lasts up to 8 seconds.") +
+                          ? "Talk or interrupt as you move. Mic on during sets. Sarvam processes detected speech in clips up to 8 seconds, including background voices." +
                             (voiceLogging
                               ? " Voice logging is on after workouts."
                               : "")
@@ -1732,42 +1696,7 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
                 </div>
               )}
               <fieldset className="coaching-options">
-                <legend>Hands-free options</legend>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={openCoach}
-                    onChange={(e) => setOpenCoach(e.target.checked)}
-                  />
-                  <span>
-                    Talk during sets
-                    <small>
-                      Ask questions or interrupt while you move. The mic stays
-                      on during active sets. Detected speech, including
-                      background voices, goes to Sarvam in clips up to 8
-                      seconds. Recent exchanges help with follow-ups. Resets on
-                      reload.
-                    </small>
-                  </span>
-                </label>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={liveQuestions}
-                    disabled={connection === "checking"}
-                    onChange={(e) => void optIntoLive(e.target.checked)}
-                  />
-                  <span>
-                    Live conversation
-                    <small role="status">
-                      {connection === "checking"
-                        ? "Checking availability…"
-                        : connection === "idle"
-                          ? "Hold a V during a set to talk for up to 60 seconds. Sarvam receives microphone audio and the exercise name and may store call logs. Missed speech can be rechecked by Saaras for stop commands. Say stop or resume."
-                          : "Live agent unavailable. You can still ask questions in short voice check-ins."}
-                    </small>
-                  </span>
-                </label>
+                <legend>After your workout</legend>
                 <label>
                   <input
                     type="checkbox"
@@ -1783,7 +1712,7 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
                   </span>
                 </label>
                 <small>
-                  These options reset when you reload or switch accounts.
+                  This setting resets when you reload or switch accounts.
                 </small>
               </fieldset>
               <h3>Personal memory</h3>
@@ -1825,14 +1754,13 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
                 translated overviews are requested separately.
               </p>
               <p>
-                Hands-free replies are optional for each workout. After a
-                question, the microphone opens for up to 8 seconds. Forma sends
-                detected sound to Sarvam for transcription. Background noise can
-                trigger it. Say “stop” during Listening. With hands-free camera
-                controls, hold a V sign to talk, thumbs up to resume or thumbs
-                down to stop. Paused camera controls time out after 45 seconds.
-                Switching apps pauses the session and disables hands-free
-                replies.
+                Starting hands-free with voice on opens the mic during active
+                sets. Forma sends clips of up to 8 seconds of detected sound to
+                Sarvam for transcription. Background noise can trigger it. Say
+                “stop” during Listening. With hands-free camera controls, hold a
+                V sign to talk, thumbs up to resume or thumbs down to stop.
+                Paused camera controls time out after 45 seconds. Switching apps
+                pauses the session and disables hands-free replies.
               </p>
               <p>
                 {sync.enabled

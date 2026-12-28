@@ -15,38 +15,28 @@ final class StudioTests: XCTestCase {
         XCTAssertTrue(app.buttons["startWorkout"].isHittable)
         XCTAssertEqual(app.buttons["startWorkout"].label, "Start test workout")
         XCTAssertTrue(app.buttons["editSet"].isHittable)
+        // Verify the live default without opening the simulator microphone.
+        app.buttons["editSet"].tap()
+        let voice = app.switches["coachVoice"].firstMatch
+        XCTAssertTrue(voice.waitForExistence(timeout: 4))
+        XCTAssertEqual(voice.value as? String, "1")
+        if !voice.isHittable { app.swipeUp() }
+        voice.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertEqual(voice.value as? String, "0")
+        app.buttons["applyChanges"].tap()
         return app
     }
 
     @MainActor
     func testOneTapAndReview() {
         let app = openStudio()
-        XCTAssertEqual(app.staticTexts["exerciseName"].label, "Push-up coaching")
+        XCTAssertEqual(app.staticTexts["exerciseName"].label, "Push-up")
         app.buttons["startWorkout"].tap()
         XCTAssertTrue(app.buttons["pauseResume"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["line-cue"].waitForExistence(timeout: 12))
-        XCTAssertTrue(app.staticTexts["line-evidence"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["line-limit"].waitForExistence(timeout: 12))
-        XCTAssertEqual(app.staticTexts["translation"].label, "I only have 20 seconds left.")
-        XCTAssertTrue(app.staticTexts["line-offer"].waitForExistence(timeout: 8))
-        XCTAssertTrue(app.staticTexts["banked"].label.hasPrefix("2 kept"))
-        XCTAssertTrue(app.staticTexts["line-retry"].waitForExistence(timeout: 10))
-        XCTAssertEqual(app.staticTexts["target"].label, "/ 3")
-        XCTAssertTrue(app.staticTexts["line-progress"].waitForExistence(timeout: 12))
-        XCTAssertTrue(app.staticTexts["setTitle"].waitForExistence(timeout: 12))
-        XCTAssertEqual(app.staticTexts["setTitle"].label, "Set complete")
-        XCTAssertEqual(app.staticTexts["comparison"].label, "24° → 0°")
-        XCTAssertTrue(app.buttons["replayComparison"].isHittable)
-        let replay = app.buttons["replayComparison"]
-        let ended = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "label == 'Replay both reps at half speed'"), object: replay)
-        XCTAssertEqual(XCTWaiter.wait(for: [ended], timeout: 12), .completed)
-        replay.tap()
-        XCTAssertEqual(replay.label, "Show measured frames")
-        app.buttons["review-2"].tap()
-        XCTAssertEqual(app.staticTexts["comparison"].label, "24° → 24°")
-        app.buttons["review-1"].tap()
-        XCTAssertFalse(app.staticTexts["comparison"].exists)
+        XCTAssertTrue(app.staticTexts["setTitle"].waitForExistence(timeout: 20))
+        XCTAssertEqual(app.staticTexts["setTitle"].label,"Set complete")
+        XCTAssertTrue(app.buttons["review-2"].exists)
+        XCTAssertFalse(app.staticTexts["line-welcome"].exists)
         app.buttons["home"].tap()
         XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 4))
     }
@@ -62,7 +52,7 @@ final class StudioTests: XCTestCase {
         app.buttons["applyChanges"].tap()
         XCTAssertEqual(app.staticTexts["exerciseName"].label, "Standing curl")
         XCTAssertTrue(app.staticTexts["setTarget"].label.hasPrefix("1 rep "))
-        XCTAssertEqual(app.buttons["startWorkout"].label, "Start test set")
+        XCTAssertEqual(app.buttons["startWorkout"].label, "Start test workout")
         app.buttons["startWorkout"].tap()
         XCTAssertTrue(app.staticTexts["setTitle"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["setTitle"].label, "Set complete")
@@ -75,7 +65,7 @@ final class StudioTests: XCTestCase {
         app.buttons["home"].tap()
         XCTAssertEqual(app.staticTexts["exerciseName"].label, "Standing curl")
         app.buttons["editSet"].tap()
-        app.buttons["guidedWorkout"].tap()
+        app.buttons["move-1"].tap()
         app.buttons["applyChanges"].tap()
         XCTAssertEqual(app.buttons["startWorkout"].label, "Start test workout")
     }
@@ -105,10 +95,7 @@ final class StudioTests: XCTestCase {
     func testPauseAfterFirstRepAndResume() {
         let app = openStudio()
         app.buttons["startWorkout"].tap()
-        let sound = app.buttons["demoSound"]
-        XCTAssertTrue(sound.waitForExistence(timeout: 3))
-        sound.tap()
-        XCTAssertEqual(sound.label, "Unmute demo")
+        XCTAssertFalse(app.buttons["demoSound"].exists)
         let first = NSPredicate(format: "label == '1'")
         let count = app.staticTexts["count"]
         let firstRep = XCTNSPredicateExpectation(predicate: first, object: count)
@@ -117,14 +104,14 @@ final class StudioTests: XCTestCase {
         XCTAssertTrue(app.buttons["pauseResume"].label.contains("Resume"))
         XCTAssertEqual(count.label, "1")
         app.buttons["pauseResume"].tap()
-        XCTAssertTrue(app.staticTexts["line-cue"].waitForExistence(timeout: 8))
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == '2'"), object: count)], timeout: 8), .completed)
         XCTAssertEqual(count.label, "2")
         app.buttons["endSet"].tap()
         XCTAssertTrue(app.staticTexts["setTitle"].waitForExistence(timeout: 4))
         XCTAssertEqual(app.staticTexts["setTitle"].label, "Set ended")
         app.buttons["repeatSet"].tap()
-        XCTAssertTrue(app.staticTexts["line-welcome"].waitForExistence(timeout: 4))
-        XCTAssertEqual(app.staticTexts["target"].label, "/ 8")
+        XCTAssertTrue(app.buttons["pauseResume"].waitForExistence(timeout: 4))
+        XCTAssertEqual(app.staticTexts["target"].label, "/ 3")
         app.buttons["endSet"].tap()
     }
 
@@ -135,8 +122,8 @@ final class StudioTests: XCTestCase {
         app.buttons["move-0"].tap()
         app.buttons["Increase reps"].tap()
         app.buttons["cancelChanges"].tap()
-        XCTAssertEqual(app.staticTexts["exerciseName"].label, "Push-up coaching")
-        XCTAssertTrue(app.staticTexts["setTarget"].label.contains("45 sec"))
+        XCTAssertEqual(app.staticTexts["exerciseName"].label, "Push-up")
+        XCTAssertTrue(app.staticTexts["setTarget"].label.contains("3 reps"))
         app.buttons["startWorkout"].tap()
         app.buttons["endSet"].tap()
         XCTAssertTrue(app.buttons["startWorkout"].waitForExistence(timeout: 4))

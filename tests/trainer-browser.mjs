@@ -108,6 +108,8 @@ export async function checkTrainer(browser, app, dropDuringReply = false) {
         return play.call(this);
       };
     }, cycleFor(1));
+    // Exercise short reply windows on browsers without AudioWorklet support.
+    await page.addInitScript(() => {window.AudioWorkletNode = undefined;});
     await page.goto(app);
     await page
       .getByRole("button", { name: "Start hands-free workout", exact: true })

@@ -1,5 +1,4 @@
-import { useOpenCoach } from "./useOpenCoach";
-import { VoiceAgent } from "./VoiceAgent";
+import { supportsConversation, useOpenCoach } from "./useOpenCoach";
 import { SetEditor } from "./SetEditor";
 import { captureForm } from "./movementHistory";
 import { cues, feedback } from "./sessionCopy";
@@ -146,8 +145,6 @@ export function Session({
   restored,
   startHandsFree = false,
   voiceLogging = false,
-  openCoach = false,
-  liveQuestions = false,
   lang,
   voice,
   setVoice,
@@ -168,8 +165,6 @@ export function Session({
   restored: boolean;
   startHandsFree?: boolean;
   voiceLogging?: boolean;
-  openCoach?: boolean;
-  liveQuestions?: boolean;
   lang: Lang;
   voice: boolean;
   setVoice: (v: boolean) => void;
@@ -211,7 +206,6 @@ export function Session({
   }
   const [checkBack, setCheckBack] = useState(false);
   const [check, setCheck] = useState<CheckIn>();
-  const [liveCheck, setLiveCheck] = useState(false);
   const [dictating, setDictating] = useState(false);
   const [offerLogging, setOfferLogging] = useState(false);
   const finalPrompt = useRef(false);
@@ -267,6 +261,7 @@ export function Session({
   const checking =
     stage === "check" && check && check.lang === lang && handsFree && canReply;
   const controls = handsFree && canReply && cam;
+  const openCoach = supportsConversation();
   const listening = openCoach && controls && stage === "go";
   const conversation = useOpenCoach({
     active: listening,
@@ -281,8 +276,7 @@ export function Session({
             comparison,
           )
         : undefined,
-    handoff: (text, prepared) =>
-      openCheck("manual", undefined, false, text, prepared),
+    handoff: (text, prepared) => openCheck("manual", undefined, text, prepared),
   });
   const silentCamera = mode === "camera" && cam && !blocked && !expired;
   const autoCamera = controls || silentCamera;
@@ -503,7 +497,8 @@ export function Session({
           });
         return () => ac.abort();
       } else if (line) void addVoice(line);
-      else if (stage === "go" && !started.current) void addVoice(cue);
+      else if (stage === "go" && !started.current && !listening)
+        void addVoice(cue);
       else if (
         stage === "go" &&
         controls &&
@@ -599,7 +594,6 @@ export function Session({
   function openCheck(
     reason: CheckInReason,
     spokenQuestion?: string,
-    deliberate = false,
     initialQuestion?: string,
     prepared?: CheckIn["prepared"],
   ) {
@@ -612,7 +606,6 @@ export function Session({
     quiet();
     setCheckBack(false);
     setNotice("");
-    setLiveCheck(liveQuestions && deliberate && reason === "manual");
     // If another correction finished playing on this rep, “why” refers
     // to that new cue. Otherwise compare against the one just addressed.
     const latestCue = !!trial && spoken.current?.trial === trial;
@@ -685,7 +678,7 @@ export function Session({
           stageTo(rest ? "rest" : "go");
         return;
       }
-      if (action === "talk") openCheck("manual", undefined, true);
+      if (action === "talk") openCheck("manual");
       else if (stage !== "go")
         decide({ kind: "continue", next: { ...work, rest: 0 } });
     }
@@ -1051,8 +1044,7 @@ export function Session({
               onControl={autoCamera ? control : undefined}
               onReady={() => {
                 if (!setup || document.hidden) return;
-                if (silentCamera || (openCoach && controls && !beforeNext))
-                  stageTo("go");
+                if (silentCamera || (openCoach && controls)) stageTo("go");
                 else if (controls)
                   openCheck(beforeNext ? "afterRest" : "ready");
               }}
@@ -1090,7 +1082,7 @@ export function Session({
             <b>{move.view} view · Camera setup</b>
             <p>
               {framingSpeech("en-IN", item.id, "start")}{" "}
-              {openCoach && controls && !beforeNext
+              {openCoach && controls
                 ? "Counting and the microphone start once you’re in position."
                 : silentCamera
                   ? "Counting starts automatically once you’re in position."
@@ -1120,25 +1112,13 @@ export function Session({
             </button>
           </section>
         ) : checking && check ? (
-          liveCheck && liveQuestions ? (
-            <VoiceAgent
-              work={work}
-              check={check}
-              decide={decide}
-              fallback={(initialQuestion) => {
-                setLiveCheck(false);
-                setCheck({ ...check, initialQuestion });
-              }}
-            />
-          ) : (
-            <HandsFree
-              work={work}
-              check={check}
-              decide={decide}
-              replayTrial={check.canReplay ? trial : undefined}
-              review={check.evidence ? evidence : undefined}
-            />
-          )
+          <HandsFree
+            work={work}
+            check={check}
+            decide={decide}
+            replayTrial={check.canReplay ? trial : undefined}
+            review={check.evidence ? evidence : undefined}
+          />
         ) : stage === "adjust" && !blocked ? (
           <AdjustWorkout
             key={lang}
@@ -1394,12 +1374,10 @@ export function Session({
                               checkBack={checkBack}
                             />
                           )}
-                          {stage !== "rest" && (
+                          {!listening && stage !== "rest" && (
                             <button
                               className="speak-change"
-                              onClick={() =>
-                                openCheck("manual", undefined, true)
-                              }
+                              onClick={() => openCheck("manual")}
                             >
                               <Mic size={17} /> Check in now
                             </button>
@@ -1417,7 +1395,7 @@ export function Session({
                                 stageTo("connecting");
                                 return;
                               }
-                              openCheck("manual", undefined, true);
+                              openCheck("manual");
                             }}
                           >
                             <Mic size={17} />{" "}
@@ -1427,9 +1405,9 @@ export function Session({
                           </button>
                           <small id="hands-free-purpose">
                             {stage === "ready" && "Uses your camera to count. "}
-                            The mic opens for up to 8 seconds after questions.
-                            Sarvam processes replies. Say “stop” while listening
-                            to end.
+                            Mic on during sets. Speech clips up to 8 seconds can
+                            include background voices. Sarvam processes replies.
+                            Say “stop” while listening to end.
                           </small>
                         </>
                       )}
