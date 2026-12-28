@@ -7,7 +7,12 @@ import {
   type CueContext,
 } from "./cueQuestion.ts";
 import { apiPost, adjust, listen, speakAndWait } from "./voice.ts";
-import { trainerQuestion, replayPhrases, replayRequested } from "./trainer.ts";
+import {
+  handTimingQuestion,
+  trainerQuestion,
+  replayPhrases,
+  replayRequested,
+} from "./trainer.ts";
 import { evidenceQuestion } from "./evidenceVoice.ts";
 import { explainEvidence, type EvidenceSummary } from "./cueEvidence.ts";
 import { trainerCopy } from "./trainerCopy.ts";
@@ -223,7 +228,9 @@ export async function runCheckIn(
         command === null && (repAnswer || evidence)
           ? evidenceQuestion(text)
           : undefined;
-      if (question) {
+      if (command === null && move === handTestId && handTimingQuestion(text)) {
+        answer = repAnswer ?? c.unseen;
+      } else if (question) {
         answer = explainEvidence(question, lang, evidence);
         if (evidence && evidence.status !== "unavailable") focus = question;
       } else if (command === null && replayRequested(text)) {

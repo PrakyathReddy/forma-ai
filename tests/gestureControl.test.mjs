@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { gestureControl } from "../src/gestureControl.ts";
+import { gestureControl, gestureReturn } from "../src/gestureControl.ts";
 
 function hand(name, side = "Left", score = 0.94) {
   return {
@@ -112,4 +112,44 @@ test("a tucked thumb during a squat cannot trigger a stop, a clear thumbs down s
     fire: true,
     latched: true,
   });
+});
+
+test("only a confirmed lift with two fresh clear gesture samples survives a brief false stop", () => {
+  const event = { number: 1 };
+  const gate = gestureReturn();
+  assert.equal(gate.read(event, false, 0, 0), event);
+  assert.equal(gate.read(event, true, 100, 100), undefined);
+  assert.equal(gate.read(undefined, false, 235, 235), undefined);
+  assert.equal(gate.read(undefined, false, 257, 235), undefined);
+  assert.equal(gate.read(undefined, false, 372, 372), event);
+  assert.equal(gate.read(undefined, false, 500, 500), undefined);
+  for (const interrupted of ["long", "lost", "another", "stale"]) {
+    gate.read(event, true, 1000, 1000);
+    gate.read(undefined, false, 1150, 1150);
+    if (interrupted === "lost") gate.clear();
+    if (interrupted === "another") gate.read(undefined, true, 1200, 1200);
+    const t =
+      interrupted === "long" ? 1500 : interrupted === "stale" ? 990 : 1280;
+    assert.equal(gate.read(undefined, false, t, t), undefined);
+    gate.clear();
+  }
+});
+
+test("a false hand far from both clear wrists is rejected without disabling deliberate stops", () => {
+  const wrist = (x, visibility = 0.96) => ({ x, y: 0.6, visibility });
+  const body = (a, b) => ({ landmarks: { 15: a, 16: b }, aspect: 16 / 9 });
+  const read = gestureControl();
+  for (let t = 0; t < 1000; t += 100)
+    assert.equal(read(stop, t, body(wrist(0.25), wrist(0.55))), undefined);
+  for (const view of [
+    body(wrist(0.41), wrist(0.7)),
+    body(wrist(0.15), wrist(0.38)),
+    body(wrist(0.17), wrist(0.77, 0.3)),
+    body(wrist(0.17), undefined),
+    undefined,
+  ]) {
+    const stopNow = gestureControl();
+    for (let t = 0; t <= 600; t += 100)
+      assert.equal(stopNow(stop, t, view).fire, t === 600);
+  }
 });

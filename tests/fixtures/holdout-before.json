@@ -1,0 +1,112 @@
+{
+  "browser": "159.0.8154.113",
+  "sampleRate": 15,
+  "clips": [
+    {
+      "id": "h548426",
+      "move": "squat",
+      "sha256": "c181e33745d8461702a72e7beb97cd9f015d32f22bdb78f96a9aa1c1d6990c54",
+      "duration": 12.96,
+      "frames": 193,
+      "missing": 2,
+      "measured": 4,
+      "times": [
+        3.2,
+        6.33,
+        9.27,
+        12.13
+      ]
+    },
+    {
+      "id": "h548831",
+      "move": "squat",
+      "sha256": "e7a598f983b14391b5a3eb2409fe8bbe46e5e8c2a44434a89747630327cc1712",
+      "duration": 14.96,
+      "frames": 223,
+      "missing": 2,
+      "measured": 4,
+      "times": [
+        5.53,
+        8.47,
+        11.27,
+        13.87
+      ]
+    },
+    {
+      "id": "h548813",
+      "move": "squat",
+      "sha256": "4b9c39274e2d80a541e6171372427ed536930ed2623e8c8a3e968437214b7c10",
+      "duration": 13,
+      "frames": 194,
+      "missing": 2,
+      "measured": 0,
+      "times": []
+    },
+    {
+      "id": "h638236",
+      "move": "pushup",
+      "sha256": "4b177444f875d079a652934948b37166b5d602adb003a2a27951ad852fd5d4da",
+      "duration": 14,
+      "frames": 209,
+      "missing": 2,
+      "measured": 3,
+      "times": [
+        5.53,
+        9.2,
+        12.6
+      ]
+    },
+    {
+      "id": "h825278",
+      "move": "pushup",
+      "sha256": "83462de7143258aa45ddad9ee81fad8dcd8877e107e764606d115571961f5a8a",
+      "duration": 7,
+      "frames": 104,
+      "missing": 34,
+      "measured": 1,
+      "times": [
+        1.47
+      ]
+    },
+    {
+      "id": "h1031653",
+      "move": "pushup",
+      "sha256": "d35dd8763ba29bcd356d0d92d4eec734aa9685e39e06d55754d5e8522bd9bcf2",
+      "duration": 3.96,
+      "frames": 58,
+      "missing": 31,
+      "measured": 0,
+      "times": []
+    },
+    {
+      "id": "h551422",
+      "move": "pushup",
+      "sha256": "b36d8421579b6c9b2f0cafaae87fcf135738afb93d0a74b2887cde7969f3310d",
+      "duration": 12,
+      "frames": 179,
+      "missing": 2,
+      "measured": 0,
+      "times": []
+    },
+    {
+      "id": "h753559",
+      "move": "pushup",
+      "sha256": "5b3069db69b239ab4eb70beb5b381d59f8d04f5f5a8c9f52a6d1e97e8c9bd5e9",
+      "duration": 4,
+      "frames": 59,
+      "missing": 4,
+      "measured": 0,
+      "times": []
+    },
+    {
+      "id": "h864563",
+      "move": "squat",
+      "sha256": "5591d0a47acf646fc511164980580c378e6d274b5ff07132b4d87317a76efabe",
+      "duration": 6.96,
+      "frames": 103,
+      "missing": 2,
+      "measured": 0,
+      "times": []
+    }
+  ]
+}

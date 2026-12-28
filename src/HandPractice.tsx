@@ -8,11 +8,17 @@ import {
   HandFist,
   Mic,
   RotateCcw,
+  ScanLine,
+  AudioLines,
+  ArrowRight,
   ShieldCheck,
 } from "lucide-react";
 import { Camera } from "./Camera";
 import { GestureHelp, HandsFree } from "./HandsFree";
-import { handTestId, handTestName, type Lang } from "./domain";
+import { handTestId, type Lang } from "./domain";
+import { handAnswer, squeezeTime } from "./handFeedback";
+import { PracticeReplay } from "./PracticeReplay";
+import "./handPractice.css";
 import type { CheckIn, Decision } from "./checkIn";
 import { finished, record, startWorkout, timeLeft, totalReps } from "./workout";
 import { prompts } from "./voicePrompts";
@@ -44,6 +50,11 @@ export function HandPractice({
   const [mode, setMode] = useState<Mode>("off");
   const [check, setCheck] = useState<CheckIn>();
   const [note, setNote] = useState("");
+  const [sample, showSample] = useState(false);
+  const [voice, setVoice] = useState(true);
+  const [times, setTimes] = useState<number[]>([]);
+  const [retry, setRetry] = useState(false);
+  const preview = useRef<HTMLButtonElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const reps = totalReps(work);
   const target = work.banked + work.plan.items[0].reps;
@@ -88,64 +99,78 @@ export function HandPractice({
       stop("Language changed. Restart the test when ready.");
   }, [check, lang]);
 
-  function ask(reason: CheckIn["reason"]) {
+  function ask(reason: CheckIn["reason"], readings = times) {
     if (document.hidden || blocked) return;
     quiet();
     setNote("");
     setMode("go");
-    setCheck({ reason, lang });
+    setCheck({
+      reason,
+      lang,
+      repAnswer:
+        reason === "handContinue" ? handAnswer(lang, readings) : undefined,
+    });
   }
 
   useHandsFreeWait(
-    !enabled || check
-      ? undefined
-      : paused
-        ? mode
-        : counting
-          ? "moving"
-          : undefined,
+    mode === "camera"
+      ? "silent"
+      : !enabled || check
+        ? undefined
+        : paused
+          ? mode
+          : counting
+            ? "moving"
+            : undefined,
     reps,
     () => ask("handContinue"),
-    () => stop("Camera off after 45 seconds paused."),
+    () => stop("Camera off after 45 seconds of inactivity."),
   );
 
   useEffect(() => {
-    if (!enabled || check || done) return;
+    if (!active || check || done) return;
     if (!work.rest && work.deadline === undefined) return;
     const timer = window.setInterval(() => {
       if (expired()) return stop("Time’s up. Test stopped.");
       if (work.rest && !paused) {
         setWork({ ...work, rest: work.rest - 1 });
-        if (work.rest === 1) ask("afterRest");
+        if (enabled && work.rest === 1) ask("afterRest");
       }
     }, 1000);
     return () => clearInterval(timer);
-  }, [enabled, check, work, paused, done, lang]);
+  }, [active, enabled, check, work, paused, done, lang]);
 
   function start(withVoice: boolean) {
     quiet();
-    setWork(fresh());
+    if (!retry || done || expired()) {
+      setWork(fresh());
+      setTimes([]);
+    }
+    setRetry(false);
     setCheck(undefined);
     setNote("");
     setMode(withVoice ? "starting" : "camera");
   }
-  function count() {
+  function count(durationMs: number | undefined) {
     if (!counting || document.hidden) return;
     if (expired()) return stop("Time’s up. Test stopped.");
     const next = record(work, "camera");
+    const readings = durationMs ? [...times, durationMs] : times;
+    setTimes(readings);
     tick();
     setWork(next);
     if (finished(next)) {
       if (enabled) ask("handAgain");
       else stop();
     } else if (enabled && totalReps(next) === 2) {
-      ask("handContinue");
+      ask("handContinue", readings);
     }
   }
   function resume(next = { ...work, rest: 0 }) {
     if (next.deadline !== undefined && !timeLeft(next.deadline, Date.now()))
       return stop("Time’s up. Test stopped.");
     setCheck(undefined);
+    if (next.id !== work.id && totalReps(next) === 0) setTimes([]);
     setWork(next);
     setMode("go");
     setNote("");
@@ -159,7 +184,11 @@ export function HandPractice({
     if (done) return stop();
     if (answer.kind === "stop") return stop("Test stopped by voice.");
     if (answer.kind === "pause") {
-      if (answer.off || answer.mute) return stop(answer.message);
+      if (answer.off || answer.mute) {
+        setRetry(reps > 0);
+        setVoice(false);
+        return stop(answer.message);
+      }
       setCheck(undefined);
       setMode(answer.checkBack ? "checkBack" : "paused");
       if (answer.checkBack)
@@ -171,12 +200,29 @@ export function HandPractice({
   }
   function control(action: "talk" | "stop" | "resume") {
     if (action === "stop") return stop("Test stopped. Camera and mic off.");
+    if (!enabled) return;
     if (check || mode === "starting" || done) return;
     if (action === "talk") ask("handContinue");
     else if (paused || work.rest) resume();
   }
+  if (sample)
+    return (
+      <PracticeReplay
+        lang={lang}
+        close={() => {
+          showSample(false);
+          requestAnimationFrame(() => preview.current?.focus());
+        }}
+      />
+    );
   return (
-    <main className={"session hand-test" + (check ? " checking" : "")}>
+    <main
+      className={
+        "session hand-test" +
+        (check ? " checking" : "") +
+        (active ? " is-active" : " is-idle")
+      }
+    >
       <div className="row sessionbar">
         <button className="secondary" onClick={close}>
           <ArrowLeft size={16} />
@@ -194,15 +240,27 @@ export function HandPractice({
               active
               counting={counting}
               resetKey={work.id}
-              onRep={count}
-              onControl={enabled ? control : undefined}
+              onRep={(_sample, _metrics, ms) => count(ms)}
+              onControl={control}
               onReady={() => {
                 if (mode === "starting") ask("handStart");
               }}
-              onFailure={() =>
-                stop("Camera unavailable. Check camera access and try again.")
-              }
+              onFailure={() => {
+                setRetry(reps > 0);
+                stop(
+                  "Camera unavailable. Check browser permissions or explore the sample rep below.",
+                );
+              }}
             />
+          ) : done ? (
+            <div className="practice-summary">
+              <span className="eyebrow">SET COMPLETE</span>
+              <strong>
+                <b>{reps}</b> / {target}
+              </strong>
+              <span>Hand squeezes</span>
+              <Timing times={times} target={target} />
+            </div>
           ) : (
             <div className="hand-guide" aria-hidden="true">
               <div>
@@ -223,33 +281,50 @@ export function HandPractice({
           )}
         </div>
         <div className="hand-details">
-          <div className="hand-count" aria-live="polite">
-            <span>
-              <b>{reps}</b> / {target} reps
-            </span>
-            <div aria-hidden="true">
-              {Array.from({ length: target }, (_, i) => i + 1).map((n) => (
-                <i key={n} className={reps >= n ? "filled" : ""}>
-                  {reps >= n && <Check size={17} />}
-                </i>
-              ))}
+          {(active || retry) && (
+            <div className="hand-count" aria-live="polite">
+              <span>
+                <b>{reps}</b> / {target} reps
+              </span>
+              {active ? (
+                <Timing times={times} target={target} />
+              ) : (
+                <span>
+                  <Check size={16} /> Reps kept
+                </span>
+              )}
             </div>
-          </div>
+          )}
           {check && enabled && check.lang === lang ? (
             <HandsFree check={check} work={work} decide={decide} />
           ) : (
             <section className="panel player">
+              <span className="eyebrow">
+                {active
+                  ? enabled
+                    ? "HANDS-FREE · MIC OFF"
+                    : "CAMERA ONLY"
+                  : done
+                    ? "YOUR PRACTICE"
+                    : "QUICK PRACTICE · 3 REPS"}
+              </span>
               <h1>
                 {done
-                  ? "Hand test complete"
+                  ? "That’s your set."
                   : paused
-                    ? "Hand test paused"
-                    : handTestName}
+                    ? "Counting paused"
+                    : mode === "starting"
+                      ? "Getting ready…"
+                      : active
+                        ? "Open, close, reopen"
+                        : "Try Forma from your chair"}
               </h1>
               <p>
                 {done
-                  ? "Your camera and microphone are off."
-                  : "Face one palm toward the camera. Make a loose fist, then reopen your hand. Hold each position briefly."}
+                  ? "Camera and mic off. Times run from open palm to open palm."
+                  : active
+                    ? "Show one whole hand. Hold each position briefly."
+                    : "Face your palm toward the camera. Make a loose fist, then open your hand again."}
               </p>
               {note && (
                 <p className="voice-note" role="status">
@@ -285,53 +360,84 @@ export function HandPractice({
                 </div>
               ) : (
                 <>
-                  <div className="hands-option">
-                    <button
-                      className="primary"
-                      aria-describedby="practice-consent"
-                      onClick={() => start(true)}
-                    >
+                  <label className="practice-voice">
+                    <AudioLines size={19} /> Voice coach
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      checked={voice}
+                      onChange={(e) => setVoice(e.target.checked)}
+                    />
+                  </label>
+                  <small id="practice-consent">
+                    {voice
+                      ? done || retry
+                        ? "After each question, Sarvam processes up to 8 seconds of mic audio."
+                        : "Say “start”. After two reps, ask “How did I do?” or say “yes” to finish the set. Sarvam processes up to 8 seconds of mic audio after each question."
+                      : "Only the camera is used. Hold a thumbs down to stop."}
+                  </small>
+                  <button
+                    className="primary"
+                    aria-describedby="practice-consent"
+                    onClick={() => start(voice)}
+                  >
+                    {voice ? (
                       <Mic size={18} />
-                      Start hands-free
-                    </button>
-                    <small id="practice-consent">
-                      Uses your camera. After each question, the mic opens for
-                      up to 8 seconds. Sarvam processes replies. Say “start”,
-                      “yes” after two reps, then “again” or “done”.
-                    </small>
-                  </div>
-                  <button className="secondary" onClick={() => start(false)}>
-                    {done ? (
-                      <>
-                        <RotateCcw size={16} />
-                        Test again
-                      </>
+                    ) : done ? (
+                      <RotateCcw size={18} />
                     ) : (
-                      <>
-                        <Cam size={18} /> Start camera
-                      </>
+                      <Cam size={18} />
                     )}
-                    <span aria-hidden="true">· No voice</span>
+                    {retry && !expired()
+                      ? voice
+                        ? "Continue hands-free"
+                        : "Continue with camera"
+                      : voice
+                        ? "Start hands-free"
+                        : done
+                          ? "Test again"
+                          : "Start camera"}
                   </button>
+                  <small className="practice-local">
+                    <ScanLine size={14} /> Video stays on device. Practice stays
+                    out of Activity.
+                  </small>
                 </>
               )}
               {enabled && (
-                <div className="hands-option enabled">
-                  <b>Hands-free · Mic off</b>
-                  <GestureHelp
-                    paused={paused}
-                    checkBack={mode === "checkBack"}
-                  />
-                </div>
+                <GestureHelp paused={paused} checkBack={mode === "checkBack"} />
               )}
-              <small>
-                Only your hand needs to be visible. Test reps stay out of
-                Activity and saved workouts.
-              </small>
             </section>
+          )}
+          {!active && (
+            <button
+              ref={preview}
+              className="practice-sample"
+              aria-label="Explore a sample rep"
+              onClick={() => showSample(true)}
+            >
+              <span>
+                Explore a sample rep{" "}
+                <small>Simulated push-up · No camera or mic</small>
+              </span>
+              <ArrowRight size={19} />
+            </button>
           )}
         </div>
       </div>
     </main>
+  );
+}
+
+function Timing({ times, target }: { times: number[]; target: number }) {
+  return (
+    <div className="practice-times" aria-label="Squeeze times">
+      {Array.from({ length: target }, (_, i) => (
+        <span key={i} className={times[i] ? "measured" : ""}>
+          <small>Rep {i + 1}</small>
+          <strong>{times[i] ? squeezeTime(times[i]) + "s" : "—"}</strong>
+        </span>
+      ))}
+    </div>
   );
 }

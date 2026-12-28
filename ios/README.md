@@ -45,9 +45,9 @@ Run **Product → Test** on the simulator. Run `npm test` for the shared TypeScr
 
 ## Recorded movement check
 
-An offline replay on the iOS 27.3 simulator exercised the native detector and Swift bridge on 31 annotated clips. Of 96 annotated returns it matched **70**, missed 26 and counted zero extra reps. It scored 68. The squat result was 36 of 46 and the push-up result was 34 of 50. Fourteen misses were first reps. The simulator used prerecorded camera frames. No live microphone or iPhone camera was involved.
+An offline replay on the iOS 27.3 simulator exercised the native detector and Swift bridge on 31 annotated clips. After the [first-rep update](../docs/benchmark.md#first-rep-update), it matched **79 of 96** annotated returns, missed 17 and counted zero extras. It scored 70. Squats matched 44 of 46 and push-ups matched 35 of 50. First returns improved from 14 of 28 to 20 of 28. All three controls stayed at zero. Three push-up clips never reached a usable start. The previous version matched 70 of 96 and scored 68. The simulator used prerecorded camera frames. No live microphone or iPhone camera was involved.
 
-### macOS comparison
+### Earlier macOS comparison
 
 The development run used the native macOS MediaPipe 1.5.0 runtime, the same model, [detector](Forma/PoseDetector.swift) and JavaScriptCore bundle as the app. It sampled 4,838 frames from 31 clips at 15 Hz. Each return could match one annotation within 600 ms.
 

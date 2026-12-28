@@ -77,6 +77,100 @@ function side(points: Point[], first: number, id: number) {
 // One instance per uninterrupted set. Never join motion across a lost limb,
 // a camera stall, or a change of viewpoint from one side to the other.
 export function motionTracker(id: number, preferredLeg?: number) {
+  const primary = measure(id, preferredLeg);
+  return familyOf(id) === "squat" && !strictTracking(id)
+    ? guardProjection(id, primary)
+    : primary;
+}
+
+// In an oblique squat the knee can hide the hip on the higher-confidence
+// side. Run the other leg independently, starting only at a shared neutral.
+// Never transfer a partial cycle, a timer, or angles from one leg to another.
+function guardProjection(id: number, primary: ReturnType<typeof measure>) {
+  type Reference = { y: number; length: number };
+  let backup:
+    | {
+        read: ReturnType<typeof measure>;
+        joint: number;
+        near: Reference;
+        far: Reference;
+        since?: number;
+        transit: boolean;
+      }
+    | undefined;
+  let selected: ReturnType<typeof measure> | undefined;
+
+  function thigh(p: Point[], i: number) {
+    const hip = p[i],
+      knee = p[i + 2];
+    return { y: hip.y, length: Math.hypot(hip.x - knee.x, hip.y - knee.y) };
+  }
+  return (p: Point[], t: number): MotionFrame => {
+    if (selected) {
+      const frame = selected(p, t);
+      if (!frame.available) {
+        selected = undefined;
+        primary([], t);
+      }
+      return frame;
+    }
+    const frame = primary(p, t);
+    const j = frame.joint;
+    if (!frame.available || j === undefined || frame.rep) {
+      backup = undefined;
+      return frame;
+    }
+    const k = j === 23 ? 24 : 23;
+    if (!backup && frame.atStart) {
+      const other = side(p, k, id);
+      if (other?.phase === "ready" && other.visibility >= 0.8)
+        backup = {
+          read: measure(id, undefined, k),
+          joint: k,
+          near: thigh(p, j),
+          far: thigh(p, k),
+          transit: false,
+        };
+    }
+    if (!backup) return frame;
+    const other = backup.read(p, t);
+    if (!other.available || other.rep || k !== backup.joint) {
+      backup = undefined;
+      return frame;
+    }
+    const near = thigh(p, j),
+      far = thigh(p, k);
+    if (frame.atStart && other.atStart) {
+      backup.near = near;
+      backup.far = far;
+      backup.transit = false;
+    }
+    const angle = other.measuredDeg!;
+    if (!other.needsStart && angle >= 118 && angle <= 154)
+      backup.transit = true;
+    // Require two descending hips, continuous travel on the alternate
+    // side, and sustained loss of projected length on the original side.
+    if (
+      !backup.transit ||
+      other.needsStart ||
+      angle >= 118 ||
+      near.length > backup.near.length * 0.65 ||
+      far.length < backup.far.length * 0.65 ||
+      near.y - backup.near.y < backup.near.length * 0.2 ||
+      far.y - backup.far.y < backup.far.length * 0.2
+    ) {
+      backup.since = undefined;
+      return frame;
+    }
+    backup.since ??= t;
+    if (t - backup.since < stableMs) return frame;
+    selected = backup.read;
+    backup = undefined;
+    return other;
+  };
+}
+
+function measure(id: number, preferredLeg?: number, onlySide?: number) {
   const family = familyOf(id);
   const first = !scored(id) ? null : family === "squat" ? 23 : 11;
   const strict = strictTracking(id);
@@ -89,6 +183,7 @@ export function motionTracker(id: number, preferredLeg?: number) {
   };
   let count = counter(armed, strict);
   let last: number | undefined, locked: number | undefined;
+  let clearFrames = 0;
   const angles: number[] = [];
   let top = 0,
     bottom = 180,
@@ -102,6 +197,7 @@ export function motionTracker(id: number, preferredLeg?: number) {
   }
   function lost(): MotionFrame {
     anchored = fromReady = false;
+    clearFrames = 0;
     count = counter(armed, strict);
     locked = undefined;
     angles.length = 0;
@@ -125,8 +221,8 @@ export function motionTracker(id: number, preferredLeg?: number) {
             rep: count(stage, now),
           };
     }
-    let joint = side(points, locked ?? first, id);
-    if (locked === undefined) {
+    let joint = side(points, locked ?? onlySide ?? first, id);
+    if (locked === undefined && onlySide === undefined) {
       const other = side(points, first + 1, id);
       const preferred = preferredLeg === first ? joint : other;
       // After a foreshortened squat, try the alternate leg on a fresh
@@ -169,6 +265,30 @@ export function motionTracker(id: number, preferredLeg?: number) {
       family === "raise"
         ? phase(id, points)
         : jointPhase(id, points, locked, degrees, fromReady);
+    // The median can erase a fast push-up lockout. Require a real top
+    // in the clear three-frame window, a near-top median sustained for
+    // the normal debounce and a previous deep bend. Never widen setup.
+    clearFrames = joint.visibility >= 0.85 ? clearFrames + 1 : 0;
+    if (
+      family === "pushup" &&
+      !strict &&
+      anchored &&
+      bottom < 108 &&
+      stage === "middle" &&
+      degrees >= 150 &&
+      clearFrames >= 3 &&
+      angles.some((a) => bendPhase(id, a) === "ready")
+    )
+      stage = "ready";
+    // In a hand-release push-up a straight elbow can mean the arm opened
+    // sideways on the floor. A counted top also needs the wrist below
+    // the shoulder, with a clear downward component in the camera view.
+    if (family === "pushup" && stage === "ready") {
+      const shoulder = points[locked],
+        wrist = points[locked + 4];
+      const dy = wrist.y - shoulder.y;
+      if (dy < 0.5 * Math.hypot(wrist.x - shoulder.x, dy)) stage = "middle";
+    }
     fromReady = stage === "ready";
     // A plank with a hand lift can bend one elbow while the supporting arm
     // stays locked. Only use the other arm to veto that conflicting evidence.

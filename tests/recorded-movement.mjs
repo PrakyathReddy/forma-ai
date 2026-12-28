@@ -46,7 +46,7 @@ const loadJSON = async (path) => JSON.parse(await readFile(path, "utf8"));
 if (benchmark && !file) {
   const report = scoreReplay(
     await loadJSON(fixture("movement")),
-    await loadJSON(fixture(calibrated ? "calibrated" : "observations")),
+    await loadJSON(fixture(calibrated ? "first-rep" : "observations")),
   );
   console.log(
     (calibrated ? "Calibrated counter" : "Original counter") +

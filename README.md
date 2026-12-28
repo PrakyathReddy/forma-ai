@@ -6,7 +6,11 @@ Forma sees how you move, listens to how you feel, and adapts to your goals. Powe
 
 Built from scratch for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon), **Hit the Gym** track.
 
-[Open Forma AI](https://forma.beyondmatter.ai/) · [Watch the iPhone demo (57s)](https://forma.beyondmatter.ai/forma-guided-workout.mp4) · [Try the hand test](https://forma.beyondmatter.ai/?test=hand) · [Inspect a simulated cue](https://forma.beyondmatter.ai/?demo=cue) · [Sarvam integrations](#how-the-coach-works) · [iPhone source and setup](ios/README.md) · [Test results](docs/validation.md)
+**[Try three reps from your chair](https://forma.beyondmatter.ai/?test=hand)** · Choose **Start hands-free**. When you see **Listening**, say “start”. Show an open palm, make a fist and reopen it. After two squeezes, ask “How did I do?” for the measured time. Say “yes” to finish the third rep, then “done”. Practice stays out of your workout history.
+
+Without camera or mic access, choose **Explore a sample rep** on the same page. Open **Why this cue?** and compare the next simulated push-up. The example uses simulated body movement. The live hand exercise measures timing only.
+
+[Open Forma AI](https://forma.beyondmatter.ai/) · [Watch the iPhone demo (57s)](https://forma.beyondmatter.ai/forma-guided-workout.mp4) · [Inspect a simulated cue](https://forma.beyondmatter.ai/?demo=cue) · [Sarvam integrations](#how-the-coach-works) · [iPhone source and setup](ios/README.md) · [Test results](docs/validation.md)
 
 **“I only have 20 seconds left.”** In the [guided iPhone workout](public/forma-guided-workout.mp4), the athlete asks in Telugu why Forma gave a cue, then switches between Telugu and English to ask for a shorter finish. Forma keeps two completed reps, waits for agreement and compares the third push-up with the second at half speed. The simulator measures synthetic movement on-device. The recording pairs the screen capture with the same prerecorded Sarvam voices used by the app. [How the demo works](ios/README.md#try-it-in-the-simulator)
 
@@ -29,11 +33,11 @@ See [integration setup, checks and limits](docs/coaching-products.md). Availabil
 
 **No camera or microphone needed.** [Open Studio](https://forma.beyondmatter.ai/), choose **తెలుగు** (Telugu) in the top bar and select **Plan a backup**. Set **Time available** to **1 min 30 sec** and turn on **Quiet** and **Standing only**. With the default workout, expect seven squats, a 30-second rest and seven reverse lunges. That totals 86 seconds at four seconds per rep. Choose **Preview in తెలుగు** to check the instructions and tap the speaker to hear them.
 
-**Try the camera from your chair.** Open the [hand test](https://forma.beyondmatter.ai/?test=hand) and choose **Start camera**. Show an open palm, make a loose fist and reopen your hand. Repeat for three reps. This silent test leaves the microphone off and your activity history unchanged.
+**Try the camera from your chair.** Open the [hand test](https://forma.beyondmatter.ai/?test=hand) and choose **Start hands-free**. For silent counting, switch off **Voice coach** and select **Start camera**. Show an open palm, make a loose fist and reopen your hand. Repeat for three reps. The silent option keeps the microphone off. Neither option changes your activity history.
 
 **Coaching in [10 Indian languages](docs/validation.md#speech-and-constraints) plus English.** Choose Telugu, Hindi, Tamil, Kannada, Bengali, Marathi, Gujarati, Malayalam, Punjabi or Odia for replies, spoken cues and translated instructions. The interface is in English.
 
-**[43-clip movement benchmark](docs/benchmark.md#camera-calibration)** · On the original six exercises, the calibrated counter matched 117 of 150 visually labeled reps within 0.6 seconds, missed 33 and recorded no extra detections. These clips were used for tuning. The result covers counting only. See the [movement engine checks](docs/movement-engine.md) for the new profiles, their synthetic tests and a separate replay of selected clips. Most profiles still need real-camera evaluation.
+**[43-clip movement benchmark](docs/benchmark.md#first-rep-update)** · On the original six exercises, the calibrated counter matched 126 of 150 visually labeled returns within 0.6 seconds, missed 24 and recorded zero extra detections. It captured 31 of 39 first returns. The clips were used for tuning. [Nine additional recordings](docs/holdout.md) exposed a false return during a hand-release push-up. The result covers counting only. See the [movement engine checks](docs/movement-engine.md) for the new profiles, their synthetic tests and a separate replay of selected clips. Most profiles still need real-camera evaluation.
 
 ![Forma Studio with a hands-free start, exercise plan, voice coach and weekly progress](docs/studio.jpg)
 
@@ -113,10 +117,10 @@ For silent camera counting, turn off **Voice guidance** before starting. There a
 Open **Exercises → Hand test** or the [local hand test](http://127.0.0.1:5180/?test=hand). Choose **Start hands-free** once and allow camera and microphone access if prompted. You can now put the phone down.
 
 1. After the opening question, say **“start.”** Show one open palm, make a loose fist, then reopen your hand. Hold each position briefly. Each full cycle counts once and plays a short tick.
-2. After two reps Forma pauses. Say **“yes”** for the last rep, ask for a change, or say **“pause.”**
+2. After two reps Forma pauses. Ask **“How did I do?”** to hear the last squeeze time or **“How many left?”** to check the count. Wait for **Listening** and say **“yes”** for the last rep, ask for a change or say **“pause.”**
 3. After the last rep say **“again”** to start another round or **“done”** to release the camera and mic. No response to this final question also ends practice.
 
-Only your hand needs to be in frame. [MediaPipe Gesture Recognizer](https://ai.google.dev/edge/mediapipe/solutions/vision/gesture_recognizer/web_js) runs locally. Practice never changes Activity, your workout or your backup. **Start camera** runs a silent three-rep test with no microphone access or Sarvam calls.
+Only your hand needs to be in frame. [MediaPipe Gesture Recognizer](https://ai.google.dev/edge/mediapipe/solutions/vision/gesture_recognizer/web_js) runs locally. Practice never changes Activity, your workout or your backup. Switch off **Voice coach** for silent tracking with no microphone access or Sarvam calls. If voice access fails after a rep, choose **Continue with camera** to keep the count and finish silently. Squeeze times run from the last observed open palm before closing to the first frame of a confirmed reopening. They do not measure strength or technique.
 
 ## Try hands-free coaching
 

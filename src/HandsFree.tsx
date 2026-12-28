@@ -104,6 +104,7 @@ export function HandsFree({
   const phase = turn?.phase ?? (check.spokenQuestion ? "opening" : "speaking");
   const questions = (check.repAnswer || review) && trainerCopy(check.lang);
   const closing = check.reason === "handAgain";
+  const hand = exercise(work).id === handTestId;
   const recording = phase === "listening";
   const offer = turn?.offer;
   const move = offer && exercise(offer);
@@ -126,7 +127,12 @@ export function HandsFree({
     >
       <div className="row">
         <b className="eyebrow">
-          HANDS-FREE · {closing ? "COMPLETE" : "PAUSED"}
+          HANDS-FREE ·{" "}
+          {closing
+            ? "COMPLETE"
+            : check.reason === "handStart"
+              ? "READY"
+              : "PAUSED"}
         </b>
         <small>{repText(totalReps(work))} counted</small>
       </div>
@@ -198,8 +204,13 @@ export function HandsFree({
       )}
       {questions && !offer && !turn?.replay && !turn?.evidence && (
         <small className="trainer-questions" lang={htmlLang(check.lang)}>
-          {check.repAnswer && "“" + questions.formQuestion + "” · "}“
-          {questions.countQuestion}”
+          {check.repAnswer &&
+            "“" +
+              (hand && check.lang === "en-IN"
+                ? "How did I do?"
+                : questions.formQuestion) +
+              "” · "}
+          “{questions.countQuestion}”
           {check.canReplay && " · “" + replayPhrases[check.lang][0] + "”"}
           {review &&
             review.status !== "unavailable" &&
@@ -212,7 +223,11 @@ export function HandsFree({
           ? "Say “again” for another round or “done” to finish."
           : offer
             ? "Say “yes” to accept, ask for a change, or say “stop” to end."
-            : "Answer after the prompt. Say “pause” to stay here or “stop” to end."}
+            : hand
+              ? totalReps(work)
+                ? "Say “yes” to continue, “pause” for a break or “stop” to finish."
+                : "Say “start” when you see Listening, or “stop” to finish."
+              : "Answer after the prompt. Say “pause” to stay here or “stop” to end."}
       </p>
       <button
         className="secondary"

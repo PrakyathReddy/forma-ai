@@ -141,6 +141,25 @@ export async function checkCalibration(browser, app) {
           await page.waitForFunction(
             () => document.querySelector(".tally b")?.textContent === "1",
           );
+          // A tentative command overlaps the actual return. It must
+          // neither complete early nor swallow the rep when withdrawn.
+          await page.evaluate(() => {
+            window.commandGesture = undefined;
+            window.knee = 78;
+          });
+          await page.waitForTimeout(380);
+          await page.evaluate(() => (window.commandGesture = "Thumb_Down"));
+          await page
+            .locator(".camera span")
+            .filter({ hasText: "Hold to stop" })
+            .waitFor();
+          await page.evaluate(() => (window.knee = 175));
+          await page.waitForTimeout(240);
+          assert.equal(await page.locator(".tally b").textContent(), "1");
+          await page.evaluate(() => (window.commandGesture = undefined));
+          await page.waitForFunction(
+            () => document.querySelector(".tally b")?.textContent === "2",
+          );
           await page.evaluate(() => (window.commandGesture = "Victory"));
           await button("Resume").waitFor();
           await page.evaluate(() => (window.commandGesture = "Thumb_Up"));
@@ -167,7 +186,7 @@ export async function checkCalibration(browser, app) {
             await page.evaluate(
               () => JSON.parse(localStorage["forma.activity"])[0].camera,
             ),
-            1,
+            2,
           );
         }
         assert.deepEqual(await page.evaluate(() => window.micOpens), []);

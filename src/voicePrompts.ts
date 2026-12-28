@@ -38,9 +38,9 @@ const copy = {
       `Ready for ${quantity(move, n)}? Say yes, tell me what to change, or say stop.`,
     manual: "Ready to continue? Say yes, ask for a change, or say stop.",
     handStart: (n: number) =>
-      `Show an open palm to the camera. Make a loose fist and open your hand again. We’ll do this ${n} times. Say start when you’re ready.`,
+      `Let’s do ${n} hand ${n === 1 ? "squeeze" : "squeezes"}. Open, close, then open again. Say start when you’re ready.`,
     handContinue: (count: number, left: number) =>
-      `${count} counted. ${left} to go. Say yes to continue, ask for a change, or say pause or stop.`,
+      `${count} counted. ${left} to go. ${count ? "Ask “How did I do?” or say yes, pause or stop." : "Say start when you’re ready."}`,
     handAgain: (n: number) =>
       `Hand test complete. ${n} ${n === 1 ? "rep" : "reps"} counted. Say again to repeat or done to finish.`,
     afterRest: "Rest is over.",

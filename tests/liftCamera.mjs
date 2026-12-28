@@ -477,7 +477,7 @@ async function checkDistanceChange(page) {
     }, i);
     await page.clock.runFor(800);
     if (i > 0)
-      await expect(live.locator(".scale-status")).toContainText(
+      await expect(live.locator('.scale-status[role="status"]')).toContainText(
         "Distance changed",
       );
     await page.evaluate((index) => {

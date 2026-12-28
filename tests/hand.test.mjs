@@ -113,3 +113,44 @@ test("practice remains outside the workout catalog and a voice change can only o
   }
   assert.match(prompts("en-IN").review(next), /one hand squeeze/);
 });
+
+test("unknown handedness cannot complete a squeeze", () => {
+  for (const side of ["", "Unknown", undefined]) {
+    let ms = 0;
+    const read = handTracker();
+    const hold = (gesture, hand) =>
+      [1, 2, 3].map(() => read(gesture, hand, (ms += 100)));
+    hold(palm, "Right");
+    hold(fist, "Right");
+    assert.ok(hold(palm, side).every((r) => !r.rep));
+    assert.ok(hold(palm, "Right").every((r) => !r.rep));
+  }
+});
+
+test("squeeze timing questions cannot swallow a time limit, correction or stop", async () => {
+  const { handTimingQuestion } = await import("../src/trainer.ts");
+  for (const text of [
+    "Coach, how long did that take?",
+    "ఎంత time పట్టింది?",
+    "कितना समय लगा?",
+  ])
+    assert.ok(handTimingQuestion(text));
+  for (const text of [
+    "How long did that take? Stop.",
+    "How fast was that? I have 20 seconds",
+    "How long do I have?",
+    "What was my time? Actually, pause.",
+  ])
+    assert.ok(!handTimingQuestion(text));
+});
+
+test("only a measured hand duration supplies a timing answer in each coaching language", async () => {
+  const { handAnswer } = await import("../src/handFeedback.ts");
+  for (const lang of Object.keys(languages)) {
+    for (const missing of [[], [NaN], [0], [1200, Infinity]])
+      assert.equal(handAnswer(lang, missing), undefined);
+    const answer = handAnswer(lang, [740, 1290]);
+    assert.match(answer, /1\.3/);
+    assert.doesNotMatch(answer, /0\.7|undefined|%/);
+  }
+});

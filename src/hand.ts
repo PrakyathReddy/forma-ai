@@ -19,8 +19,9 @@ export function handTracker() {
   ): HandFrame => {
     // A missing hand cancels the cycle. Brief unclassified transitions can
     // retain a completed step, but never contribute to a stable hold.
+    const usable = gesture && (side === "Left" || side === "Right");
     if (
-      !gesture ||
+      !usable ||
       !Number.isFinite(now) ||
       hand !== side ||
       now <= previous ||
@@ -29,7 +30,7 @@ export function handTracker() {
       step = "open";
       since = undefined;
       lastClear = -Infinity;
-      if (!gesture || !Number.isFinite(now)) return { rep: false, step };
+      if (!usable || !Number.isFinite(now)) return { rep: false, step };
     }
     previous = now;
     hand = side;

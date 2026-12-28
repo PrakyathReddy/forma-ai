@@ -1,0 +1,151 @@
+[
+  {
+    "id": "h548426",
+    "move": "squat",
+    "file": "h548426.mp4",
+    "start": 26.0,
+    "end": 39.0,
+    "returns": [
+      3.1,
+      6.1,
+      9.3,
+      12.1
+    ],
+    "notes": "Barbell back squat, rear oblique.",
+    "source": "https://www.dvidshub.net/video/548426/barbell-back-squat",
+    "credit": "Barbell back squat, by CPT Matthew Holfinger",
+    "license": "Public domain (DVIDS)",
+    "crop": "null",
+    "sha256": "c181e33745d8461702a72e7beb97cd9f015d32f22bdb78f96a9aa1c1d6990c54"
+  },
+  {
+    "id": "h548831",
+    "move": "squat",
+    "file": "h548831.mp4",
+    "start": 20.0,
+    "end": 35.0,
+    "returns": [
+      5.5,
+      8.3,
+      11.2,
+      13.8
+    ],
+    "notes": "TRX suspension squat, rear oblique.",
+    "source": "https://www.dvidshub.net/video/548831/trx-squat",
+    "credit": "TRX Squat, by CPT Matthew Holfinger",
+    "license": "Public domain (DVIDS)",
+    "crop": "null",
+    "sha256": "e7a598f983b14391b5a3eb2409fe8bbe46e5e8c2a44434a89747630327cc1712"
+  },
+  {
+    "id": "h548813",
+    "move": "squat",
+    "file": "h548813.mp4",
+    "start": 14.0,
+    "end": 27.0,
+    "returns": [
+      4.5,
+      7.7,
+      11.1
+    ],
+    "notes": "Sandbag overhead squat, front oblique.",
+    "source": "https://www.dvidshub.net/video/548813/sandbag-overhead-squat",
+    "credit": "Sandbag Overhead Squat, by CPT Matthew Holfinger",
+    "license": "Public domain (DVIDS)",
+    "crop": "null",
+    "sha256": "4b9c39274e2d80a541e6171372427ed536930ed2623e8c8a3e968437214b7c10"
+  },
+  {
+    "id": "h638236",
+    "move": "pushup",
+    "file": "h638236.mp4",
+    "start": 2.0,
+    "end": 16.0,
+    "returns": [
+      5.5,
+      9.1,
+      12.5
+    ],
+    "notes": "Side view, isolate upper panel of original split screen.",
+    "source": "https://www.dvidshub.net/video/638236/pushups",
+    "credit": "Pushups, by CPT Matthew Holfinger",
+    "license": "Public domain (DVIDS)",
+    "crop": "crop=iw/2:ih/2:iw/4:0",
+    "sha256": "4b177444f875d079a652934948b37166b5d602adb003a2a27951ad852fd5d4da"
+  },
+  {
+    "id": "h825278",
+    "move": "pushup",
+    "file": "h825278.mp4",
+    "start": 36.2,
+    "end": 43.2,
+    "returns": [
+      3.2,
+      6.5
+    ],
+    "notes": "Hand-release push-up head-on, isolate left athlete. Starts near the top.",
+    "source": "https://www.dvidshub.net/video/825278/2-minute-hand-release-pushup",
+    "credit": "2 Minute Hand Release Pushup, by SSgt Randall Moose",
+    "license": "Public domain (DVIDS)",
+    "crop": "crop=iw/2:ih/2:0:ih/8",
+    "sha256": "83462de7143258aa45ddad9ee81fad8dcd8877e107e764606d115571961f5a8a"
+  },
+  {
+    "id": "h1031653",
+    "move": "pushup",
+    "file": "h1031653.mp4",
+    "start": 32.2,
+    "end": 36.2,
+    "returns": [
+      3.1
+    ],
+    "notes": "Hand-release push-up, low oblique view. Starts near top. Last partial cycle excluded.",
+    "source": "https://www.dvidshub.net/video/1031653/get-fit-hand-release-push-ups-no-graphics",
+    "credit": "Get Fit - Hand Release Push-Ups (No Graphics), by SrA Ryan Bratton",
+    "license": "Public domain (DVIDS)",
+    "crop": "null",
+    "sha256": "d35dd8763ba29bcd356d0d92d4eec734aa9685e39e06d55754d5e8522bd9bcf2"
+  },
+  {
+    "id": "h551422",
+    "move": "pushup",
+    "file": "h551422.mp4",
+    "start": 11.0,
+    "end": 23.0,
+    "returns": [],
+    "notes": "Negative control. Plank leg extensions.",
+    "source": "https://www.dvidshub.net/video/551422/plank-leg-extension",
+    "credit": "Plank Leg Extension, by CPT Matthew Holfinger",
+    "license": "Public domain (DVIDS)",
+    "crop": "null",
+    "sha256": "b36d8421579b6c9b2f0cafaae87fcf135738afb93d0a74b2887cde7969f3310d"
+  },
+  {
+    "id": "h753559",
+    "move": "pushup",
+    "file": "h753559.mp4",
+    "start": 42.0,
+    "end": 46.0,
+    "returns": [],
+    "notes": "Negative control. Plank with contralateral arm and leg reach.",
+    "source": "https://www.dvidshub.net/video/753559/7-foundational-movements-plank",
+    "credit": "7 Foundational Movements - Plank, by Cpl Quinn Hurt",
+    "license": "Public domain (DVIDS)",
+    "crop": "null",
+    "sha256": "5b3069db69b239ab4eb70beb5b381d59f8d04f5f5a8c9f52a6d1e97e8c9bd5e9"
+  },
+  {
+    "id": "h864563",
+    "move": "squat",
+    "file": "h864563.mp4",
+    "start": 190.0,
+    "end": 197.0,
+    "returns": [],
+    "notes": "Negative control. Two people visible, descent into sustained squat. No completed return.",
+    "source": "https://www.dvidshub.net/video/864563/bost-proper-squat-technique",
+    "credit": "BOST_Proper Squat Technique, by Andrew Young",
+    "license": "Public domain (DVIDS)",
+    "crop": "null",
+    "sha256": "5591d0a47acf646fc511164980580c378e6d274b5ff07132b4d87317a76efabe"
+  }
+]

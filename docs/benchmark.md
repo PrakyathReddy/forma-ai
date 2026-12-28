@@ -1,4 +1,28 @@
-# Movement benchmark · 27 December 2026
+# Movement benchmark
+
+## First-rep update
+
+On 28 December 2026 we replayed all 43 development recordings in Chrome at 15 fps. Clip hashes, labels, sampling rate and the ±0.60 second matching tolerance stayed fixed.
+
+| Measure | Previous calibrated run | Updated |
+| --- | ---: | ---: |
+| Matched returns | 117/150 | 126/150 |
+| First returns | 24/39 | 31/39 |
+| Later returns | 93/111 | 95/111 |
+| Squats | 37/46 | 44/46 |
+| Push-ups | 36/50 | 38/50 |
+| Extra detections | 0 | 0 |
+| Zero-count controls | 4/4 | 4/4 |
+| Median absolute timing error on matches | 70 ms | 70 ms |
+| 90th percentile absolute error on matches | 200 ms | 170 ms |
+
+On angled squats, the leg with the highest visibility score can lose its projected thigh length as the knee covers the hip. The [counter](../src/motion.ts) follows a second leg independently from a shared neutral pose. It can use that complete cycle when both hips descend and the original leg loses projection. Switching legs invalidates the form comparison. A fast push-up return needs a visible straightening, a sustained near-top angle and a wrist below the shoulder. Counts and form scores have separate evidence requirements.
+
+The [browser camera](../src/startPosition.ts) can reuse a confirmed, recent neutral pose when counting starts. A changed view, missing joint, ongoing movement or stale preview discards it. This handoff and gesture handling are tested separately from fixed-rate counting.
+
+Run `npm run test:calibration` to score the [updated observations](../tests/fixtures/first-rep.json) offline. See [nine additional recordings](holdout.md) for the separate comparison, the hand-release failure and its follow-up check. The [iPhone simulator](../ios/README.md#recorded-movement-check) uses an overlapping subset. None of these results estimates live accuracy for a new user.
+
+## Original run · 27 December 2026
 
 Forma matched **117 of 150 labeled reps** in 39 exercise clips. It missed 33 returns and made one detection outside the timing window. Four additional clips tested movements that should count as zero. All four stayed at zero after a push-up fix.
 
@@ -21,7 +45,7 @@ The table above preserves the original detector run. We subsequently used the sa
 
 Replaying the 43 recordings with the [active counter](../src/calibration.ts) produced **117 matched returns, 33 misses and zero extra detections**. All 117 matched timestamps stayed the same. Only the early hand-release detection in `pu11` disappeared. It still missed the actual return. All four controls stayed at zero. The tight push-up crop and the side-on high knees never reached a usable starting position.
 
-Run `npm run test:calibration` to rescore the [saved calibrated detections](../tests/fixtures/calibrated.json) offline. Compare them to the original run with `npm run test:benchmark`. Both use the same excerpt hashes, sample rate and labels. The 788 unavailable samples in calibrated mode include frames waiting for a valid starting position as well as lost tracking. The original detector's 212 unavailable samples only measure tracking loss.
+The [previous calibrated detections](../tests/fixtures/calibrated.json) remain available for comparison. Compare them to the original run with `npm run test:benchmark`. Both use the same excerpt hashes, sample rate and labels. The 788 unavailable samples in calibrated mode include frames waiting for a valid starting position as well as lost tracking. The original detector's 212 unavailable samples only measure tracking loss.
 
 The current run recovered seven frames in `sq05` with a standing torso reference. The five arm raises in `w184` also have movement samples. Comparing the two runs showed no changes in rep count or detection timestamps on any clip.
 
@@ -35,7 +59,7 @@ The calibrated replay captured the first labeled return in **24 of 39** positive
 
 For the 117 matched returns, median absolute timing error was 70 ms. The 90th percentile was 200 ms. These are differences from the labeled return times within the matching window, at 15 samples per second. They do not measure speech delay, angle accuracy or errors at individual phase boundaries.
 
-Run `npm run test:calibration` for the breakdown. The first-rep denominator excludes zero-rep controls. Timing excludes misses and extras. A movement with no matches has no timing estimate. Report match counts alongside timing to avoid rewarding a counter that only detects easy reps.
+The updated command now reports the latest run. The first-rep denominator excludes zero-rep controls. Timing excludes misses and extras. A movement with no matches has no timing estimate. Report match counts alongside timing to avoid rewarding a counter that only detects easy reps.
 
 ## Coaching coverage
 
@@ -61,11 +85,21 @@ The cue review also checks that each selected frame belongs to the correct repla
 
 ## Live-speed replay
 
+### First-rep and gesture checks
+
+On the kettlebell squat clip (`sq02`), a grip near the shoulder resembled a thumbs down. An early run matched 3/6. Forma now checks the apparent hand position against both wrists when the body model can locate them confidently. It briefly holds a completed rep during a tentative gesture and releases it after two clear hand checks. A sustained stop cancels the pending count. [Browser tests](../tests/calibration.mjs) cover both cases with simulated camera input.
+
+In the local production build, three consecutive replays of `sq02` each matched 6/6. The first squat counted without a form score on each pass. Other results were `sq03` 4/4, `sq07` 4/4, `pu01` 5/5 and `pu09` 0/3. The one-hand plank control `c2` stayed at zero. There were no extra counts. The fast `pu09` clip starts moving before the setup check can confirm a steady start. All three returns matched at fixed rate with the active counter. Wait for readiness before the first rep in a live session.
+
+To repeat the same sequence against a local production server, run `node tests/live-camera-replay.mjs /path/to/clips sq02 sq02 sq02 sq03 sq07 pu01 pu09 c2`. Do not add repeat runs to the fixed-rate benchmark.
+
+### Method and earlier observations
+
 Run `node tests/live-camera-replay.mjs /path/to/clips` with the local production build running. Append clip IDs to specify a sequence, for example `sq01 sq01 sq01 pu01 pu03 c2`. Only labeled recordings that match the manifest hashes are accepted. The [test](../tests/live-camera-replay.mjs) uses Chrome and a fresh guest session for each clip. It feeds the real pose and hand models a canvas stream at playback speed, waits for the on-device models to load before playing the clip, and blocks API and external network requests. Voice guidance is off.
 
 The output records the source playhead at the first ready view, times when counts appear on screen, unscored reps and interruptions. Source frame gaps describe delivery into the simulated camera. They do not measure pose inference speed. The default clips exercise an oblique squat, push-ups, a tight crop and a one-hand plank. An incomplete or unavailable view can remain unscored. Repeat runs to expose variability in the live path. Do not pool these repeats with the 43 recordings.
 
-The first runs exposed fleeting hand detections during squats. A candidate gesture previously cleared the in-progress motion even before a command was confirmed. The body tracker now continues through a tentative gesture. Thumbs up has no effect during an active set. A possible stop or pause still prevents crediting a rep that finishes during that command. A confirmed stop takes priority. The [camera checks](../tests/calibration.mjs) exercise both an interrupted command and a sustained stop.
+The first runs exposed fleeting hand detections during squats. A candidate gesture previously cleared the in-progress motion even before a command was confirmed. The body tracker now continues through a tentative gesture. Thumbs up has no effect during an active set.
 
 In a local Chrome check after the gesture change, three consecutive live-speed runs of the same `sq01` recording matched 5/5, 4/5 and 4/5. Both misses coincided with the camera requesting a side view. The offline replay matched 5/5. At live speed, `pu01` matched 5/5, `pu03` never reached ready and missed all five, and `c2` stayed at zero. There were no extra counts in these runs. These examples reuse existing footage on one computer. They cannot measure real phone performance or validate the accuracy of a joint angle.
 

@@ -1,0 +1,242 @@
+.hand-test .hand-details {
+  min-width: 0;
+  align-self: center;
+  gap: 12px;
+}
+.hand-test .hand-details .player {
+  display: grid;
+  gap: 14px;
+}
+.hand-test .player :is(h1, p, small) {
+  margin: 0;
+}
+.hand-test .player .eyebrow {
+  color: var(--accent);
+  font-size: 11px;
+  letter-spacing: 0.13em;
+  font-weight: 800;
+}
+.hand-test .hand-details h1 {
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+}
+.hand-test .hand-details .practice-voice {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 14px;
+  cursor: pointer;
+  font-weight: 750;
+  min-height: 44px;
+  border-block: 1px solid var(--line);
+  padding: 10px 0;
+}
+.practice-voice svg {
+  color: var(--accent);
+}
+.hand-test .practice-voice input {
+  margin: 0 0 0 auto;
+  appearance: none;
+  display: flex;
+  align-items: center;
+  width: 43px;
+  height: 25px;
+  min-height: 0;
+  background: #878888;
+  cursor: pointer;
+  padding: 3px;
+  border: 0;
+  border-radius: 30px;
+}
+.hand-test .practice-voice input:checked {
+  background: var(--accent);
+}
+.practice-voice input::before {
+  content: "";
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: #111;
+  transition: transform 0.18s ease;
+}
+.practice-voice input:checked::before {
+  transform: translateX(18px);
+}
+.hand-test .practice-local {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.practice-local svg {
+  flex-shrink: 0;
+}
+.hand-test .hand-details .practice-sample {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 18px;
+  border: none;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  min-height: 52px;
+  height: auto;
+  white-space: normal;
+}
+.practice-sample small {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.practice-sample svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.hand-test .hand-details .practice-sample:hover {
+  background: var(--raised);
+}
+.hand-test .hand-count {
+  padding: 12px 17px;
+  gap: 12px;
+}
+.hand-count > span {
+  display: flex;
+  gap: 5px;
+  align-items: baseline;
+  white-space: nowrap;
+}
+.hand-test .practice-times {
+  display: flex;
+  justify-content: space-evenly;
+  gap: 8px;
+  align-items: center;
+}
+.practice-times > span {
+  display: grid;
+  text-align: center;
+  gap: 2px;
+  min-width: 42px;
+}
+.practice-times strong {
+  font-size: 15px;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.practice-times small {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.practice-times .measured strong {
+  color: var(--accent);
+}
+.hand-test .frame:has(.hand-guide, .practice-summary) {
+  background: radial-gradient(ellipse at 50% 42%, #242a1a, #101210 82%);
+  display: grid;
+  place-items: center;
+}
+.hand-test .hand-guide div svg {
+  border: 1px solid #434a31;
+  background: #151814;
+}
+.hand-test .hand-guide div {
+  color: var(--text);
+}
+.hand-test .hand-guide div svg {
+  color: var(--accent);
+}
+.hand-test .hand-guide > svg {
+  opacity: 0.7;
+}
+.practice-summary {
+  text-align: center;
+  display: grid;
+  gap: 8px;
+  color: var(--muted);
+}
+.practice-summary > strong {
+  color: var(--accent);
+  font: 400 clamp(42px, 6vw, 72px)/1 var(--display);
+}
+.practice-summary > strong b {
+  font: inherit;
+}
+.practice-summary .practice-times {
+  margin-top: 12px;
+  gap: 15px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hand-test .hand-guide div svg {
+    animation: practice-step 3.6s ease infinite;
+  }
+  .hand-test .hand-guide div:nth-of-type(2) svg {
+    animation-delay: 1.2s;
+  }
+  .hand-test .hand-guide div:nth-of-type(3) svg {
+    animation-delay: 2.4s;
+  }
+  @keyframes practice-step {
+    0%,
+    34%,
+    100% {
+      transform: none;
+    }
+    8%,
+    26% {
+      background: var(--accent);
+      color: #141812;
+      transform: translateY(-4px);
+    }
+  }
+}
+@media (max-width: 850px) {
+  .hand-test.is-idle .layout {
+    gap: 12px;
+  }
+  .hand-test.is-idle .frame:has(.hand-guide) {
+    height: clamp(104px, 20svh, 185px);
+    min-height: 0;
+  }
+  .hand-test.is-idle .frame:has(.practice-summary) {
+    height: 195px;
+    min-height: 0;
+  }
+  .hand-test.is-active .frame {
+    min-height: 0;
+    height: min(36svh, 68vw);
+  }
+  .hand-test.checking .frame {
+    height: min(19svh, 36vw);
+  }
+  .hand-test .hand-details .player {
+    gap: 11px;
+    padding: 18px;
+  }
+  .hand-test .hand-count {
+    padding: 9px 13px;
+  }
+  .hand-test .hand-details {
+    gap: 8px;
+  }
+  .hand-test .hand-details .practice-sample {
+    padding: 7px 14px;
+  }
+}
+@media (max-width: 360px) {
+  .hand-test .practice-times {
+    gap: 3px;
+  }
+  .practice-times > span {
+    min-width: 36px;
+  }
+  .hand-test .hand-count {
+    font-size: 13px;
+    gap: 5px;
+  }
+  .hand-test .hand-details .player {
+    gap: 8px;
+    padding: 13px;
+  }
+}

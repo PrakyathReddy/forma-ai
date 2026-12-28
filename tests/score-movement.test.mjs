@@ -130,3 +130,24 @@ test("benchmark validation rejects reused sources and invalid annotation windows
   ])
     assert.throws(() => validateClips([{ ...clip, ...c }]));
 });
+
+test("first-rep and additional recording results are reproducible with the original labels", () => {
+  const labels = fixture("movement.json");
+  const updated = scoreReplay(labels, fixture("first-rep.json"));
+  assert.equal(updated.total.matched, 126);
+  assert.equal(updated.timing.all.firstMatched, 31);
+  assert.equal(updated.total.extra, 0);
+  const more = fixture("holdout.json");
+  assert.equal(new Set([...labels, ...more].map((c) => c.sha256)).size, 52);
+  for (const [file, matches, first, extra] of [
+    ["holdout-before", 11, 3, 1],
+    ["holdout-after", 14, 4, 1],
+    ["holdout-retest", 14, 4, 0],
+  ]) {
+    const report = scoreReplay(more, fixture(file + ".json"));
+    assert.equal(report.total.matched, matches);
+    assert.equal(report.timing.all.firstMatched, first);
+    assert.equal(report.total.extra, extra);
+    assert.equal(report.controls.extra, 0);
+  }
+});

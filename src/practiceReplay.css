@@ -1,0 +1,106 @@
+.practice-replay {
+  max-width: 1000px;
+  margin-inline: auto;
+  padding-top: clamp(12px, 2vw, 22px);
+}
+.practice-replay > .row {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: clamp(14px, 2vw, 22px);
+}
+.practice-replay > .row small {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.practice-review {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
+  gap: clamp(26px, 6vw, 78px);
+}
+.practice-story .eyebrow {
+  color: var(--accent);
+}
+.practice-story h1 {
+  margin-block: 14px 24px;
+  text-wrap: balance;
+  outline: none;
+}
+.practice-story [role="status"] {
+  border-inline-start: 2px solid #ffc17b;
+  padding-inline-start: 15px;
+  margin-bottom: 23px;
+}
+.practice-story[data-follow-up="true"] [role="status"] {
+  border-color: var(--accent);
+}
+.practice-story button {
+  transition-property: transform;
+}
+.practice-story b {
+  font-size: 13px;
+  color: var(--muted);
+}
+.practice-story p {
+  color: var(--text);
+  margin-top: 5px;
+  font-size: clamp(17px, 2vw, 21px);
+  line-height: 1.45;
+}
+.practice-replay .replay-review {
+  margin: 0;
+}
+/* The practice header already labels this simulation. The cue panel's
+   rep selectors also jump to the measured window. */
+.practice-replay .rep-head,
+.practice-replay .rep-evidence {
+  display: none;
+}
+.practice-replay .rep-vector {
+  height: clamp(170px, 26svh, 240px);
+}
+.practice-replay .cue-why summary {
+  font-size: 14px;
+  padding-block: 11px;
+}
+.practice-replay .cue-why summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.practice-replay .cue-why[open] {
+  font-size: 14px;
+}
+@media (max-width: 760px) {
+  .practice-replay {
+    max-width: 490px;
+  }
+  .practice-replay > .row button {
+    min-height: 40px;
+    padding-inline: 12px;
+    font-size: 13px;
+  }
+  .practice-replay > .row small {
+    font-size: 11px;
+  }
+  .practice-review {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .practice-story h1 {
+    font-size: 24px;
+    margin-block: 6px 12px;
+  }
+  .practice-story [role="status"] {
+    padding-inline-start: 10px;
+    margin-bottom: 12px;
+  }
+  .practice-story p {
+    font-size: 16px;
+    margin-top: 2px;
+  }
+  .practice-story button {
+    width: 100%;
+    min-height: 44px;
+  }
+}

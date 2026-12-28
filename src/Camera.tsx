@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MotionRep } from "./motion";
 import { calibratedTracker, type Alignment } from "./calibration";
+import { startPosition } from "./startPosition";
 import { framingSpeech } from "./framingCopy";
 import { poseOverlay } from "./poseOverlay";
 import type { Point } from "./tracker";
@@ -23,7 +24,11 @@ import {
 } from "./formMetrics";
 import { LiveForm } from "./LiveForm";
 import { handTracker } from "./hand";
-import { gestureControl, type GestureControl } from "./gestureControl";
+import {
+  gestureControl,
+  gestureReturn,
+  type GestureControl,
+} from "./gestureControl";
 import type { GestureRecognizer as HandDetector } from "@mediapipe/tasks-vision";
 import { CameraOff, ScanLine, CircleCheck } from "lucide-react";
 type Detector = import("@mediapipe/tasks-vision").PoseLandmarker | HandDetector;
@@ -55,7 +60,11 @@ export function Camera({
   cueStatus?: CueStatus;
   voiceQuestions?: boolean;
   resetKey: string;
-  onRep: (sample?: MotionRep, metrics?: RepMetrics) => void;
+  onRep: (
+    sample?: MotionRep,
+    metrics?: RepMetrics,
+    handDurationMs?: number,
+  ) => void;
   onAlignment?: (state: Alignment | null) => void;
   mode?: "preview" | "setup" | "paused";
   onControl?: (action: GestureControl) => void;
@@ -81,22 +90,34 @@ export function Camera({
   const [canCalibrate, calibratable] = useState(false);
   const [resolution, setResolution] = useState("");
   const [plot, setPlot] = useState<Plot>();
-  // Preview, pauses and set changes invalidate partial reps. Keep the
-  // detector and stream alive when only the counting state changes.
-  const track = useMemo(
-    () => ({
+  const position = useMemo(() => startPosition(id), [id, resetKey, active]);
+  // Preview, pauses and set changes invalidate partial reps. Only a
+  // freshly verified neutral can prime the first frame of a new set.
+  const track = useMemo(() => {
+    let pose = calibratedTracker(id, counting);
+    let first = true;
+    return {
       placement: measurementHint(mechanicsKey(id)),
-      pose: calibratedTracker(id, counting),
+      pose(points: Point[], t: number, w: number, h: number) {
+        if (first) {
+          if (counting) pose = position.take(t) ?? pose;
+          else position.clear();
+          first = false;
+        }
+        const frame = pose(points, t, w, h);
+        if (!counting) position.observe(frame, points, t, w, h);
+        return frame;
+      },
       meter: formMeter(id),
+      finish: gestureReturn<{ sample?: MotionRep; metrics?: RepMetrics }>(),
       checkHeight: createHeightCheck(),
       plotted: -Infinity,
       lastAngle: undefined as number | undefined,
       hand: handTracker(),
       notified: false,
       draw: poseOverlay(),
-    }),
-    [id, resetKey, active, counting, mode],
-  );
+    };
+  }, [id, position, counting, mode]);
   const props = {
     id,
     guard,
@@ -150,6 +171,7 @@ export function Camera({
     }
     function report(next: Alignment | null) {
       if (next === null) {
+        current.current.track.finish.clear();
         current.current.track.meter.reset();
         current.current.track.placement.reset();
         calibratable(false);
@@ -232,6 +254,7 @@ export function Camera({
         // Body workouts sample hands on the same stream at most 8 times a
         // second. A missing optional model must never disable pose counting.
         function limitedControls() {
+          current.current.track.finish.clear();
           controls?.close();
           controls = undefined;
           held = undefined;
@@ -262,6 +285,7 @@ export function Camera({
               mode,
             } = current.current;
             if (!active || document.hidden) {
+              track.pose([], t, c.width, c.height);
               continuity = undefined;
               report(null);
               setNote("Tracking paused");
@@ -279,6 +303,7 @@ export function Camera({
               calibratable(false);
               setResolution(v.videoWidth + "x" + v.videoHeight);
               track.meter.reset();
+              track.finish.clear();
               c.width = v.videoWidth;
               c.height = v.videoHeight;
             } else ctx.clearRect(0, 0, c.width, c.height);
@@ -304,7 +329,10 @@ export function Camera({
             } else if (controls && t - controlFrame >= 125) {
               controlFrame = t;
               try {
-                held = read(controls.recognizeForVideo(v, t), t);
+                held = read(controls.recognizeForVideo(v, t), t, {
+                  landmarks: result.landmarks[0] ?? [],
+                  aspect: c.width / c.height,
+                });
               } catch {
                 limitedControls();
               }
@@ -365,7 +393,8 @@ export function Camera({
                 result.handedness[0]?.[0]?.categoryName,
                 t,
               );
-              if (counting && frame.rep) onRep();
+              if (counting && frame.rep)
+                onRep(undefined, undefined, frame.durationMs);
               setNote(
                 !counting
                   ? "Counting paused"
@@ -378,6 +407,9 @@ export function Camera({
                       }[frame.step],
               );
             } else if (mode === "paused") {
+              // Keep checking stance during a spoken reply, without
+              // accepting a movement or adding anything to the meter.
+              track.pose(pts, t, c.width, c.height);
               report(null);
               setNote("Counting paused");
             } else {
@@ -459,21 +491,25 @@ export function Camera({
                   track.plotted = t;
                   track.lastAngle = result.plot?.degrees;
                 }
+                if (!ready || !onControl) track.finish.clear();
+                const completed = track.finish.read(
+                  frame.rep
+                    ? { sample: frame.sample, metrics: result.metrics }
+                    : undefined,
+                  !!command,
+                  t,
+                  controlFrame,
+                );
                 if (command) {
                   track.placement.reset();
-                  // Never advance a set during a possible stop or pause.
-                  // Discard any completion that coincides with the command.
-                  if (frame.rep) {
-                    continuity = undefined;
-                    report(null);
-                  }
+                  if (frame.rep) continuity = undefined;
                   setNote(
                     "Hold to " + (command.action === "stop" ? "stop" : "pause"),
                   );
                   return;
                 }
-                if (frame.rep) {
-                  const m = result.metrics;
+                if (completed) {
+                  const m = completed.metrics;
                   const verify =
                     m?.biomechanics &&
                     checkInView(move, m, t, c.width, c.height);
@@ -487,7 +523,7 @@ export function Camera({
                           checking: false,
                         }
                       : undefined;
-                  onRep(frame.sample, m);
+                  onRep(completed.sample, m);
                 }
               }
               const extra = track.placement.read(

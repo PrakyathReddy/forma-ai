@@ -2,6 +2,16 @@
 
 The original checks ran on 27 December 2026. [Try the camera-free walkthrough](../README.md#try-forma-without-signing-in) or [open the hand test](https://forma.beyondmatter.ai/?test=hand) without setting up a local project.
 
+## Three-rep hands-free practice
+
+With the local server running, open [the chair exercise](http://localhost:5180/?test=hand). The camera measures each squeeze from the last open palm before closing to the first frame of a confirmed reopening. Times are approximate. A missing hand, a switch between hands or a long frame gap cancels the incomplete cycle. The exercise makes no estimate of grip strength.
+
+- `npm run test:browser` includes [practice checks](../tests/handPractice.mjs) with simulated camera detections, audio and API responses. They cover silent counting, voice questions, repeat, pause, stop, microphone denial after two reps, camera-only recovery, track release and unchanged workout storage.
+- `node tests/practice-replay.mjs` checks the simulated push-up, evidence and comparison at 320, 390 and 1,280 pixels. It blocks external requests and verifies that the example works after camera denial.
+- `node tests/live-hand-practice.mjs` is an optional local integration check that uses Sarvam credits. The browser receives synthetic hand detections and four Bulbul-generated replies. Saaras transcribes the replies through the local app. The test checks that Forma speaks the second squeeze time shown on screen, completes three reps and releases every simulated track. No participant, physical camera or live microphone was involved.
+
+See [movement results](benchmark.md#first-rep-update) for the separate recorded-footage checks and their limitations.
+
 ## Studio, progress and 3D guides
 
 On 28 December 2026, [workout history tests](../tests/progress.test.mjs) checked manual and camera counts, interrupted sets, repeated exercise swaps, saved drafts, duplicate entries, missing breakdowns and daylight saving transitions. [Activity browser checks](../tests/progress.mjs) covered calendar and timeline navigation, per-exercise bars, previous periods and separation between demo and personal data.

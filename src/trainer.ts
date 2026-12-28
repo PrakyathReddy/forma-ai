@@ -191,6 +191,37 @@ export function trainerQuestion(text: string, lang: Lang) {
   if (count.has(words) || words === normalize(c.countQuestion)) return "count";
 }
 
+// Keep a question about the last squeeze separate from a new time budget.
+// Never match a fragment of a longer instruction or apply it to other lifts.
+const timing = new Set(
+  [
+    "how long did that take",
+    "how long did that one take",
+    "how long did my last rep take",
+    "how long was that rep",
+    "how long was my last squeeze",
+    "how fast was that",
+    "what was my time",
+    "ఎంత సమయం పట్టింది",
+    "ఎంత టైం పట్టింది",
+    "ఎన్ని సెకన్లు పట్టింది",
+    "ఎంత time పట్టింది",
+    "कितना समय लगा",
+    "कितना टाइम लगा",
+    "எவ்வளவு நேரம் ஆனது",
+    "ಎಷ್ಟು ಸಮಯ ತೆಗೆದುಕೊಂಡಿತು",
+    "কত সময় লাগল",
+    "किती वेळ लागला",
+    "કેટલો સમય લાગ્યો",
+    "എത്ര സമയം എടുത്തു",
+    "ਕਿੰਨਾ ਸਮਾਂ ਲੱਗਿਆ",
+    "କେତେ ସମୟ ଲାଗିଲା",
+  ].map(normalize),
+);
+export function handTimingQuestion(text: string) {
+  return timing.has(normalize(text));
+}
+
 // A direct request to see an already captured rep. It never opens the
 // camera, authorizes a proposal, or asks a model for missing movement.
 export const replayPhrases: Record<Lang, [string, string]> = {

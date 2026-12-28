@@ -4,7 +4,7 @@ import { prompt } from "./voicePrivacy.mjs";
 
 // Only replace MediaPipe inference. Hold each pose for several real frames
 // to exercise the same tracker, camera lifetime and counting as the app.
-const vision = `
+export const vision = `
   export const FilesetResolver = { forVisionTasks() {} };
   export class GestureRecognizer {
     static HAND_CONNECTIONS = [];
@@ -26,11 +26,12 @@ export async function checkHandPractice(browser, app, viewport) {
   const page = await browser.newPage({ viewport });
   page.setDefaultTimeout(5500);
   const errors = [],
+    spoken = [],
     calls = [],
     replies = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const btn = (name) => page.getByRole("button", { name, exact: true });
-  const count = page.locator(".hand-count b");
+  const count = page.locator(".hand-count b, .practice-summary strong b");
   const check = page.locator(".voice-check");
   const listening = page.locator('.voice-check[data-phase="listening"]');
   const snapshot = () => page.evaluate(() => ({ ...localStorage }));
@@ -81,8 +82,10 @@ export async function checkHandPractice(browser, app, viewport) {
     await page.route("**/api/**", (r) => {
       const name = r.request().url().split("/").pop();
       calls.push(name);
-      if (name === "speak")
+      if (name === "speak") {
+        spoken.push(r.request().postDataJSON().text);
         return r.fulfill({ contentType: "audio/wav", body: prompt });
+      }
       if (name === "listen" && replies.length)
         return r.fulfill({ json: { text: replies.shift() } });
       errors.push("Unexpected request to " + name);
@@ -125,6 +128,8 @@ export async function checkHandPractice(browser, app, viewport) {
           );
           return stream;
         }
+        if (window.denyMic)
+          throw new DOMException("No mic access", "NotAllowedError");
         const ctx = (audio ??= new AudioContext());
         await ctx.resume();
         const output = ctx.createMediaStreamDestination();
@@ -142,11 +147,14 @@ export async function checkHandPractice(browser, app, viewport) {
     await btn("Hand test").click();
     await btn("Start hands-free").waitFor();
     assert.equal(await page.evaluate(() => window.tracks.length), 0);
+    await expect(btn("Start camera")).toHaveCount(0);
+    await page.getByRole("switch", { name: "Voice coach" }).uncheck();
     await btn("Start camera").click();
     await expect(count).toHaveText("0");
     for (let n = 1; n <= 3; n++) await squeeze(n);
     await btn("Test again").waitFor();
     await release();
+    await expect(page.locator(".practice-summary .measured")).toHaveCount(3);
     assert.deepEqual(await snapshot(), initial);
     await btn("Test again").click();
     await expect(count).toHaveText("0");
@@ -178,16 +186,38 @@ export async function checkHandPractice(browser, app, viewport) {
     await btn("Hand test").click();
     await btn("Start hands-free").waitFor();
     await release();
-    replies.push("Start.", "Yes.", "Again.", "Yes.", "Done.");
+    replies.push(
+      "Start.",
+      viewport.width === 390 ? "How long did that take?" : "How was that rep?",
+      "Yes.",
+      "Again.",
+      "Yes.",
+      "Done.",
+    );
     await btn("Start hands-free").click();
     await answer(0);
     assert.equal(await page.evaluate(() => window.locks), 1);
     for (let round = 1; round <= 2; round++) {
       await expect(count).toHaveText("0");
       await squeeze(1);
-      assert.equal(calls.filter((x) => x === "listen").length, round * 2 - 1);
+      assert.equal(
+        calls.filter((x) => x === "listen").length,
+        round === 1 ? 1 : 4,
+      );
       await squeeze(2);
       await answer(2);
+      await expect(page.locator(".hand-count .measured")).toHaveCount(2);
+      if (round === 1) {
+        const elapsed = await page
+          .locator(".hand-count .measured strong")
+          .last()
+          .innerText();
+        assert.ok(
+          spoken.some((line) =>
+            line?.includes("about " + elapsed.slice(0, -1) + " seconds"),
+          ),
+        );
+      }
       await squeeze(3);
       await answer(3);
     }
@@ -223,7 +253,7 @@ export async function checkHandPractice(browser, app, viewport) {
     await btn("Start hands-free").waitFor();
     await release();
     assert.deepEqual(replies, []);
-    assert.equal(calls.filter((x) => x === "listen").length, 7);
+    assert.equal(calls.filter((x) => x === "listen").length, 8);
     assert.deepEqual(await snapshot(), initial);
 
     if (viewport.width === 390) {
@@ -249,6 +279,27 @@ export async function checkHandPractice(browser, app, viewport) {
       assert.deepEqual(await snapshot(), initial);
     }
 
+    // Losing mic access during a question must preserve measured reps
+    // and require an explicit restart before any more camera access.
+    await page.goto(app + "/?test=hand");
+    replies.push("Start.");
+    await btn("Start hands-free").click();
+    await answer(0);
+    await squeeze(1);
+    await page.evaluate(() => {
+      window.denyMic = true;
+    });
+    await squeeze(2);
+    await btn("Continue with camera").waitFor();
+    await release();
+    const beforeRetry = calls.length;
+    await btn("Continue with camera").click();
+    await squeeze(3);
+    await btn("Test again").waitFor();
+    await release();
+    await expect(page.locator(".practice-summary .measured")).toHaveCount(3);
+    assert.equal(calls.length, beforeRetry);
+    await page.goto(app + "/?test=hand");
     // A rejected permission must leave us idle, even after re-entering.
     await page.evaluate(() => {
       window.denyCamera = true;
