@@ -213,6 +213,50 @@ const copy = {
   },
 } satisfies Record<Lang, Record<Cue, string>>;
 
+const sideChain: Record<Lang, string> = {
+  "en-IN": "Keep your near side visible from shoulder to ankle.",
+  "te-IN": "కెమెరా వైపు ఉన్న భుజం నుంచి చీలమండ వరకు కనిపించాలి.",
+  "hi-IN": "कैमरे की तरफ़ वाला कंधा, कूल्हा, घुटना और टखना दिखाएँ।",
+  "ta-IN": "கேமரா பக்கம் உள்ள தோள் முதல் கணுக்கால் வரை தெரிய வேண்டும்.",
+  "kn-IN": "ಕ್ಯಾಮೆರಾದ ಕಡೆಗೆ ಇರುವ ಭುಜದಿಂದ ಕಣಕಾಲಿನವರೆಗೆ ಕಾಣಲಿ.",
+  "bn-IN": "ক্যামেরার দিকের কাঁধ থেকে গোড়ালি পর্যন্ত যেন দেখা যায়।",
+  "mr-IN": "कॅमेऱ्याकडील बाजू खांद्यापासून घोट्यापर्यंत दिसू द्या.",
+  "gu-IN": "કેમેરા તરફની બાજુ ખભાથી પગની ઘૂંટી સુધી દેખાવી જોઈએ.",
+  "ml-IN": "ക്യാമറയ്ക്ക് അടുത്തുള്ള വശം തോളുമുതൽ കണങ്കാൽ വരെ കാണണം.",
+  "pa-IN": "ਕੈਮਰੇ ਵੱਲ ਦਾ ਪਾਸਾ ਮੋਢੇ ਤੋਂ ਗਿੱਟੇ ਤੱਕ ਦਿਸਣਾ ਚਾਹੀਦਾ ਹੈ।",
+  "od-IN": "କ୍ୟାମେରା ପାଖ ପାର୍ଶ୍ୱ କାନ୍ଧରୁ ବଳାଗଣ୍ଠି ଯାଏଁ ଦିଶିବା ଦରକାର।",
+};
+const bothWrists: Record<Lang, string> = {
+  "en-IN": "Keep both wrists in the picture.",
+  "te-IN": "రెండు మణికట్లు కనిపించేలా చూడండి.",
+  "hi-IN": "दोनों कलाइयाँ कैमरे में दिखनी चाहिए।",
+  "ta-IN": "இரண்டு மணிக்கட்டுகளும் தெரிய வேண்டும்.",
+  "kn-IN": "ಎರಡೂ ಮಣಿಕಟ್ಟುಗಳು ಕಾಣಲಿ.",
+  "bn-IN": "দুই কবজি যেন দেখা যায়।",
+  "mr-IN": "दोन्ही मनगटे दिसू द्या.",
+  "gu-IN": "બંને કાંડાં દેખાય તેમ રાખો.",
+  "ml-IN": "രണ്ട് കൈത്തണ്ടകളും കാണണം.",
+  "pa-IN": "ਦੋਵੇਂ ਗੁੱਟ ਦਿਸਣੇ ਚਾਹੀਦੇ ਹਨ।",
+  "od-IN": "ଦୁଇ ମଣିବନ୍ଧ ଦିଶିବା ଦରକାର।",
+};
+
+const pressStart: Record<Lang, string> = {
+  "en-IN":
+    "Face forward with your hands beside your shoulders, elbows bent and both wrists visible.",
+  "te-IN":
+    "రెండు చేతులను భుజాల ఎత్తుకు తీసుకురండి. మోచేతులు పక్కకు, మణికట్లు కనిపించేలా ఉంచండి.",
+  "hi-IN": "दोनों हाथ कंधों तक लाएँ। कोहनियाँ बाहर रखें और दोनों कलाइयाँ दिखाएँ।",
+  "ta-IN":
+    "கைகளைத் தோள் உயரத்துக்கு உயர்த்தவும். முழங்கைகள் வெளியே, மணிக்கட்டுகள் தெரியட்டும்.",
+  "kn-IN": "ಕೈಗಳನ್ನು ಭುಜದ ಎತ್ತರಕ್ಕೆ ತನ್ನಿ. ಮೊಣಕೈಗಳು ಹೊರಕ್ಕೆ ಇರಲಿ. ಮಣಿಕಟ್ಟುಗಳು ಕಾಣಲಿ.",
+  "bn-IN": "দুই হাত কাঁধের উচ্চতায় আনুন। কনুই বাইরে রাখুন। দুই কবজি যেন দেখা যায়।",
+  "mr-IN": "दोन्ही हात खांद्यांपर्यंत आणा. कोपरे बाहेर ठेवा आणि दोन्ही मनगटे दिसू द्या.",
+  "gu-IN": "હાથ ખભા સુધી ઊંચા કરો. કોણી બહાર રાખો અને બંને કાંડાં દેખાય તેમ રાખો.",
+  "ml-IN": "കൈകൾ തോളിനൊപ്പം ഉയർത്തൂ. മുട്ടുകൈകൾ പുറത്തേക്ക് വയ്ക്കൂ. കൈത്തണ്ടകൾ കാണണം.",
+  "pa-IN": "ਹੱਥ ਮੋਢਿਆਂ ਤੱਕ ਚੁੱਕੋ। ਕੂਹਣੀਆਂ ਬਾਹਰ ਰੱਖੋ ਅਤੇ ਦੋਵੇਂ ਗੁੱਟ ਦਿਖਾਓ।",
+  "od-IN": "ଦୁଇ ହାତ କାନ୍ଧ ଯାଏଁ ଉଠାନ୍ତୁ। କହୁଣୀ ବାହାରକୁ ରଖନ୍ତୁ। ଦୁଇ ମଣିବନ୍ଧ ଦିଶିବା ଦରକାର।",
+};
+
 export function framingSpeech(
   lang: Lang,
   id: number,
@@ -223,10 +267,23 @@ export function framingSpeech(
     return (
       words.enter + " " + (moves[id].view === "Side" ? words.side : words.front)
     );
+  const family = moves[id]?.family;
+  if (issue === "arms" && (family === "press" || family === "raise"))
+    return bothWrists[lang];
+  if (
+    (issue === "legs" && family === "hinge") ||
+    (issue === "upper" && (family === "squat" || family === "pushup"))
+  )
+    return sideChain[lang];
   if (issue === "start") {
-    if (id === 1) return words.plank;
-    if (id === 2) return words.together;
-    if (id === 5) return words.lower;
+    if (lang === "en-IN" && family === "pushup")
+      return "From the side, move the camera slightly forward. Start in a high plank with feet in view.";
+    if (lang === "en-IN" && family === "pulldown")
+      return "Sit side-on, camera a little behind you. Show the near arm, hip and knee. Start overhead.";
+    if (family === "pushup") return words.plank;
+    if (family === "jack") return words.together;
+    if (family === "raise") return words.lower;
+    if (family === "press") return pressStart[lang];
     return pullSetup(lang, id) ?? words.stand;
   }
   return words[issue];

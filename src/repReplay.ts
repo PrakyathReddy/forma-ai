@@ -1,4 +1,4 @@
-import { needsEquipment, tracksElbow } from "./domain.ts";
+import { familyOf, links, ascendingAngle, scored } from "./movementProfiles.ts";
 import { maxFrameGapMs, type Point } from "./tracker.ts";
 
 type XY = { x: number; y: number };
@@ -16,8 +16,8 @@ const maxDuration = 15000;
 
 // The tracker identifies a side by its hip (squat) or shoulder (arm work).
 function supported(id: number, joint: number) {
-  if (id === 0) return joint === 23 || joint === 24;
-  return (id === 5 || tracksElbow(id)) && (joint === 11 || joint === 12);
+  if (familyOf(id) === "squat") return joint === 23 || joint === 24;
+  return scored(id) && (joint === 11 || joint === 12);
 }
 
 function visible(p?: Point): p is Point {
@@ -68,9 +68,7 @@ export function replayBuffer(id: number) {
       !Number.isFinite(degrees) ||
       degrees < 0 ||
       degrees > 180 ||
-      !visible(points[joint]) ||
-      !visible(points[joint + 2]) ||
-      !visible(points[joint + (id === 5 ? 12 : 4)])
+      !links(id, joint).every((i) => visible(points[i]))
     ) {
       reset();
       return;
@@ -119,15 +117,30 @@ const distance = (a: XY, b: XY) => Math.hypot(a.x - b.x, a.y - b.y);
 // Compare the same body segment at departure, deepest turn and return.
 // The ankle or wrist stays planted in a squat or press. Use the near hip
 // for rows, pulldowns and lateral raises, and the shoulder for a curl.
+export function anchorJoint(id: number, joint: number) {
+  switch (familyOf(id)) {
+    case "squat":
+    case "pushup":
+      return joint + 4;
+    case "curl":
+      return joint;
+    case "hinge":
+      return joint + 16;
+    default:
+      return joint + 12;
+  }
+}
 function view({ joint, frames }: Replay, id: number) {
   if (frames.length < 5 || frames.length > maxFrames) return;
-  const torso = id === 5 || needsEquipment(id);
-  const root = id === 0 || id === 1 ? joint + 4 : torso ? joint + 12 : joint;
+  const torso = ["row", "pulldown", "raise", "press", "hinge"].includes(
+    familyOf(id),
+  );
+  const root = anchorJoint(id, joint);
   const end = joint + (torso ? 12 : 2);
   let turn = 0;
   for (let i = 1; i < frames.length; i++) {
     if (
-      id === 5
+      ascendingAngle(id)
         ? frames[i].degrees > frames[turn].degrees
         : frames[i].degrees < frames[turn].degrees
     )
@@ -152,10 +165,9 @@ function view({ joint, frames }: Replay, id: number) {
   }
   // A side label alone cannot detect a mirrored image. Check which way
   // the measured joint bends, away from a straight/ambiguous extension.
-  const p = frames[turn].points;
-  const a = p[id === 5 ? joint + 12 : joint];
-  const b = p[id === 5 ? joint : joint + 2];
-  const c = p[id === 5 ? joint + 2 : joint + 4];
+  // A press is almost straight at the turn, so compare its bend at departure.
+  const p = frames[familyOf(id) === "press" ? 0 : turn].points;
+  const [a, b, c] = links(id, joint).map((i) => p[i]);
   if (!a || !b || !c) return;
   const cross =
     ((a.x - b.x) * (c.y - b.y) - (a.y - b.y) * (c.x - b.x)) /

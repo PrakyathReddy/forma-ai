@@ -15,10 +15,14 @@ function read(name) {
   );
 }
 
-test("Every library exercise has a local 3D reference and a distinct mistake", () => {
+test("All nine core illustrations have a local 3D reference and a distinct mistake", () => {
   assert.ok(!hasStudy3D(handTestId));
   assert.ok(!hasStudy3D(-1));
-  assert.equal(studies.length, moves.length);
+  assert.equal(studies.length, 9);
+  assert.deepEqual(
+    studies.map((s) => s.name),
+    moves.slice(0, studies.length).map((m) => m.slug),
+  );
   const body = read("body");
   for (const [id, entry] of studies.entries()) {
     assert.ok(hasStudy3D(id));

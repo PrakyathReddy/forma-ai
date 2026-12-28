@@ -1,6 +1,12 @@
 import { useId } from "react";
 import { Activity, Crosshair } from "lucide-react";
-import { moves, pulldownId, type Lang, htmlLang } from "./domain";
+import {
+  angleLabel as jointName,
+  phaseNames,
+  lowerFirst,
+  markerLabel,
+} from "./movementProfiles";
+import { moves, type Lang, htmlLang } from "./domain";
 import {
   lastFocus,
   type Plot,
@@ -14,17 +20,9 @@ import {
   type Comparison,
   timeLabel as seconds,
 } from "./repInsights";
+import { arcOf } from "./repMatch";
 import { ReplayReview } from "./ReplayReview";
 import "./liveForm.css";
-
-const jointName = (id: number) =>
-  id === 0 ? "Knee" : id === 5 ? "Shoulder" : "Elbow";
-const phaseNames = (id: number) => ({
-  ready: "Ready",
-  lift: id === pulldownId ? "Pull" : "Lift",
-  hold: "Hold",
-  lower: id === pulldownId ? "Return" : "Lower",
-});
 
 function Trace({ plot, id }: { plot?: Plot; id: number }) {
   const paint = useId();
@@ -99,7 +97,7 @@ function Breakdown({ id, r }: { id: number; r?: RepMetrics }) {
     ["Hold", r?.holdMs ? seconds(r.holdMs) : "—"],
     [names.lower, r ? seconds(r.lowerMs) : "—"],
   ];
-  if (id === 0 || id === 1) items.reverse();
+  if (lowerFirst(id)) items.reverse();
   return (
     <div className="split-strip">
       {items.map(([label, value]) => (
@@ -109,12 +107,77 @@ function Breakdown({ id, r }: { id: number; r?: RepMetrics }) {
         </div>
       ))}
       <div>
-        <small>
-          {id === 0 ? "Hip" : id === 1 ? "Shoulder" : "Wrist"} travel
-        </small>
+        <small>{markerLabel(id)} travel</small>
         <b>{r?.cm ? "~" + r.cm + " cm" : "—"}</b>
       </div>
     </div>
+  );
+}
+
+function RepAnalysis({ trial }: { trial: Trial }) {
+  const { metrics: r, match: m, reference, establishing } = trial;
+  if (!r) return null;
+  return (
+    <section
+      className="rep-match"
+      aria-label={"Rep " + trial.number + " movement details"}
+    >
+      <div className="match-line">
+        <b>{m ? "Rep match" : "Personal reference"}</b>
+        {m ? (
+          <strong>
+            {m.score}
+            <small>/100</small>
+          </strong>
+        ) : (
+          <span>
+            {reference
+              ? "Ready"
+              : trial.variable
+                ? "Finding a steady pattern"
+                : establishing
+                  ? establishing + " of 3 clear reps"
+                  : "Comparison unavailable"}
+          </span>
+        )}
+      </div>
+      {m && (
+        <div className="match-parts">
+          {(
+            [
+              ["Control", r.score],
+              ["Range match", m.range],
+              ["Tempo match", m.tempo],
+            ] as const
+          ).map(([label, value]) => (
+            <div key={label}>
+              <span>{label}</span>
+              <b>{value}</b>
+              <meter min="0" max="100" value={value} aria-label={label} />
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="match-evidence">
+        <span>
+          {r.fullRange != null ? "Observed arc" : "Scored arc"}{" "}
+          <b>{arcOf(r)}°</b>
+        </span>
+        {r.observation && (
+          <span>
+            {r.observation.label} <b>{r.observation.degrees}°</b>
+          </span>
+        )}
+      </div>
+      {reference && (
+        <div className="match-source">
+          Reps {reference.first}–{reference.first + 2} · {reference.range}° ·{" "}
+          {phaseNames(trial.id).lift.toLowerCase()} {seconds(reference.liftMs)}{" "}
+          · {phaseNames(trial.id).lower.toLowerCase()}{" "}
+          {seconds(reference.lowerMs)}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -169,6 +232,7 @@ export function LiveForm({
         <small>Last 6 s</small>
       </div>
       <Breakdown id={id} r={r} />
+      {trial && <RepAnalysis trial={trial} />}
       <div className="meter-hint" role="status">
         {!plot ? (
           "Tracking unclear. Reframe and return to the start."
@@ -211,6 +275,21 @@ export function ScoreHelp() {
         angular path plus drift. Curl drift measures upper-arm swing relative to
         your torso. Rows and pulldowns use torso tilt. Other moves use the joint
         path alone.
+      </p>
+      <p>
+        Rep match compares your own movement. After three clear, consistent reps
+        in the same set, we take their median range and times. Control, range
+        match and tempo match carry equal weight. A shorter or longer range
+        scores proportionally lower. Tempo averages the same comparison for each
+        direction, excluding holds. Intentional changes can lower your match
+        too.
+      </p>
+      <p>
+        Only visible 2D movement counts. A view change or an unscored rep resets
+        the reference. The observed arc can include movement near the starting
+        position outside the timed portion. Additional measurements describe
+        joint motion in the image. An arm gap compares left and right angles.
+        They do not grade alignment or safety.
       </p>
       <p>
         Timing starts as you leave the ready position and ends when you return.
@@ -292,6 +371,7 @@ export function FormReport({
             : proof}
         </p>
       </div>
+      {r && <RepAnalysis trial={trial} />}
       <ReplayReview attempts={attempts} />
       <div className="meter-caption">
         <b>Camera reps reviewed</b>
@@ -311,6 +391,7 @@ export function FormReport({
             {t.metrics ? (
               <>
                 <Breakdown id={t.id} r={t.metrics} />
+                <RepAnalysis trial={t} />
                 <p>
                   {jointName(t.id)} · {t.metrics.start}° → {t.metrics.turn}° →{" "}
                   {t.metrics.finish}° · Path {t.metrics.path}°

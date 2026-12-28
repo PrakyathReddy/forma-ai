@@ -51,3 +51,17 @@ test("start cues distinguish standing, top plank, closed jacks and lowered arms"
     assert.equal(new Set([0, 1, 2, 5].map(start)).size, 4);
   }
 });
+
+test("camera start speech follows the movement family, including front presses", () => {
+  for (const lang of Object.keys(languages)) {
+    const byFamily = new Map();
+    for (const [id, move] of moves.entries()) {
+      const line = framingSpeech(lang, id, "start");
+      if (byFamily.has(move.family))
+        assert.equal(byFamily.get(move.family), line);
+      byFamily.set(move.family, line);
+    }
+    assert.notEqual(byFamily.get("press"), byFamily.get("raise"));
+    assert.notEqual(byFamily.get("row"), byFamily.get("curl"));
+  }
+});

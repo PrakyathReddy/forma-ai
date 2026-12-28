@@ -1,5 +1,5 @@
 import { ledgerMatches } from "./training.ts";
-import { moves, validPlan, type Plan } from "./domain.ts";
+import { maxPlanItems, moves, validPlan, type Plan } from "./domain.ts";
 import { validLimits, type Limits } from "./backup.ts";
 import {
   validExerciseReps,
@@ -45,12 +45,12 @@ const integer = (v: number, max: number) =>
   Number.isSafeInteger(v) && v >= 0 && v <= max;
 const maxDate = 8.64e15;
 const maxSeconds = 86400;
-const maxSets = moves.length * 4;
+const maxSets = maxPlanItems * 4;
 
 function plan(p: Plan) {
   return (
     only(p, ["title", "rounds", "items"]) &&
-    dense(p.items, moves.length) &&
+    dense(p.items, maxPlanItems) &&
     validPlan(p) &&
     p.items.every((item) => only(item, ["id", "reps", "kg"]))
   );

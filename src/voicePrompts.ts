@@ -1,4 +1,4 @@
-import { handTestId, type Lang } from "./domain.ts";
+import { moves, handTestId, type Lang } from "./domain.ts";
 import { pullNames } from "./pullCopy.ts";
 import { exercise, totalReps, type Workout } from "./workout.ts";
 
@@ -13,8 +13,14 @@ export type CheckInReason =
   | "afterRest";
 
 function quantity(move: string, n: number) {
+  // Catalogue names include singular, plural and parenthesized variants.
+  // Never trim a letter from the name in a one-rep voice confirmation.
+  if (variantNames.has(move))
+    return (n === 1 ? "one rep" : n + " reps") + " of " + move;
   return n === 1 ? "one " + move.slice(0, -1) : n + " " + move;
 }
+
+const variantNames = new Set(moves.slice(9).map((move) => move.name));
 
 // The model never supplies counts, exercises or confirmation text. Each
 // spoken choice describes the exact action that a short "yes" will accept.
@@ -313,7 +319,11 @@ const copy = {
 } satisfies Record<Lang, unknown>;
 
 export function prompts(lang: Lang) {
-  const c = { ...copy[lang], moves: [...copy[lang].moves, ...pullNames(lang)] };
+  const translated = [...copy[lang].moves, ...pullNames(lang)];
+  const c = {
+    ...copy[lang],
+    moves: moves.map((move, id) => translated[id] ?? move.name),
+  };
   const handName = {
     "en-IN": "hand squeezes",
     "te-IN": "చేతి వ్యాయామాలు",

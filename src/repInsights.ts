@@ -1,5 +1,6 @@
+import { assessTrial } from "./repMatch.ts";
 import type { Trial, RepMetrics } from "./formMetrics.ts";
-import { pulldownId } from "./domain.ts";
+import { familyOf, lowerFirst } from "./movementProfiles.ts";
 import { sameView } from "./repReplay.ts";
 import type { LiftCue } from "./liftCues.ts";
 
@@ -14,14 +15,14 @@ export const timeLabel = (ms: number) =>
   (ms / 1000).toFixed(2).replace(/0$/, "") + " s";
 export const duration = (r: RepMetrics) => r.liftMs + r.lowerMs + r.holdMs;
 export const firstPhase = (id: number, r: RepMetrics) =>
-  id === 0 || id === 1 ? r.lowerMs : r.liftMs;
+  lowerFirst(id) ? r.lowerMs : r.liftMs;
 export const movingJoint = (id: number, joint: number) =>
-  id === 0 || id === 1 ? joint : joint + 4;
+  lowerFirst(id) ? joint : joint + 4;
 
 // Keep replay memory bounded independently of workout duration. Only scalar
 // measurements survive eviction, never a serialized video or a user profile.
 export function appendTrial(previous: Trial[], trial: Trial) {
-  const list = [...previous, trial];
+  const list = [...previous, assessTrial(previous, trial, comparable)];
   let remaining = 8;
   for (let i = list.length - 1; i >= 0; i--) {
     const m = list[i].metrics;
@@ -46,6 +47,7 @@ export function comparable(a: Trial | undefined, b: Trial | undefined) {
     a.id === b.id &&
     b.number === a.number + 1 &&
     x?.segment &&
+    x.side === y?.side &&
     x.segment === y?.segment &&
     x.replay &&
     y.replay &&
@@ -66,7 +68,11 @@ export function compareReps(
   const key = x.focus;
   // Never say that a cue resolved just because the score changed or the
   // person cut the movement short. These noise filters are UX heuristics.
-  const similar = Math.abs(y.range - x.range) <= 0.15 * x.range;
+  const similar =
+    Math.abs(y.range - x.range) <= 0.15 * x.range &&
+    (x.fullRange === undefined ||
+      y.fullRange === undefined ||
+      Math.abs(y.fullRange - x.fullRange) <= 0.15 * x.fullRange);
   const changed = (better: boolean) =>
     better &&
     similar &&
@@ -95,7 +101,7 @@ export function compareReps(
   }
   if (key === "lower" || key === "slowReturn") {
     return {
-      label: a!.id === pulldownId ? "Return time" : "Lowering time",
+      label: familyOf(a!.id) === "pulldown" ? "Return time" : "Lowering time",
       before: timeLabel(x.lowerMs),
       after: timeLabel(y.lowerMs),
       resolved: changed(y.lowerMs - x.lowerMs >= 250),

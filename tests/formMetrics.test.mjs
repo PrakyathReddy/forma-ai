@@ -57,7 +57,7 @@ test("rejects missing or impossible samples and unsupported workouts", () => {
     controlMetrics(6, samples(arc, [0, 0, 0, 0, Infinity])),
     undefined,
   );
-  for (const id of [2, 3, 4, 9, -1]) {
+  for (const id of [2, 3, 4, moves.length, -1]) {
     assert.equal(measuresForm(id), false);
     assert.equal(controlMetrics(id, samples(arc)), undefined);
   }

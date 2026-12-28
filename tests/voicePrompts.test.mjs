@@ -1,6 +1,7 @@
+import { cues } from "../src/sessionCopy.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { handTestId, initial, languages } from "../src/domain.ts";
+import { handTestId, initial, languages, moves } from "../src/domain.ts";
 import { prompts } from "../src/voicePrompts.ts";
 import { voiceCommand } from "../src/voiceIntent.ts";
 import { adjustedFinish, record, startWorkout } from "../src/workout.ts";
@@ -94,5 +95,42 @@ test("localized voice reviews preserve completed reps, rest and proposed work", 
         lang,
       );
     }
+  }
+});
+
+test("all added variants keep their full equipment name and speak the exact one-rep proposal", () => {
+  for (let id = 9; id < moves.length; id++) {
+    const { name } = moves[id];
+    const work = startWorkout({
+      title: name.slice(0, 40),
+      rounds: 1,
+      items: [{ id, reps: 1, kg: 12 }],
+    });
+    for (const lang of Object.keys(languages)) {
+      const p = prompts(lang);
+      for (const line of [
+        p.review(work),
+        p.question("ready", work),
+        p.question("afterRest", work),
+        cues[lang][id],
+      ]) {
+        assert.ok(line.includes(name), lang + " missing " + name);
+        assert.doesNotMatch(line, /undefined|12 kg/);
+        if (lang !== "en-IN") assert.match(line, /[^\x00-\x7F]/u);
+      }
+      if (lang === "en-IN")
+        assert.ok(p.review(work).includes("one rep of " + name));
+    }
+    assert.equal(voiceCommand("Stop doing " + name), null, name);
+    assert.equal(
+      voiceCommand("Stop doing " + name + " and end the workout"),
+      "stop",
+      name,
+    );
+    assert.equal(
+      voiceCommand("Stop doing " + name + " because it hurts"),
+      "stop",
+      name,
+    );
   }
 });

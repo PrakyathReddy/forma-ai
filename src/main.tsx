@@ -36,6 +36,7 @@ import {
   htmlLang,
   languages,
   minutes,
+  maxPlanItems,
   moves,
   validPlan,
   type Lang,
@@ -77,6 +78,13 @@ import {
 } from "./memory";
 import { Photo } from "./Photo";
 import { MovementGuide } from "./MovementGuide";
+import {
+  MoveSearch,
+  matchesMove,
+  ProfileInfo,
+  singleTitle,
+  groupedMoves,
+} from "./cameraPicker";
 import { quiet } from "./voice";
 import "@fontsource-variable/manrope";
 import "@fontsource/anton/latin-400.css";
@@ -88,6 +96,7 @@ import { Progress } from "./ActivityView";
 import { hasStudy3D } from "./study3d.ts";
 import "./studioEdition.css";
 import "./insights.css";
+import "./cameraPicker.css";
 import { ledgerMatches } from "./training";
 import {
   eraseHistory,
@@ -243,6 +252,29 @@ function Step({
 }
 function Editor({ plan, apply }: { plan: Plan; apply: (p: Plan) => void }) {
   const [draft, edit] = useState(plan);
+  const [query, search] = useState("");
+  const [selected, onlySelected] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
+  const setQuery = (q: string) => {
+    search(q);
+    list.current?.scrollTo(0, 0);
+  };
+  const full = draft.items.length >= maxPlanItems;
+  const visible = moves
+    .map((_, id) => id)
+    .filter(
+      (id) =>
+        matchesMove(id, query) &&
+        (!selected || draft.items.some((x) => x.id === id)),
+    );
+  // Keep the list stable as boxes are checked. Reorder only when changing
+  // to the selection view, where the order follows the planned workout.
+  if (selected)
+    visible.sort(
+      (a, b) =>
+        draft.items.findIndex((x) => x.id === a) -
+        draft.items.findIndex((x) => x.id === b),
+    );
   return (
     <>
       <h2>Edit workout</h2>
@@ -262,73 +294,111 @@ function Editor({ plan, apply }: { plan: Plan; apply: (p: Plan) => void }) {
           max={4}
         />
       </div>
-      <p className="tiny">Choose exercises and reps per round.</p>
-      {moves.map((move, id) => {
-        const item = draft.items.find((x) => x.id === id);
-        return (
-          <div key={id}>
-            <div className="row option">
-              <label>
-                <input
-                  type="checkbox"
-                  checked={!!item}
-                  onChange={() =>
-                    edit({
-                      ...draft,
-                      items: item
-                        ? draft.items.filter((x) => x.id !== id)
-                        : [...draft.items, { id, reps: 10 }],
-                    })
-                  }
-                />
-                {move.name}
-              </label>
-              {item && (
-                <Step
-                  n={item.reps}
-                  label={move.name}
-                  set={(reps) =>
-                    edit({
-                      ...draft,
-                      items: draft.items.map((x) =>
-                        x === item ? { ...x, reps } : x,
-                      ),
-                    })
-                  }
-                />
+      <div className="move-choices">
+        <MoveSearch
+          label="Search workout exercises"
+          value={query}
+          onChange={setQuery}
+        />
+        <button
+          aria-pressed={selected}
+          onClick={() => {
+            onlySelected(!selected);
+            setQuery("");
+          }}
+        >
+          Selected · {draft.items.length}/{maxPlanItems}
+        </button>
+      </div>
+      {full && (
+        <small role="status">
+          Remove an exercise to make room for another.
+        </small>
+      )}
+      <div className="move-options" ref={list}>
+        {!visible.length && (
+          <p role="status">
+            {selected && !draft.items.length
+              ? "Choose an exercise in the full list."
+              : "No exercises match."}
+          </p>
+        )}
+        {visible.map((id) => {
+          const move = moves[id];
+          const item = draft.items.find((x) => x.id === id);
+          return (
+            <div key={id}>
+              <div className="row option">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={!!item}
+                    disabled={!item && full}
+                    onChange={() =>
+                      edit({
+                        ...draft,
+                        items: item
+                          ? draft.items.filter((x) => x.id !== id)
+                          : [...draft.items, { id, reps: 10 }],
+                      })
+                    }
+                  />
+                  {move.name}
+                </label>
+                {item && (
+                  <Step
+                    n={item.reps}
+                    label={move.name}
+                    set={(reps) =>
+                      edit({
+                        ...draft,
+                        items: draft.items.map((x) =>
+                          x === item ? { ...x, reps } : x,
+                        ),
+                      })
+                    }
+                  />
+                )}
+              </div>
+              {item && id >= 5 && (
+                <label className="plan-load">
+                  Target weight (kg)
+                  <input
+                    aria-label={move.name + " target kg"}
+                    placeholder="Optional"
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    max="1000"
+                    value={item.kg ?? ""}
+                    onChange={(event) => {
+                      const kg =
+                        event.target.value === ""
+                          ? undefined
+                          : Number(event.target.value);
+                      edit({
+                        ...draft,
+                        items: draft.items.map((x) =>
+                          x === item ? { ...item, kg } : x,
+                        ),
+                      });
+                    }}
+                  />
+                </label>
               )}
             </div>
-            {item && id >= 5 && (
-              <label className="plan-load">
-                Target weight (kg)
-                <input
-                  aria-label={move.name + " target kg"}
-                  placeholder="Optional"
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  max="1000"
-                  value={item.kg ?? ""}
-                  onChange={(event) => {
-                    const kg =
-                      event.target.value === ""
-                        ? undefined
-                        : Number(event.target.value);
-                    edit({
-                      ...draft,
-                      items: draft.items.map((x) =>
-                        x === item ? { ...item, kg } : x,
-                      ),
-                    });
-                  }}
-                />
-              </label>
-            )}
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
       <div className="row foot">
-        <button className="link" onClick={() => edit(initial)}>
+        <button
+          className="link"
+          onClick={() => {
+            edit(initial);
+            onlySelected(false);
+            setQuery("");
+          }}
+        >
           <RotateCcw size={16} />
           Reset
         </button>
@@ -355,7 +425,11 @@ function FormSetup({
   const [id, select] = useState(6);
   const [reps, set] = useState(8);
   const [demo, showDemo] = useState(exampleOpen);
-  const example = useMemo(() => (demo ? repExample(id) : []), [demo, id]);
+  const demoAvailable = hasStudy3D(id);
+  const example = useMemo(
+    () => (demo && demoAvailable ? repExample(id) : []),
+    [demo, demoAvailable, id],
+  );
   const move = moves[id];
   return (
     <div className="form-setup">
@@ -368,12 +442,20 @@ function FormSetup({
         <select
           aria-label="Exercise to track"
           value={id}
-          onChange={(e) => select(Number(e.target.value))}
+          onChange={(e) => {
+            const next = Number(e.target.value);
+            if (!hasStudy3D(next)) showDemo(false);
+            select(next);
+          }}
         >
-          {[6, 7, 8, 5, 0, 1].map((i) => (
-            <option key={i} value={i}>
-              {moves[i].name}
-            </option>
+          {groupedMoves.map(([title, ids]) => (
+            <optgroup key={title} label={title}>
+              {ids.map((i) => (
+                <option value={i} key={i}>
+                  {moves[i].name}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
       </label>
@@ -382,18 +464,21 @@ function FormSetup({
       ) : (
         <MovementGuide key={id} id={id} />
       )}
-      <button
-        className="rep-preview"
-        aria-pressed={demo}
-        onClick={() => showDemo(!demo)}
-      >
-        <Layers size={16} />
-        {demo ? "Back to exercise guide" : "Compare two example reps"}
-      </button>
+      {demoAvailable && (
+        <button
+          className="rep-preview"
+          aria-pressed={demo}
+          onClick={() => showDemo(!demo)}
+        >
+          <Layers size={16} />
+          {demo ? "Back to exercise guide" : "Compare two example reps"}
+        </button>
+      )}
       {!demo && (
-        <p>
-          <b>{move.view} view.</b> {move.tip}
-        </p>
+        <>
+          <ProfileInfo id={id} />
+          {demoAvailable && <p>{move.tip}</p>}
+        </>
       )}
       <div className="row">
         <b>Reps</b>
@@ -402,7 +487,7 @@ function FormSetup({
       <button
         className="primary"
         onClick={() =>
-          start({ title: move.name, items: [{ id, reps }], rounds: 1 })
+          start({ title: singleTitle(id), items: [{ id, reps }], rounds: 1 })
         }
       >
         <ScanLine size={18} />
@@ -473,6 +558,21 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
     return () => window.removeEventListener("storage", refresh);
   }, [prefix]);
   const [group, filter] = useState("All");
+  const [cameraQuery, searchCamera] = useState("");
+  const [formOnly, limitToForm] = useState(false);
+  const cameraIds = moves
+    .map((_, id) => id)
+    .filter(
+      (id) =>
+        (group === "All" || group === moves[id].group) &&
+        matchesMove(id, cameraQuery) &&
+        (!formOnly || measuresForm(id)),
+    );
+  const clearCamera = () => {
+    filter("All");
+    searchCamera("");
+    limitToForm(false);
+  };
   const [page, go] = useState(0),
     [modal, show] = useState<
       | number
@@ -640,7 +740,16 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
   // set or open over the separate hand test.
   useEffect(() => {
     const url = new URL(location.href);
-    if (!running && url.searchParams.get("view") === "library") {
+    if (!running && url.searchParams.get("view") === "camera") {
+      go(1);
+      const id = moves.findIndex(
+        (m) => m.slug === url.searchParams.get("exercise"),
+      );
+      if (id >= 0) inspect(id);
+      url.searchParams.delete("view");
+      url.searchParams.delete("exercise");
+      window.history.replaceState(window.history.state, "", url);
+    } else if (!running && url.searchParams.get("view") === "library") {
       go(1);
       browse(true);
       url.searchParams.delete("view");
@@ -691,7 +800,7 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
   }
   function navigate(destination: number) {
     if (destination !== 1) {
-      filter("All");
+      clearCamera();
       browse(false);
     }
     quiet();
@@ -1229,7 +1338,11 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
                   lang={lang}
                   onStudy={(id) => inspect(id, true)}
                   onAdd={(id) => {
-                    if (!moves[id] || plan.items.some((x) => x.id === id))
+                    if (
+                      !moves[id] ||
+                      plan.items.length >= maxPlanItems ||
+                      plan.items.some((x) => x.id === id)
+                    )
                       return;
                     apply({
                       ...plan,
@@ -1242,73 +1355,114 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
             )}
             {page === 1 && !library && (
               <main className="library">
-                <div
-                  className="filters"
-                  role="group"
-                  aria-label="Filter exercises"
-                >
-                  {["All", ...new Set(moves.map((move) => move.group))].map(
-                    (label) => (
-                      <button
-                        key={label}
-                        aria-pressed={group === label}
-                        onClick={() => filter(label)}
-                      >
-                        {label}
-                      </button>
-                    ),
+                <div className="camera-tools">
+                  <MoveSearch
+                    label="Search camera exercises"
+                    value={cameraQuery}
+                    onChange={searchCamera}
+                  />
+                  <div
+                    className="filters"
+                    role="group"
+                    aria-label="Filter exercises"
+                  >
+                    {["All", ...new Set(moves.map((move) => move.group))].map(
+                      (label) => (
+                        <button
+                          key={label}
+                          aria-pressed={group === label}
+                          onClick={() => filter(label)}
+                        >
+                          {label}
+                        </button>
+                      ),
+                    )}
+                  </div>
+                </div>
+                <div className="camera-tally">
+                  <span role="status">
+                    {cameraIds.length}{" "}
+                    {cameraIds.length === 1 ? "exercise" : "exercises"}
+                  </span>
+                  <button
+                    aria-pressed={formOnly}
+                    onClick={() => limitToForm(!formOnly)}
+                  >
+                    <ScanLine size={16} /> Form scoring
+                  </button>
+                  {(cameraQuery || formOnly || group !== "All") && (
+                    <button onClick={clearCamera}>Clear</button>
                   )}
                 </div>
-                <button
-                  className="panel hand-link"
-                  aria-label="Hand test"
-                  onClick={() => {
-                    setPractice(true);
-                    window.scrollTo(0, 0);
-                  }}
-                >
-                  <Hand size={22} />
-                  <span className="desc">
-                    <b>Hand test</b>
-                    <small>
-                      Try camera counting and voice coaching in 3 reps
-                    </small>
-                  </span>
-                  <ChevronRight size={19} />
-                </button>
-                {moves.map(
-                  (m, i) =>
-                    (group === "All" || group === m.group) && (
-                      <article className="movement-cover" key={i}>
-                        <button
-                          className="panel"
-                          aria-label={m.name}
-                          onClick={() => inspect(i)}
-                        >
-                          <Photo id={i} />
-                          <div className="row">
-                            <div className="desc">
-                              <b>{m.name}</b>
-                              <small>
-                                {m.group} · {m.view} view
-                              </small>
-                            </div>
-                            <Play size={18} />
-                          </div>
-                        </button>
-                        {hasStudy3D(i) && (
-                          <button
-                            className="model-badge"
-                            aria-label={"3D guide for " + m.name}
-                            onClick={() => inspect(i, true)}
-                          >
-                            <Box size={14} />
-                            3D
-                          </button>
-                        )}
-                      </article>
-                    ),
+                {!cameraIds.length && (
+                  <p className="camera-empty">
+                    Try another name, piece of equipment or camera view.
+                  </p>
                 )}
+                {!cameraQuery && !formOnly && group === "All" && (
+                  <button
+                    className="panel hand-link"
+                    aria-label="Hand test"
+                    onClick={() => {
+                      setPractice(true);
+                      window.scrollTo(0, 0);
+                    }}
+                  >
+                    <Hand size={22} />
+                    <span className="desc">
+                      <b>Hand test</b>
+                      <small>
+                        Try camera counting and voice coaching in 3 reps
+                      </small>
+                    </span>
+                    <ChevronRight size={19} />
+                  </button>
+                )}
+                {cameraIds.map((i) => {
+                  const m = moves[i];
+                  return (
+                    <article
+                      className={
+                        "movement-cover" +
+                        (hasStudy3D(i) ? "" : " movement-variant")
+                      }
+                      key={i}
+                    >
+                      <button
+                        className="panel"
+                        aria-label={m.name}
+                        onClick={() => inspect(i)}
+                      >
+                        <Photo id={i} />
+                        <div className="row">
+                          <div className="desc">
+                            <b>{m.name}</b>
+                            <small>
+                              {m.view} view ·{" "}
+                              {measuresForm(i) ? "Reps + form" : "Reps only"}
+                            </small>
+                          </div>
+                          <Play size={18} />
+                        </div>
+                      </button>
+                      {hasStudy3D(i) ? (
+                        <button
+                          className="model-badge"
+                          aria-label={"3D guide for " + m.name}
+                          onClick={() => inspect(i, true)}
+                        >
+                          <Box size={14} />
+                          3D
+                        </button>
+                      ) : (
+                        <span className="variant-badge">
+                          <Box size={13} />
+                          Beta
+                        </span>
+                      )}
+                    </article>
+                  );
+                })}
               </main>
             )}
             {page === 2 && (
@@ -1572,23 +1726,21 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
               ) : (
                 <MovementGuide key={modal} id={modal} />
               )}
-              <b>
-                {moves[modal].group} · {moves[modal].view} camera view
-              </b>
-              <p>{moves[modal].tip}</p>
+              <ProfileInfo id={modal} />
+              {hasStudy3D(modal) && <p>{moves[modal].tip}</p>}
               <div className="exercise-actions">
                 {measuresForm(modal) && (
                   <button
                     className="secondary form-preview"
                     onClick={() =>
                       start(undefined, false, {
-                        title: moves[modal].name,
+                        title: singleTitle(modal),
                         rounds: 1,
                         items: [
                           {
                             id: modal,
-                            reps:
-                              plan.items.find((x) => x.id === modal)?.reps ?? 8,
+                            reps: 8,
+                            ...plan.items.find((x) => x.id === modal),
                           },
                         ],
                       })
@@ -1602,7 +1754,7 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
                   className="primary"
                   onClick={() => {
                     const item = plan.items.find((x) => x.id === modal);
-                    if (item) {
+                    if (item || plan.items.length >= maxPlanItems) {
                       show("edit");
                     } else {
                       apply({
@@ -1615,7 +1767,9 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
                 >
                   {plan.items.some((x) => x.id === modal)
                     ? "Edit workout"
-                    : "Add to workout"}
+                    : plan.items.length >= maxPlanItems
+                      ? "Plan full · Edit"
+                      : "Add to workout"}
                 </button>
               </div>
             </>

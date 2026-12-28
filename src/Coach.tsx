@@ -28,7 +28,7 @@ import {
   type Memory,
   type History,
 } from "./memory";
-import { durationSeconds } from "./backup";
+import { durationSeconds, restoreBackupTargets } from "./backup";
 export type CoachActions = { adapt: (b: Backup) => void; comeback: () => void };
 const bars = Array.from({ length: 68 }, (_, i) =>
   Math.round(
@@ -157,6 +157,11 @@ export function Coach({
       if (data.kind === "backup") {
         if (!validBackup(candidate))
           throw Error("Please check the backup limits and try again.");
+        candidate.plan = restoreBackupTargets(
+          context.backup?.plan ?? plan,
+          candidate.plan,
+          candidate.limits,
+        );
         setDraft(candidate);
         setMode("backup");
       } else if (data.kind !== "clarify") {
@@ -165,7 +170,7 @@ export function Coach({
       }
       setAnswer(data.reply);
       setKind(data.kind);
-      setProposal(data.plan);
+      setProposal(candidate.plan);
       setSilent(!!data.limits?.quiet);
       setText("");
       if (
@@ -223,7 +228,13 @@ export function Coach({
               </strong>
               <div className="tiny">
                 {proposal.items
-                  .map((x) => moves[x.id].name + " × " + x.reps)
+                  .map(
+                    (x) =>
+                      moves[x.id].name +
+                      " × " +
+                      x.reps +
+                      (x.kg ? " · " + x.kg + " kg" : ""),
+                  )
                   .join(" · ")}{" "}
                 · {proposal.rounds} round{proposal.rounds > 1 ? "s" : ""}
               </div>

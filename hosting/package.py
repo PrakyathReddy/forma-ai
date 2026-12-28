@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SOURCES = (
     "hosting/access.mjs", "hosting/handler.mjs", "hosting/sessions.mjs", "hosting/workouts.mjs",
     "api.mjs", "adjust.mjs", "auth.mjs",
-    "weekly.mjs", "src/weekly.ts", "coach.mjs", "preview.mjs", "src/domain.ts", "src/backup.ts", "src/voiceIntent.ts",
+    "weekly.mjs", "src/weekly.ts", "coach.mjs", "preview.mjs", "src/domain.ts", "src/movementProfiles.ts", "src/backup.ts", "src/voiceIntent.ts",
     "src/training.ts", "src/syncData.ts", "src/memory.ts", "src/workout.ts",
 )
 # Lambda supplies the AWS SDK. Frontend and build dependencies stay local.

@@ -24,7 +24,8 @@ import { Camera } from "./Camera";
 import type { Alignment } from "./calibration";
 import { framingSpeech } from "./framingCopy";
 import { useFramingVoice } from "./useFramingVoice";
-import { moves, htmlLang, tracksElbow, type Lang } from "./domain";
+import { angleLabel, familyOf } from "./movementProfiles";
+import { moves, htmlLang, type Lang } from "./domain";
 import {
   lastFocus,
   measuresForm,
@@ -73,7 +74,7 @@ function MotionSummary({
     <div className="motion-summary">
       <div className="motion-title">
         <Activity size={16} />
-        {id === 0 ? "Knee" : "Elbow"} movement{" "}
+        {angleLabel(id)} movement{" "}
         <span>{tracking ? "Live" : "Waiting for view"}</span>
       </div>
       <div className="readings">
@@ -99,7 +100,7 @@ function MotionSummary({
       </div>
       <small>
         {!tracking
-          ? "Keep your full body in side view."
+          ? "Keep your full body in " + moves[id].view.toLowerCase() + " view."
           : summary
             ? "Compared with your first three measured reps."
             : "Learning your range from three clear camera reps."}
@@ -206,7 +207,7 @@ export function Session({
   // runCheckIn. The saved workout keeps its old limit until confirmation.
   const expired = left === 0 && stage !== "check";
   const active = stage === "go" || stage === "rest";
-  const measuring = item.id === 0 || tracksElbow(item.id);
+  const measuring = measuresForm(item.id) && familyOf(item.id) !== "raise";
   const currentSet = work.training
     ? work.training.length + Number(!count)
     : work.priorSets + index + 1;
@@ -594,7 +595,10 @@ export function Session({
       (deadline !== undefined && Date.now() >= deadline)
     )
       return;
-    if (source === "camera" && (item.id === 4 || item.id === 5)) {
+    if (
+      source === "camera" &&
+      (item.id === 4 || familyOf(item.id) === "raise")
+    ) {
       const time = performance.now();
       setFast(lastRep.current > 0 && time - lastRep.current < 1200);
       lastRep.current = time;
@@ -604,7 +608,7 @@ export function Session({
     }
     let reviewed = attempts;
     if (source === "camera" && measuresForm(item.id)) {
-      const nextTrial = {
+      const nextTrial: Trial = {
         id: item.id,
         set: currentSet,
         number: count + 1,
@@ -1014,7 +1018,8 @@ export function Session({
                 aria-live="polite"
                 lang={htmlLang(lang)}
               >
-                {correction || cue}
+                {correction ||
+                  (lang === "en-IN" && item.id >= 9 ? move.tip : cue)}
               </p>
             )}
             {stage === "ready" && (

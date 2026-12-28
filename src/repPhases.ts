@@ -1,4 +1,9 @@
-import { pulldownId, tracksElbow } from "./domain.ts";
+import {
+  ascendingAngle,
+  familyOf,
+  lowerFirst,
+  scored,
+} from "./movementProfiles.ts";
 import { bendPhase, maxFrameGapMs } from "./tracker.ts";
 
 export type PhaseSplit = {
@@ -103,7 +108,7 @@ function measure(
   startY: number | undefined,
   id: number,
 ) {
-  const down = id === 0 || id === 1;
+  const down = lowerFirst(id);
   const last = frames.length - 1;
   const total = Math.round(frames[last].at - frames[0].at);
   if (total < 250 || total > 15000) return;
@@ -124,7 +129,7 @@ function measure(
     holdMs: second - first,
     lowerMs: down ? first : total - second,
   };
-  const pixels = travel(frames, startY, down || id === pulldownId);
+  const pixels = travel(frames, startY, down || familyOf(id) === "pulldown");
   if (pixels !== undefined) split.travelPx = pixels;
   return split;
 }
@@ -133,11 +138,12 @@ function measure(
 // existing gates and time only the interval from leaving ready to returning.
 // The counter alone decides whether to issue a rep.
 export function phaseMeter(id: number) {
-  const down = id === 0 || id === 1;
-  const supported = id === 0 || id === 5 || tracksElbow(id);
-  // Normalize knee/elbow flexion and shoulder abduction to increasing depth.
+  const down = lowerFirst(id);
+  const supported = scored(id);
+  // The press and raise start at the smaller angle, unlike pulls and squats.
+  const normalize = (x: number) => (ascendingAngle(id) ? x : 180 - x);
   const effort = (depth: number) =>
-    id === 5 ? depth > 73 : bendPhase(id, 180 - depth) === "effort";
+    bendPhase(id, normalize(depth)) === "effort";
   const frames: Frame[] = [];
   let last = -Infinity,
     peak = 0;
@@ -170,12 +176,9 @@ export function phaseMeter(id: number) {
     // across a gap large enough to hide the whole turn.
     if (gap <= 0 || gap > maxFrameGapMs || (frames.length && gap > 250))
       reset();
-    const depth = id === 5 ? angle : 180 - angle;
+    const depth = normalize(angle);
     const frame = { depth, at: now, y };
-    if (
-      counterReady ??
-      (id === 5 ? angle < 35 : bendPhase(id, angle) === "ready")
-    ) {
+    if (counterReady ?? bendPhase(id, angle) === "ready") {
       if (frames.length && anchor && effort(frames[peak].depth)) {
         frames.push(frame);
         const split = measure(frames, peak, anchor.y, id);

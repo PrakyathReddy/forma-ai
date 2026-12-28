@@ -1,3 +1,5 @@
+import { moves } from "./domain.ts";
+
 // Used on both sides of /api/adjust. A model may suggest changes, but only
 // these exact, local replies can authorize the proposal that was just spoken.
 export type VoiceCommand =
@@ -158,6 +160,24 @@ const localRest = phrases(
     "ବିଶ୍ରାମ|ବିରତି|ବ୍ରେକ୍|ବିଶ୍ରାମ ଦରକାର|bisrama|bishrama|bisram|birati",
 );
 
+// Use the actual exercise names on the plan. This lets "stop doing
+// dumbbell hammer curls" change the movement without turning a subsequent
+// "stop" or report of discomfort into an adjustment.
+export const moveWords = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+const movementStop = new RegExp(
+  String.raw`\bstop (?:doing )?(?:the )?(?:` +
+    moves
+      .map(({ name }) => moveWords(name))
+      .sort((a, b) => b.length - a.length)
+      .join("|") +
+    String.raw`)(?:es|s)?\b`,
+  "gu",
+);
+
 export function voiceCommand(text: string): VoiceCommand | null {
   const words = text
     .normalize("NFKC")
@@ -174,10 +194,12 @@ export function voiceCommand(text: string): VoiceCommand | null {
     /\bstop (?:recording|listening|speaking|talking|the mic|hands free)\b|माइक बंद करो|बोलना बंद करो|మైక్ ఆపు|మైక్ ఆపండి|মাইক বন্ধ কর(?:ুন|ো)?|माईक बंद करा|माइक बंद करा|માઇક બંધ કરો|માઈક બંધ કરો|മൈക്ക് നിർത്തൂ|ਮਾਈਕ ਬੰਦ ਕਰੋ|ମାଇକ୍? ବନ୍ଦ କର(?:ନ୍ତୁ)?|ଚୁପ୍ ରୁହ(?:ନ୍ତୁ)?|chup ruha(?:ntu)?|(?:mic|mike) (?:bandh? kar[ao]|bondho koro)/gu,
     "mute",
   );
-  const targets = muted.replace(
-    /\bstop (?:doing )?(?:jump(?:ing|s)?|squats?|push ?ups?|lunges?|high knees|arm raises?|(?:standing )?(?:biceps? )?curls?|(?:t ?bar )?rows?|(?:lat )?pull ?downs?)\b/gu,
-    "",
-  );
+  const targets = muted
+    .replace(movementStop, "")
+    .replace(
+      /\bstop (?:doing )?(?:jump(?:ing|s)?|squats?|push ?ups?|lunges?|high knees|arm raises?|(?:standing )?(?:biceps? )?curls?|(?:t ?bar )?rows?|(?:lat )?pull ?downs?)\b/gu,
+      "",
+    );
   const unnegated = targets
     .replace(negatedControl, "")
     .replace(
@@ -195,7 +217,12 @@ export function voiceCommand(text: string): VoiceCommand | null {
     return "stop";
   if (mute.test(unnegated)) return "mute";
   if (unnegated !== targets) return "uncertain";
-  if (pause.test(words)) return "pause";
+  // "Pause Squat" is also an exercise name. Standalone pause still wins.
+  const controls = words.replace(
+    /\b(?:no|skip|avoid|remove|stop(?: doing)?) (?:the )?pause squats?\b/g,
+    "",
+  );
+  if (pause.test(controls)) return "pause";
   if (shortRest.test(command) || localRest.has(command)) return "rest";
 
   // A qualified answer ("okay, but skip squats") is a correction, never

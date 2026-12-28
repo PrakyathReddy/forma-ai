@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { handTestId } from "../src/domain.ts";
 import { phaseMeter } from "../src/repPhases.ts";
 
 // Angle streams with deliberately unequal phase lengths and an extra ready
@@ -146,7 +147,7 @@ test("withhold timing for sparse, interrupted, partial or unsupported motion", (
     bend.slice(1),
   ])
     assert.equal(trace(0, cycle).split, undefined);
-  for (const id of [2, 3, 4, 9, 10, -1]) {
+  for (const id of [2, 3, 4, handTestId, handTestId + 1, -1]) {
     const { frames } = trace(id);
     assert.ok(frames.every((f) => f.phase === "ready" && !f.split));
   }

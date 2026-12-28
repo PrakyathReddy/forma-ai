@@ -1,14 +1,29 @@
-import { curlId, pulldownId, tracksElbow } from "./domain.ts";
-import { angle, type Point } from "./tracker.ts";
+import {
+  ascendingAngle,
+  lowerFirst,
+  links,
+  familyOf,
+  scored,
+} from "./movementProfiles.ts";
+import type { Reference, Match } from "./repMatch.ts";
+import {
+  observedAngle,
+  secondaryMeasure,
+  type Observation,
+} from "./observations.ts";
+import { angle, bendPhase, type Point } from "./tracker.ts";
 import { phaseMeter, type LivePhase } from "./repPhases.ts";
 import type { CameraReading } from "./calibration.ts";
 import type { LiftCue } from "./liftCues.ts";
 import { replayBuffer, type Replay } from "./repReplay.ts";
 
-export const measuresForm = (id: number) =>
-  id === 0 || id === 5 || tracksElbow(id);
+export const measuresForm = scored;
+const hasDrift = (id: number) =>
+  ["curl", "pulldown", "row"].includes(familyOf(id));
 
 export type RepMetrics = {
+  observation?: Observation;
+  fullRange?: number;
   side?: "left" | "right";
   visibility?: number;
   replay?: Replay;
@@ -31,6 +46,10 @@ export type Trial = {
   set: number;
   number: number;
   metrics?: RepMetrics;
+  reference?: Reference;
+  establishing?: 1 | 2;
+  variable?: boolean;
+  match?: Match;
 };
 export type Plot = {
   phase: LivePhase;
@@ -39,7 +58,12 @@ export type Plot = {
   trace: { t: number; value: number }[];
 };
 
-type Sample = { degrees: number; lean?: number; visibility?: number };
+type Sample = {
+  other?: number;
+  degrees: number;
+  lean?: number;
+  visibility?: number;
+};
 const seen = (p?: Point) =>
   p &&
   (p.visibility ?? 0) >= 0.7 &&
@@ -64,7 +88,7 @@ export function controlMetrics(id: number, frames: Sample[]) {
   const start = frames[0].degrees,
     finish = frames.at(-1)!.degrees;
   const all = frames.map((f) => f.degrees);
-  const turn = id === 5 ? Math.max(...all) : Math.min(...all);
+  const turn = ascendingAngle(id) ? Math.max(...all) : Math.min(...all);
   const outbound = Math.abs(start - turn),
     inbound = Math.abs(finish - turn);
   const range = Math.max(outbound, inbound);
@@ -79,7 +103,7 @@ export function controlMetrics(id: number, frames: Sample[]) {
   }
   const path = Math.max(outbound + inbound, delta + Math.abs(finish - last));
   let drift: number | undefined;
-  if (id >= curlId) {
+  if (hasDrift(id)) {
     // A missing shoulder or hip invalidates this component for this rep.
     const lean = frames.flatMap((f) => (f.lean === undefined ? [] : [f.lean]));
     if (lean.length !== frames.length || !lean.every(Number.isFinite)) return;
@@ -101,11 +125,11 @@ export function priority(id: number, r: Omit<RepMetrics, "focus">): LiftCue {
   // Select one observable difference. These are filters for coaching noise,
   // not prescribed ROM, tempo or medical cut-offs.
   if (drift >= 12 && drift >= Math.max(endpoint, extra))
-    return id === curlId ? "elbow" : "torso";
+    return familyOf(id) === "curl" ? "elbow" : "torso";
   if (endpoint >= 12 && endpoint >= extra) return "return";
   if (extra >= 12) return "smooth";
   if (r.lowerMs < r.liftMs * 0.65 && r.liftMs - r.lowerMs >= 250)
-    return id === pulldownId ? "slowReturn" : "lower";
+    return familyOf(id) === "pulldown" ? "slowReturn" : "lower";
   return "repeat";
 }
 
@@ -124,7 +148,7 @@ function lean(id: number, p: Point[], shoulder: number) {
     hip = p[shoulder + 12],
     elbow = p[shoulder + 2];
   if (!seen(a) || !seen(hip) || apart(a, hip) < 15) return;
-  if (id === curlId) {
+  if (familyOf(id) === "curl") {
     if (!seen(elbow) || apart(a, elbow) < 10) return;
     // Keep the direction when the upper arm crosses the torso axis.
     const hx = hip.x - a.x,
@@ -183,7 +207,7 @@ export function formMeter(id: number) {
     last = t;
     let joint = reading.joint,
       measured = reading.measuredDeg ?? reading.angleDeg;
-    if (id === 5) {
+    if (familyOf(id) === "raise") {
       // One shoulder for the entire trace. Both must pass the counter.
       const confidence = (i: number) => {
         const link = [points[i], points[i + 2], points[i + 12]];
@@ -193,7 +217,8 @@ export function formMeter(id: number) {
           ? Math.min(...link.map((p) => p.visibility ?? 0))
           : 0;
       };
-      joint = side ?? (confidence(12) > confidence(11) ? 12 : 11);
+      joint =
+        side ?? reading.joint ?? (confidence(12) > confidence(11) ? 12 : 11);
       const a = points[joint + 12],
         b = points[joint],
         c = points[joint + 2];
@@ -207,20 +232,15 @@ export function formMeter(id: number) {
       measured < 0 ||
       measured > 180 ||
       (side !== undefined && side !== joint) ||
-      !(
-        id === 5
-          ? [joint, joint + 2, joint + 12]
-          : [joint, joint + 2, joint + 4]
-      ).every((i) => seen(points[i]))
+      !links(id, joint).every((i) => seen(points[i]))
     ) {
       reset();
       return {};
     }
     side = joint;
     const degrees = Math.round(measured);
-    const travel = points[id === 0 || id === 1 ? joint : joint + 4];
-    const neutral =
-      reading.counterReady ?? (id === 5 ? measured < 35 : measured > 154);
+    const travel = points[lowerFirst(id) ? joint : joint + 4];
+    const neutral = reading.counterReady ?? bendPhase(id, measured) === "ready";
     const clip = replay.frame(points, joint, degrees, neutral, t, reading.rep);
     // A momentary loss of scale invalidates travel for the whole rep, even
     // when the camera regains a reference before the counter confirms.
@@ -234,14 +254,14 @@ export function formMeter(id: number) {
       neutral,
     );
     const current: Sample = {
+      other: observedAngle(id, points, joint),
       degrees,
       visibility: Math.min(
-        ...(id === 5
-          ? [joint, joint + 2, joint + 12]
-          : [joint, joint + 2, joint + 4, ...(id >= curlId ? [joint + 12] : [])]
-        ).map((i) => points[i]?.visibility ?? 0),
+        ...[...links(id, joint), ...(hasDrift(id) ? [joint + 12] : [])].map(
+          (i) => points[i]?.visibility ?? 0,
+        ),
       ),
-      lean: id >= curlId ? lean(id, points, joint) : undefined,
+      lean: hasDrift(id) ? lean(id, points, joint) : undefined,
     };
     if (!neutral && anchor) {
       if (returning || cycle.length === 0) cycle = [anchor];
@@ -267,6 +287,7 @@ export function formMeter(id: number) {
     const visibility = check
       ? Math.round(100 * Math.min(...cycle.map((f) => f.visibility ?? 0)))
       : undefined;
+    const observation = secondaryMeasure(id, cycle, check?.drift);
     cycle = [];
     returning = false;
     if (!split || !check) return { plot };
@@ -284,6 +305,8 @@ export function formMeter(id: number) {
       plot,
       metrics: {
         ...details,
+        observation,
+        fullRange: reading.sample?.rangeDeg,
         visibility,
         side: joint % 2 ? "left" : "right",
         focus: priority(id, details),

@@ -30,17 +30,20 @@ import "./progress.css";
 
 // Broad exercise targets only. Two regions may share one rep. Never infer
 // muscle recruitment, fatigue or force from a movement name or count.
-const targets: Region[][] = [
-  ["quads", "glutes"],
-  ["chest", "triceps"],
-  ["calves", "shoulders"],
-  ["quads"],
-  ["glutes", "quads"],
-  ["shoulders"],
-  ["biceps"],
-  ["back"],
-  ["back"],
-];
+const regionsByFamily: Record<(typeof moves)[number]["family"], Region[]> = {
+  squat: ["quads", "glutes"],
+  pushup: ["chest", "triceps"],
+  jack: ["calves", "shoulders"],
+  march: ["quads"],
+  lunge: ["glutes", "quads"],
+  raise: ["shoulders"],
+  curl: ["biceps"],
+  row: ["back"],
+  pulldown: ["back"],
+  press: ["shoulders", "triceps"],
+  hinge: ["glutes"],
+};
+const targets = moves.map((m) => regionsByFamily[m.family]);
 const ranges = [
   [28, "4 weeks"],
   [90, "90 days"],

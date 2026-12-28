@@ -1,5 +1,6 @@
-import { moves, pulldownId, rowId, tracksElbow } from "./domain.ts";
-import type { Point } from "./tracker.ts";
+import { familyOf, links } from "./movementProfiles.ts";
+import { moves, tracksElbow } from "./domain.ts";
+import { strictTracking, type Point } from "./tracker.ts";
 
 export type FrameIssue =
   | "empty"
@@ -21,6 +22,7 @@ export function framingIssue(
   points: Point[],
   width: number,
   height: number,
+  standingTrunk?: number,
 ): FrameIssue | null {
   if (
     !Number.isInteger(id) ||
@@ -32,12 +34,15 @@ export function framingIssue(
     height <= 0
   )
     return "empty";
+  const family = familyOf(id);
+  const strict = strictTracking(id);
   const short = Math.min(width, height);
   function confidence(i: number) {
     const p = points[i];
     if (!p || !(p.x >= 0 && p.y >= 0 && p.x <= width && p.y <= height))
       return 0;
-    const v = p.visibility ?? (id === 0 || tracksElbow(id) ? 0 : 1);
+    const v =
+      p.visibility ?? (strict || family === "squat" || tracksElbow(id) ? 0 : 1);
     return Number.isFinite(v) && v <= 1 ? v : 0;
   }
   if (!points.some((_, i) => confidence(i) > 0.55)) return "empty";
@@ -51,11 +56,18 @@ export function framingIssue(
   // views alone and avoid guessing orientation from a single visible side.
   // A plank can project to a very short torso. For presses use the
   // working arm, not an upright person's shoulder-to-hip proportions.
-  if (id !== 1 && torso.every(seen)) {
+  if ((strict || family !== "pushup") && torso.every(seen)) {
     const trunk = (distance(11, 23) + distance(12, 24)) / 2;
     if (trunk < Math.max(10, 0.075 * short)) return "closer";
-    const shoulders = Math.abs(points[11].x - points[12].x) / trunk;
-    const hips = Math.abs(points[23].x - points[24].x) / trunk;
+    const viewScale =
+      strict &&
+      family === "squat" &&
+      standingTrunk &&
+      standingTrunk <= 1.5 * trunk
+        ? standingTrunk
+        : trunk;
+    const shoulders = Math.abs(points[11].x - points[12].x) / viewScale;
+    const hips = Math.abs(points[23].x - points[24].x) / viewScale;
     if (!side && shoulders < 0.22 && hips < 0.18) return "front";
     if (
       side &&
@@ -80,22 +92,42 @@ export function framingIssue(
   if (side) {
     // Squats, presses and curls use the stricter visibility and link length
     // requirements of motionTracker. Lunges use phase() directly.
-    const first = tracksElbow(id) ? 11 : 23;
-    const usable = id === 4 ? seen : (i: number) => confidence(i) >= 0.7;
+    const first = tracksElbow(id) || family === "hinge" ? 11 : 23;
+    const usable =
+      family === "lunge" ? seen : (i: number) => confidence(i) >= 0.7;
     let problem: FrameIssue = tracksElbow(id) ? "arms" : "legs";
     for (const a of [first, first + 1]) {
-      const chain = [a, a + 2, a + 4];
+      const chain = links(id, a);
       if (!chain.every(usable)) continue;
-      if (id === rowId || id === pulldownId) {
+      const near = distance(chain[0], chain[1]),
+        far = distance(chain[1], chain[2]);
+      if (
+        family === "row" ||
+        family === "pulldown" ||
+        (strict && (family === "pushup" || family === "curl"))
+      ) {
         chain.push(a + 12);
-        if (id === pulldownId) chain.push(a + 14);
+        const knee = family === "pulldown" || (strict && family === "row");
+        if (knee) chain.push(a + 14);
+        if (strict && family === "pushup") {
+          if (!usable(a + 16)) {
+            problem = "feet";
+            continue;
+          }
+          chain.push(a + 16);
+        }
         if (!chain.every(usable)) {
-          problem = id === rowId ? "upper" : "knees";
+          problem = knee ? "knees" : "upper";
           continue;
         }
+      } else if (family === "hinge" || (strict && family === "squat")) {
+        const extra = family === "hinge" ? a + 16 : a - 12;
+        if (!usable(extra)) {
+          problem = family === "hinge" ? "legs" : "upper";
+          continue;
+        }
+        chain.push(extra);
       }
-      const near = distance(a, a + 2),
-        far = distance(a + 2, a + 4);
       if (Math.min(near, far) < 10 || near + far < short * 0.11) {
         problem = "closer";
         continue;
@@ -107,15 +139,19 @@ export function framingIssue(
     return problem;
   }
 
-  if (id === 3) {
+  if (family === "march") {
     if (![11, 12].every(seen)) return "upper";
     if (![23, 24, 25, 26].every(seen)) return "knees";
     return edges([...torso, 25, 26]);
   }
   const upper = [...torso, 13, 14];
-  if (!upper.every(seen)) return "upper";
-  if (id === 2 && ![27, 28].every(seen)) return "feet";
-  const edge = edges(id === 2 ? [...upper, 27, 28] : upper);
+  if (!upper.every(strict ? (i) => confidence(i) >= 0.7 : seen)) return "upper";
+  if (strict) {
+    if (![15, 16].every((i) => confidence(i) >= 0.7)) return "arms";
+    upper.push(15, 16);
+  }
+  if (family === "jack" && ![27, 28].every(seen)) return "feet";
+  const edge = edges(family === "jack" ? [...upper, 27, 28] : upper);
   if (edge) return edge;
 
   // Reserve room for the elbows to swing out, or up during a jack.
@@ -123,9 +159,17 @@ export function framingIssue(
   if (arm < Math.max(10, short * 0.035)) return "closer";
   const left = Math.min(points[11].x, points[12].x);
   const right = Math.max(points[11].x, points[12].x);
-  if (right - left + arm * 2 > width) return "back";
-  if (Math.min(left, width - right) < arm * 0.9) return "center";
-  if (id === 2 && Math.min(points[11].y, points[12].y) < arm * 0.8)
+  const extension = strict ? (distance(13, 15) + distance(14, 16)) / 2 : 0;
+  if (strict && extension < 10) return "closer";
+  const reach = family === "raise" ? arm + extension : arm;
+  if (right - left + reach * 2 > width) return "back";
+  if (Math.min(left, width - right) < reach * 0.9) return "center";
+  if (
+    family === "press" &&
+    Math.min(points[11].y, points[12].y) < (arm + extension) * 1.05
+  )
+    return "back";
+  if (family === "jack" && Math.min(points[11].y, points[12].y) < arm * 0.8)
     return "back";
   return null;
 }

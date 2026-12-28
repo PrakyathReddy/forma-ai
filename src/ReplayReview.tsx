@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { Layers2, Pause, Play, ScanLine, StepForward } from "lucide-react";
-import { moves, curlId, pulldownId } from "./domain";
+import { moves } from "./domain";
+import {
+  angleLabel,
+  markerLabel,
+  familyOf,
+  lowerFirst,
+  links as measuredLinks,
+} from "./movementProfiles";
+import { anchorJoint } from "./repReplay";
 import type { Trial, RepMetrics } from "./formMetrics";
 import {
   compareReps,
@@ -47,12 +55,13 @@ function focusTime(id: number, metrics: RepMetrics, other?: Replay) {
   return most.ms;
 }
 function phase(id: number, r: RepMetrics, ms: number) {
-  const down = id === 0 || id === 1;
+  const down = lowerFirst(id);
   const start = firstPhase(id, r);
   if (ms >= duration(r)) return "Finish";
-  if (ms < start) return down ? "Lower" : id === pulldownId ? "Pull" : "Lift";
+  if (ms < start)
+    return down ? "Lower" : familyOf(id) === "pulldown" ? "Pull" : "Lift";
   if (ms < start + r.holdMs) return "Hold";
-  return down ? "Lift" : id === pulldownId ? "Return" : "Lower";
+  return down ? "Lift" : familyOf(id) === "pulldown" ? "Return" : "Lower";
 }
 
 // Align the initial planted wrist, ankle, hip or shoulder by translation.
@@ -64,7 +73,7 @@ function scene(
   mirror: boolean,
 ) {
   const j = clip.joint;
-  const root = id === 0 || id === 1 ? j + 4 : id === curlId ? j : j + 12;
+  const root = anchorJoint(id, j);
   const origin = (c: Replay) =>
     c.frames[0].points[root] ?? c.frames[0].points[j]!;
   const translate = (c: Replay, p: XY) => ({
@@ -84,7 +93,7 @@ function scene(
     w = Math.max(...xs) - x,
     h = Math.max(...ys) - y;
   const scale = Math.min(
-    (id === 1 || id === 5 ? 258 : 275) / Math.max(w, 1),
+    (["pushup", "raise"].includes(familyOf(id)) ? 258 : 275) / Math.max(w, 1),
     192 / Math.max(h, 1),
   );
   return (c: Replay, p: XY) => {
@@ -95,7 +104,7 @@ function scene(
     };
   };
 }
-const inCrop = (id: number, k: number) => id === 0 || id === 1 || k < 25;
+const inCrop = (id: number, k: number) => lowerFirst(id) || k < 25;
 function Pose({
   clip,
   project,
@@ -109,10 +118,9 @@ function Pose({
   frame: ReplayFrame;
   ghost?: boolean;
 }) {
-  const joint = clip.joint,
-    pivot = id === 5 ? joint : joint + 2;
-  const active =
-    id === 5 ? [joint + 12, joint, joint + 2] : [joint, joint + 2, joint + 4];
+  const joint = clip.joint;
+  const active = measuredLinks(id, joint);
+  const pivot = active[1];
   const focus = movingJoint(id, joint);
   const line = useMemo(() => {
     let d = "",
@@ -344,7 +352,7 @@ function Player({
       document.removeEventListener("visibilitychange", pause);
     };
   }, [playing, speed, limit]);
-  const joint = id === 0 ? "Knee" : id === 5 ? "Shoulder" : "Elbow";
+  const joint = angleLabel(id);
   return (
     <>
       <div className="rep-stage">
@@ -475,7 +483,7 @@ function Player({
           : previous && !change
             ? "Single rep. The previous rep or camera view couldn’t be matched."
             : "Drag the graph to inspect the motion."}{" "}
-        {id === 0 ? "Hip" : id === 1 ? "Shoulder" : "Wrist"} trail ·{" "}
+        {markerLabel(id)} trail ·{" "}
         {illustration ? "Guide animation" : "On device, no video saved"}.
       </div>
     </>

@@ -1,5 +1,6 @@
 // Optional local video replay. The page receives video bytes via Playwright
 // in an isolated context. No physical devices, Sarvam calls or saved frames.
+import { moves } from "../src/domain.ts";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium } from "@playwright/test";
@@ -14,8 +15,28 @@ import {
 } from "./score-movement.mjs";
 
 const [move, file, begin, finish, expected] = process.argv.slice(2);
-const calibrated = move === "--calibration";
-const benchmark = move === "--benchmark" || calibrated;
+// A small overlapping panel of legacy clips with equipment named in their
+// source notes. Never pool these second passes into the 43-clip benchmark.
+const variantProfiles = {
+  sq02: "kettlebell-goblet-squat",
+  sq03: "dumbbell-front-squat",
+  sq10: "front-squat",
+  w145: "barbell-squat",
+  // Original zero-rep clips include stationary planks and one-arm raises.
+  c1: "wide-push-up",
+  c2: "diamond-push-ups",
+  c3: "dumbbell-close-grip-push-up",
+  r1: "band-lateral-raise",
+};
+const selected = moves.find((m) => m.slug === move)?.slug;
+const variants = move === "--variants";
+if (variants)
+  assert.ok(
+    file && !begin,
+    "Use --variants CLIPS_DIR with the original benchmark files.",
+  );
+const calibrated = move === "--calibration" || variants || !!selected;
+const benchmark = move === "--benchmark" || (calibrated && !selected);
 const fixture = (name) =>
   new URL("./fixtures/" + name + ".json", import.meta.url);
 const loadJSON = async (path) => JSON.parse(await readFile(path, "utf8"));
@@ -50,16 +71,20 @@ if (benchmark && !file) {
   const start = Number(begin ?? 0),
     end = finish === undefined ? Infinity : Number(finish);
   assert.ok(
-    (benchmark || exercises.includes(move)) &&
+    (benchmark || selected || exercises.includes(move)) &&
       file &&
       (benchmark || Number.isFinite(start)) &&
       (benchmark || (start >= 0 && end > start)),
-    "Usage: npm run test:video -- squat|pushup|jack|knee|lunge|raise local-file.mp4 [startSeconds endSeconds expectedReps] or npm run test:benchmark -- CLIPS_DIR [manifest.json]",
+    "Usage: npm run test:video -- profile-slug|squat|pushup|jack|knee|lunge|raise local-file.mp4 [startSeconds endSeconds expectedReps] or npm run test:benchmark -- CLIPS_DIR [manifest.json]",
   );
-  const clips = benchmark
+  let clips = benchmark
     ? await loadJSON(begin ?? fixture("movement"))
     : [{ move, file }];
   if (benchmark) validateClips(clips);
+  if (variants) {
+    clips = clips.filter((c) => Object.hasOwn(variantProfiles, c.id));
+    assert.equal(clips.length, Object.keys(variantProfiles).length);
+  }
   const outputs = [];
   const hashes = new Set();
   const browser = await chromium.launch({
@@ -91,8 +116,13 @@ if (benchmark && !file) {
       });
       await page.goto(app.href);
       assert.equal(new URL(page.url()).origin, app.origin);
+      const profile = variants ? variantProfiles[clip.id] : selected;
+      const exerciseId = profile
+        ? moves.findIndex((m) => m.slug === profile)
+        : exercises.indexOf(clip.move);
+      assert.ok(exerciseId >= 0);
       const stats = await page.evaluate(
-        async ({ exerciseId, start, end, fps, calibrated }) => {
+        async ({ exerciseId, start, end, fps, calibrated, profile }) => {
           const { motionTracker } = await import("/src/motion.ts");
           const { FilesetResolver, PoseLandmarker } =
             await import("/node_modules/@mediapipe/tasks-vision/vision_bundle.mjs");
@@ -119,6 +149,12 @@ if (benchmark && !file) {
                 exerciseId,
               )
             : motionTracker(exerciseId);
+          const meter = profile
+            ? (await import("/src/formMetrics.ts")).formMeter(exerciseId)
+            : undefined;
+          let formScored = 0;
+          const blockedFrames = {};
+          const measurements = [];
           const pose = await PoseLandmarker.createFromOptions(
             await FilesetResolver.forVisionTasks("/wasm"),
             {
@@ -161,6 +197,39 @@ if (benchmark && !file) {
               frames++;
               if (calibrated ? reading.status !== "ready" : !reading.available)
                 missing++;
+              if (profile && reading.status !== "ready") {
+                blockedFrames[reading.status] =
+                  (blockedFrames[reading.status] ?? 0) + 1;
+              }
+              const metrics = meter?.frame(
+                points,
+                reading,
+                t * 1000,
+                canvas.height,
+              ).metrics;
+              if (metrics) {
+                formScored++;
+                const {
+                  side,
+                  liftMs,
+                  holdMs,
+                  lowerMs,
+                  score,
+                  visibility,
+                  fullRange,
+                  range,
+                } = metrics;
+                measurements.push({
+                  rep: times.length + 1,
+                  side,
+                  liftMs,
+                  holdMs,
+                  lowerMs,
+                  pathScore: score,
+                  visibility,
+                  arcDeg: fullRange ?? range,
+                });
+              }
               if (reading.rep) times.push(+t.toFixed(2));
               if (reading.sample) measured++;
             }
@@ -169,6 +238,9 @@ if (benchmark && !file) {
             URL.revokeObjectURL(url);
           }
           return {
+            ...(profile
+              ? { profile, formScored, blockedFrames, measurements }
+              : {}),
             reps: times.length,
             measured,
             frames,
@@ -178,7 +250,8 @@ if (benchmark && !file) {
           };
         },
         {
-          exerciseId: exercises.indexOf(clip.move),
+          exerciseId,
+          profile,
           start: benchmark ? 0 : start,
           end: benchmark || !Number.isFinite(end) ? null : end,
           fps: sampleRate,
@@ -212,21 +285,23 @@ if (benchmark && !file) {
           result.missed.length,
           "extra",
           result.extra.length,
+          ...(profile ? [profile, "scored", stats.formScored] : []),
         );
       }
     }
     if (benchmark) {
-      console.log(
-        JSON.stringify(
-          scoreReplay(clips, {
-            browser: browser.version(),
-            sampleRate,
-            clips: outputs,
-          }),
-          null,
-          2,
-        ),
-      );
+      const report = scoreReplay(clips, {
+        browser: browser.version(),
+        sampleRate,
+        clips: outputs,
+      });
+      if (variants)
+        report.variants = outputs.map(({ id, profile, formScored }) => ({
+          id,
+          profile,
+          formScored,
+        }));
+      console.log(JSON.stringify(report, null, 2));
     }
   } finally {
     await browser.close();

@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { coachInput, completion, coachReply } from "../coach.mjs";
+import {
+  coachInput,
+  completion,
+  coachReply,
+  excludeMovements,
+  explicitConstraints,
+} from "../coach.mjs";
 import { initial, languages, moves } from "../src/domain.ts";
 import { buildBackup, durationSeconds } from "../src/backup.ts";
 
@@ -314,4 +320,76 @@ test("return check-in respects prior reps and the approved cue even with a rewri
   assert.match(output.reply, /7 reps are saved/);
   assert.match(output.reply, /completed this routine 2 times/);
   assert.doesNotMatch(output.reply, /missed/);
+});
+
+test("new strength equipment remains opt-in, explicit restrictions cover all variations, and kg stays local", () => {
+  const weighted = moves.findIndex(
+    (m) => m.slug === "kettlebell-romanian-deadlift",
+  );
+  const push = moves.findIndex((m) => m.slug === "diamond-push-ups");
+  const plan = {
+    title: "Custom",
+    rounds: 1,
+    items: [
+      { id: weighted, reps: 8, kg: 12.25 },
+      { id: push, reps: 9 },
+    ],
+  };
+  const prompt = completion(coachInput({ ...request, plan }));
+  const messages = JSON.stringify(prompt.messages);
+  assert.ok(messages.includes(moves[weighted].name));
+  assert.ok(!messages.includes("12.25"));
+  const generated = coach(
+    { kind: "normal", plan },
+    { text: "Make a new workout" },
+  );
+  assert.deepEqual(generated.plan.items, [{ id: push, reps: 9 }]);
+  const bodyweight = coach(
+    { kind: "backup", limits: { noEquipment: true } },
+    { plan, text: "Shorten my workout" },
+  );
+  assert.deepEqual(bodyweight.plan.items, [{ id: push, reps: 9 }]);
+  const filtered = coach({ kind: "backup" }, { plan, text: "no push ups" });
+  assert.deepEqual(filtered.plan.items, [{ id: weighted, reps: 8 }]);
+  assert.equal(
+    coach({ kind: "normal", plan }, { text: "standing only" }).kind,
+    "clarify",
+  );
+});
+
+test("explicit gear, family and individual variant exclusions are distinct even if omitted by the model", () => {
+  const find = (slug) => moves.findIndex((m) => m.slug === slug);
+  const ids = [
+    "dumbbell-squat",
+    "band-curl",
+    "lat-pulldown",
+    "band-seated-pulldown",
+  ].map(find);
+  const plan = {
+    title: "Mixed equipment",
+    rounds: 1,
+    items: ids.map((id) => ({ id, reps: 4 })),
+  };
+  const backup = (text) =>
+    coach({ kind: "backup" }, { plan, text }).plan.items.map((x) => x.id);
+  assert.deepEqual(backup("no machines"), [ids[0], ids[1], ids[3]]);
+  assert.deepEqual(backup("no dumbbells"), ids.slice(1));
+  assert.deepEqual(backup("no more squats"), ids.slice(1));
+  assert.deepEqual(backup("no band curls"), [ids[0], ids[2], ids[3]]);
+  assert.deepEqual(backup("no bands"), [ids[0], ids[2]]);
+  const changes = {};
+  excludeMovements("no Romanian deadlifts", changes);
+  assert.deepEqual(
+    changes.avoid,
+    moves.flatMap((m, i) => (m.slug.includes("romanian-deadlift") ? [i] : [])),
+  );
+  const rows = {};
+  excludeMovements("no barbell rows", rows);
+  assert.deepEqual(
+    rows.avoid,
+    moves.flatMap((m, i) =>
+      m.gear === "Barbell" && m.family === "row" ? [i] : [],
+    ),
+  );
+  assert.equal(explicitConstraints("no more weights").noEquipment, true);
 });

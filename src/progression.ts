@@ -72,6 +72,12 @@ function evaluate(item: SetItem, rounds: number, history: Log[]): Decision {
   const hasCamera = rows.some((s) => s.camera > 0);
   let evidence = "Based on logged effort only.";
   if (hasCamera) {
+    // New variants have replay coverage, but no independent field validation.
+    // Do not turn a beta score or a missed rep into a higher load or rep target.
+    if (id >= 9)
+      return hold(
+        "Camera scoring is in beta for this exercise. Review the set before changing targets.",
+      );
     if (rows.some((s) => !usableForm(s)))
       return hold(
         "Camera coverage is insufficient for a consistent comparison.",

@@ -6,7 +6,7 @@ test("validated exercises and rep limits", () => {
   assert.ok(validPlan(initial));
   for (const items of [
     [],
-    [{ id: 42, reps: 10 }],
+    [{ id: moves.length, reps: 10 }],
     [{ id: 1, reps: 45 }],
     [{ id: 1, reps: 0 }],
     [initial.items[0], initial.items[0]],

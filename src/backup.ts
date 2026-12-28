@@ -1,4 +1,11 @@
-import { moves, standingMove, validPlan, type Plan } from "./domain.ts";
+import {
+  moves,
+  standingMove,
+  needsEquipment,
+  validPlan,
+  type SetItem,
+  type Plan,
+} from "./domain.ts";
 
 export type Limits = {
   seconds: number;
@@ -6,6 +13,40 @@ export type Limits = {
   standing: boolean;
   avoid: number[];
 };
+
+// Keep voice exclusions and manual filters in the same persistent id space.
+export const equipmentIds = moves.flatMap((_, id) =>
+  needsEquipment(id) ? [id] : [],
+);
+export const bodyweightOnly = (limits: Limits) =>
+  equipmentIds.every((id) => limits.avoid.includes(id));
+
+// A lateral raise or a curl can still be done without the optional load.
+// Never copy that target into a bodyweight-only finish.
+export function applyLoadLimit(item: SetItem, limits: Limits): SetItem {
+  if (item.kg !== undefined && bodyweightOnly(limits))
+    return { id: item.id, reps: item.reps };
+  return item;
+}
+
+// The server sees ids and reps only. Recover a previously chosen weight on
+// this device, exclusively on the same movement in an adapted backup.
+export function restoreBackupTargets(
+  base: Plan,
+  adapted: Plan,
+  limits: Limits,
+): Plan {
+  return {
+    ...adapted,
+    items: adapted.items.map(({ id, reps }) => {
+      const kg = base.items.find((x) => x.id === id)?.kg;
+      return applyLoadLimit(
+        kg === undefined ? { id, reps } : { id, reps, kg },
+        limits,
+      );
+    }),
+  };
+}
 
 export function validLimits(x: unknown): x is Limits {
   if (!x || typeof x !== "object") return false;
@@ -37,8 +78,14 @@ export function buildBackup(base: Plan, limits: Limits): Plan | null {
     !(quiet && (id === 2 || id === 3)) &&
     (!standing || standingMove(id));
 
-  const items = base.items.filter(({ id }) => allowed(id));
-  if (items.length === base.items.length && durationSeconds(base) <= seconds)
+  const items = base.items
+    .filter(({ id }) => allowed(id))
+    .map((item) => applyLoadLimit(item, limits));
+  if (
+    items.length === base.items.length &&
+    items.every((item, i) => item === base.items[i]) &&
+    durationSeconds(base) <= seconds
+  )
     return base;
 
   const plan: Plan = {

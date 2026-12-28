@@ -4,7 +4,8 @@ import { calibratedTracker, type Alignment } from "./calibration";
 import { framingSpeech } from "./framingCopy";
 import { poseOverlay } from "./poseOverlay";
 import { maxFrameGapMs, type Point } from "./tracker";
-import { curlId, handTestId, moves, type Lang } from "./domain";
+import { familyOf, angleLabel } from "./movementProfiles";
+import { handTestId, moves, type Lang } from "./domain";
 import { HeightScale } from "./HeightScale";
 import { createHeightCheck, createScaleGuard } from "./heightCheck";
 import type { Comparison } from "./repInsights";
@@ -385,7 +386,7 @@ export function Camera({
                   scale.current === undefined || status === "ok",
                 );
                 const overlay =
-                  move === 5 && result.plot
+                  familyOf(move) === "raise" && result.plot
                     ? {
                         ...frame,
                         joint: result.plot.joint,
@@ -414,7 +415,7 @@ export function Camera({
                   ? frame.status === "empty"
                     ? moves[move].view + " view · Step fully into frame"
                     : hint
-                  : move === curlId &&
+                  : familyOf(move) === "curl" &&
                       frame.joint !== undefined &&
                       (pts[frame.joint + 12]?.visibility ?? 0) < 0.7
                     ? "Show your near hip for a score"
@@ -422,7 +423,7 @@ export function Camera({
                       (frame.angleDeg == null
                         ? ""
                         : " · " +
-                          (move === 0 ? "Knee" : "Elbow") +
+                          angleLabel(move) +
                           " ~" +
                           frame.angleDeg +
                           "°"),

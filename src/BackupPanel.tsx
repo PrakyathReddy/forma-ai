@@ -25,6 +25,7 @@ import {
 } from "./memory";
 import { preview, quiet, speak } from "./voice";
 import { Photo } from "./Photo";
+import { MoveSearch, matchesMove } from "./cameraPicker";
 
 export function PlanVoice({ plan, lang }: { plan: Plan; lang: Lang }) {
   const [text, setText] = useState(""),
@@ -221,6 +222,7 @@ export function BackupEditor({
   forget: () => void;
   adapt: (choice: Backup) => void;
 }) {
+  const [query, search] = useState("");
   const [base, setBase] = useState(draft.base);
   const [cue, setCue] = useState(draft.cue);
   const [limits, setLimits] = useState<Limits>(draft.limits);
@@ -298,23 +300,34 @@ export function BackupEditor({
           Exercises to avoid
           {limits.avoid.length ? " (" + limits.avoid.length + ")" : ""}
         </summary>
-        <div>
-          {moves.map((m, id) => (
-            <label key={id}>
-              <input
-                type="checkbox"
-                checked={limits.avoid.includes(id)}
-                onChange={(e) =>
-                  change({
-                    avoid: e.target.checked
-                      ? [...limits.avoid, id]
-                      : limits.avoid.filter((n) => n !== id),
-                  })
-                }
-              />
-              {m.name}
-            </label>
-          ))}
+        <MoveSearch
+          label="Find exercises to avoid"
+          value={query}
+          onChange={search}
+        />
+        <div className="move-exclusions" key={query}>
+          {!moves.some((_, id) => matchesMove(id, query)) && (
+            <small>No exercises match.</small>
+          )}
+          {moves.map(
+            (m, id) =>
+              matchesMove(id, query) && (
+                <label key={id}>
+                  <input
+                    type="checkbox"
+                    checked={limits.avoid.includes(id)}
+                    onChange={(e) =>
+                      change({
+                        avoid: e.target.checked
+                          ? [...limits.avoid, id]
+                          : limits.avoid.filter((n) => n !== id),
+                      })
+                    }
+                  />
+                  {m.name}
+                </label>
+              ),
+          )}
         </div>
       </details>
       {plan && choice ? (

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { moves, pulldownId } from "../src/domain.ts";
 import { readFileSync } from "node:fs";
 import {
   compareReps,
@@ -8,9 +9,29 @@ import {
   summarizeClips,
 } from "./score-movement.mjs";
 
+const fixture = (file) =>
+  JSON.parse(readFileSync(new URL("./fixtures/" + file, import.meta.url), "utf8"));
+
+test("beta replays use eight original recordings, independently of the 43-clip totals", () => {
+  const replay = fixture("variants.json");
+  const ids = new Set(replay.clips.map(c => c.id));
+  const labels = fixture("movement.json").filter(c => ids.has(c.id));
+  const {total, controls} = scoreReplay(labels, replay);
+  assert.equal(controls.clips, 4);
+  assert.equal(total.clips, 8);
+  assert.equal(total.expected, 17);
+  assert.equal(total.matched, 15);
+  assert.equal(total.missed, 2);
+  assert.equal(total.extra, 0);
+  for (const c of replay.clips) {
+    const id = moves.findIndex(m => m.slug === c.profile);
+    assert.ok(id > pulldownId);
+    assert.equal(moves[id].family, c.move);
+    assert.equal(c.formScored, c.times.length);
+  }
+});
+
 test("published replays match the documented counts and exact recordings", () => {
-  const fixture = (file) =>
-    JSON.parse(readFileSync(new URL("./fixtures/" + file, import.meta.url), "utf8"));
   const labels = fixture("movement.json");
   const observations = fixture("observations.json");
   const { total, positive, controls } = scoreReplay(labels, observations);

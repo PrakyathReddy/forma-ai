@@ -12,6 +12,8 @@ import {
   parseCatalogue,
   skinClip,
 } from "../src/libraryData.ts";
+import { scored } from "../src/movementProfiles.ts";
+import { studies } from "../src/study3d.ts";
 import { figure } from "../src/study3d/geometry.ts";
 const assets = new URL("../public/library/", import.meta.url);
 function unpack(name) {
@@ -48,6 +50,22 @@ test("Illustrations carry both MIT notices and a single reachable pack for each 
       assert(speech.length > 8 && speech.length <= 650);
     }
   }
+});
+test("All 53 camera profiles map to a unique guide, including all 50 scored movements", () => {
+  const camera = book.entries.filter((e) => e.camera !== undefined);
+  assert.equal(camera.length, 53);
+  assert.equal(camera.filter((e) => scored(e.camera)).length, 50);
+  assert.deepEqual(
+    camera.map((e) => e.id),
+    moves.map((m) => m.slug),
+  );
+  assert.equal(new Set(camera.map((e) => e.id)).size, moves.length);
+  for (const e of camera.slice(studies.length)) {
+    assert.ok(book.motions[e.id], e.id);
+    assert.equal(e.name, moves[e.camera].name);
+  }
+  assert.equal(camera.filter((e) => e.id.includes("swim")).length, 0);
+  assert.equal(camera.filter((e) => e.id.includes("isometric")).length, 0);
 });
 test("Catalogue filters never infer camera eligibility from a similar exercise name", () => {
   const list = (q = "", m = "", g = "", camera = false) =>

@@ -1,11 +1,18 @@
 import { ledgerMatches, type SetLog } from "./training.ts";
 import {
+  applyLoadLimit,
   buildBackup,
   durationSeconds,
   validLimits,
   type Limits,
 } from "./backup.ts";
-import { moves, standingMove, validPlan, type Plan } from "./domain.ts";
+import {
+  maxPlanItems,
+  moves,
+  standingMove,
+  validPlan,
+  type Plan,
+} from "./domain.ts";
 import { validExerciseReps, type Backup, type Log } from "./memory.ts";
 
 // Only the approved plan and progress go to storage. Camera samples, audio,
@@ -124,8 +131,8 @@ export function recover(value: unknown, logs: Log[]): Workout | null {
       (w.pendingAt === undefined || w.count !== 0 || w.rest !== 0)) ||
     w.count >= exercise(w).reps ||
     w.rest > 30 ||
-    w.priorSets + w.index > moves.length * 4 ||
-    totalReps(w) > moves.length * 4 * 30 ||
+    w.priorSets + w.index > maxPlanItems * 4 ||
+    totalReps(w) > maxPlanItems * 4 * 30 ||
     (!w.adapted && (w.banked || w.priorSets)) ||
     w.camera > totalReps(w)
   )
@@ -216,7 +223,10 @@ export function remainingItems(w: Workout, limits: Limits) {
   if (!validLimits(limits) || finished(w)) return [];
   return w.plan.items
     .slice(w.index % w.plan.items.length)
-    .map((item, i) => ({ ...item, reps: item.reps - (i === 0 ? w.count : 0) }))
+    .map((item, i) => ({
+      ...applyLoadLimit(item, limits),
+      reps: item.reps - (i === 0 ? w.count : 0),
+    }))
     .filter(
       ({ id }) =>
         !limits.avoid.includes(id) &&

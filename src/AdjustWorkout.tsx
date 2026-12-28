@@ -10,7 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { moves, htmlLang, type Lang } from "./domain";
-import { durationSeconds, type Limits } from "./backup";
+import { bodyweightOnly, durationSeconds, type Limits } from "./backup";
 import { durationText, repText } from "./memory";
 import { adjust, quiet, speak, type Adjustment } from "./voice";
 import { useMicrophone } from "./useMicrophone";
@@ -169,6 +169,8 @@ export function AdjustWorkout({
   }
   const stale = plan && !fits(plan, now);
   const kind = review?.result.kind;
+  const noGear = bodyweightOnly(prior);
+  const excluded = prior.avoid.filter((id) => !noGear || !moves[id].equipment);
   return (
     <section className="panel player adjust-player" aria-label="Adjust workout">
       <div className="row">
@@ -292,8 +294,9 @@ export function AdjustWorkout({
                 {[
                   prior.quiet && "Quiet · voice off",
                   prior.standing && "Standing only",
-                  prior.avoid.length > 0 &&
-                    "Skip " + prior.avoid.map((i) => moves[i].name).join(", "),
+                  noGear && "No equipment",
+                  excluded.length > 0 &&
+                    "Skip " + excluded.map((i) => moves[i].name).join(", "),
                 ]
                   .filter(Boolean)
                   .join(" · ")}

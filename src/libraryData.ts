@@ -43,9 +43,10 @@ export function parseCatalogue(bytes: ArrayBuffer): Catalogue {
     error: march.contrast,
     region: "torso",
   });
+  const tracked = new Map(moves.map((move, id) => [move.slug, id]));
   for (const item of source.entries) {
-    const i = studies.findIndex((x) => x.name === item.id);
-    if (i !== -1) item.camera = i;
+    const id = tracked.get(item.id);
+    if (id !== undefined) item.camera = id;
   }
   source.entries.sort(
     (a, b) =>

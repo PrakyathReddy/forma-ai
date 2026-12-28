@@ -1,5 +1,6 @@
 // Activity uses the same illustrated targets as the local 3D movement guides.
 // Map one rep to each distinct area only once, even for a two-delt exercise.
+import { profiles } from "./movementProfiles.ts";
 import { studies } from "./study3d.ts";
 import { dayOf, validExerciseReps, type Log } from "./memory.ts";
 import { measuresForm } from "./formMetrics.ts";
@@ -22,9 +23,20 @@ export const patchAreas = studies.map((study) =>
     areas.findIndex((area) => area.patches.includes(label)),
   ),
 );
-export const exerciseAreas = patchAreas.map((targets) =>
-  [...new Set(targets)].filter((i) => i >= 0),
-);
+// Render only the regions the shared mesh actually depicts. In particular
+// it has no hamstring patch, so hinges only light up the glutes here.
+export const exerciseAreas = profiles.map((profile) => {
+  const labels =
+    profile.family === "press"
+      ? ["Front delts", "Triceps"]
+      : profile.family === "hinge"
+        ? ["Glutes"]
+        : studies[profiles.findIndex((p) => p.family === profile.family)]
+            .muscles;
+  return areas.flatMap((area, i) =>
+    labels.some((label) => area.patches.includes(label)) ? [i] : [],
+  );
+});
 
 // `logs` is the visible period after progressDays deduplication. Older sessions
 // without an exercise breakdown still count on the main Activity timeline.

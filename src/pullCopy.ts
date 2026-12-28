@@ -1,4 +1,4 @@
-import { curlId, type Lang } from "./domain.ts";
+import { moves, type Lang } from "./domain.ts";
 
 // Each row follows the catalog order, starting with the curl. The short
 // setup line can be played before a set, independently of the movement cue.
@@ -193,8 +193,16 @@ const pulls: Record<Lang, [Cue, Cue, Cue]> = {
   ],
 };
 
-export const pullSetup = (lang: Lang, id: number) =>
-  pulls[lang][id - curlId]?.[1];
+export function pullSetup(lang: Lang, id: number) {
+  switch (moves[id]?.family) {
+    case "curl":
+      return pulls[lang][0][1];
+    case "row":
+      return pulls[lang][1][1];
+    case "pulldown":
+      return pulls[lang][2][1];
+  }
+}
 export const pullNames = (lang: Lang) => pulls[lang].map(([name]) => name);
 export const pullCues = (lang: Lang) =>
   pulls[lang].map(

@@ -1,6 +1,12 @@
-import { angle, maxFrameGapMs, stableMs, type Point } from "./tracker.ts";
+import {
+  angle,
+  bendPhase,
+  maxFrameGapMs,
+  stableMs,
+  type Point,
+} from "./tracker.ts";
 import type { CameraReading } from "./calibration.ts";
-import { curlId, needsEquipment } from "./domain.ts";
+import { familyOf } from "./movementProfiles.ts";
 
 // Fractions of the source video height, before letterboxing.
 export const heightGuides: [number, number] = [0.08, 0.92];
@@ -122,15 +128,16 @@ export function createHeightCheck() {
 type ScaleStatus = "ok" | "uncertain" | "moved";
 
 // Compare projected segment lengths, not the height of a crouched body.
-// A hinge or seated pull changes trunk projection relative to standing, so
-// use the arm links instead. Front raises need both sides of the body.
+// Use leg segments for squats and hinges, and the arm on a row or pulldown.
+// Front presses and raises need comparable links on both sides of the body.
 function scaleLinks(id: number, points: Point[], side: number, h: number) {
+  const family = familyOf(id);
   const chain =
-    id === 0
+    family === "squat" || family === "hinge"
       ? [23, 25, 27]
-      : needsEquipment(id)
+      : family === "row" || family === "pulldown" || family === "press"
         ? [11, 13, 15]
-        : id === 1 || id === 5 || id === curlId
+        : family === "pushup" || family === "raise" || family === "curl"
           ? [23, 11, 13]
           : undefined;
   if (!chain || !Array.isArray(points) || !Number.isFinite(h) || h <= 0) return;
@@ -194,14 +201,20 @@ export function createScaleGuard(id: number) {
   ): ScaleStatus {
     if (moved) return "moved";
     if (!Number.isFinite(t) || reading.status !== "ready") return lose();
-    const next = id === 5 ? 0 : (reading.joint ?? -1) - (id === 0 ? 23 : 11);
+    const family = familyOf(id);
+    const next =
+      family === "raise"
+        ? 0
+        : (reading.joint ?? -1) - (family === "squat" ? 23 : 11);
     if (next !== 0 && next !== 1) return lose();
     if (side !== next || t <= last || t - last > maxFrameGapMs) lose();
     side = next;
     last = t;
 
     const ratios: number[] = [];
-    for (const s of id === 5 ? [0, 1] : [side]) {
+    for (const s of family === "raise" || family === "press"
+      ? [0, 1]
+      : [side]) {
       const base = reference[s],
         current = scaleLinks(id, points, s, height);
       if (!current || !base) return lose();
@@ -218,7 +231,7 @@ export function createScaleGuard(id: number) {
     const degrees = reading.measuredDeg ?? reading.angleDeg;
     const neutral =
       reading.counterReady ??
-      (degrees !== undefined && (id === 5 ? degrees < 35 : degrees > 154));
+      (degrees !== undefined && bendPhase(id, degrees) === "ready");
     if (!neutral) {
       if (direction) return lose();
       streak = frames = 0;

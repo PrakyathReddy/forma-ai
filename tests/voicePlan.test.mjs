@@ -1,6 +1,7 @@
+import { equipmentIds } from "../src/backup.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { initial, validPlan } from "../src/domain.ts";
+import { initial, validPlan, moves } from "../src/domain.ts";
 import {
   logWorkout,
   record,
@@ -134,4 +135,30 @@ test("varying time budgets only shorten the eligible set and preserve progress",
   }
   const done = record(work, "all");
   assert.equal(proposeVoiceFinish(done, minute, 60000, 0, 0, undefined), null);
+});
+
+test("a voice correction keeps a selected weight until a no-equipment request", () => {
+  const id = moves.findIndex((m) => m.family === "press");
+  const w = startWorkout({
+    title: "Press and curl",
+    rounds: 1,
+    items: [
+      { id, reps: 8, kg: 10 },
+      { id: 6, reps: 6, kg: 3 },
+    ],
+  });
+  const active = record(w, "camera");
+  const unchanged = proposeVoiceFinish(active, minute, undefined, 0, 0, 4);
+  assert.deepEqual(unchanged.plan.items, [{ id, reps: 7, kg: 10 }]);
+  const subset = proposeVoiceFinish(
+    active,
+    { ...minute, avoid: equipmentIds },
+    undefined,
+    0,
+    0,
+    4,
+  );
+  assert.deepEqual(subset.plan.items, [{ id: 6, reps: 6 }]);
+  assert.equal(totalReps(subset), 1);
+  assert.equal(w.plan.items[1].kg, 3);
 });

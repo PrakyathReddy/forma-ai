@@ -1,7 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { initial, moves, validPlan } from "../src/domain.ts";
-import { buildBackup, durationSeconds, validLimits } from "../src/backup.ts";
+import { initial, moves, validPlan, maxPlanItems } from "../src/domain.ts";
+import {
+  buildBackup,
+  durationSeconds,
+  validLimits,
+  restoreBackupTargets,
+  equipmentIds,
+} from "../src/backup.ts";
 
 const limits = { seconds: 300, quiet: false, standing: false, avoid: [] };
 
@@ -88,7 +94,7 @@ test("valid bounded plan for every budget when familiar moves remain", () => {
   const base = {
     title: "Mixed",
     rounds: 4,
-    items: moves.map((_, id) => ({
+    items: moves.slice(0, maxPlanItems).map((_, id) => ({
       id,
       reps: [14, 20, 21, 7, 15, 4, 8, 10, 6][id],
     })),
@@ -107,4 +113,35 @@ test("valid bounded plan for every budget when familiar moves remain", () => {
       }
     }
   }
+});
+
+test("local backup targets stay with their exercise and respect equipment restrictions", () => {
+  const base = {
+    title: "Press and curl",
+    rounds: 1,
+    items: [
+      { id: moves.findIndex((x) => x.family === "press"), reps: 5, kg: 16 },
+      { id: 6, reps: 6, kg: 5 },
+    ],
+  };
+  const selected = {
+    ...base,
+    items: [
+      { id: 6, reps: 3 },
+      { id: 5, reps: 5, kg: 100 },
+    ],
+  };
+  const restored = restoreBackupTargets(base, selected, limits);
+  assert.deepEqual(restored.items, [
+    { id: 6, reps: 3, kg: 5 },
+    { id: 5, reps: 5 },
+  ]);
+  const unweighted = { ...limits, avoid: equipmentIds };
+  assert.deepEqual(buildBackup(base, unweighted).items, [{ id: 6, reps: 6 }]);
+  assert.deepEqual(restoreBackupTargets(base, selected, unweighted).items, [
+    { id: 6, reps: 3 },
+    { id: 5, reps: 5 },
+  ]);
+  assert.equal(base.items[1].kg, 5);
+  assert.equal(buildBackup(base, limits), base);
 });

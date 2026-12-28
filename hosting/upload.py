@@ -16,7 +16,7 @@ TYPES = {
     ".bin": "application/octet-stream", ".txt": "text/plain; charset=utf-8",
     ".task": "application/octet-stream", ".jpg": "image/jpeg", ".svg": "image/svg+xml",
 }
-STATIC = {"index.html","privacy.html","pose.task","gesture.task","moves.jpg","strength.jpg","forma.svg"}
+STATIC = {"index.html","privacy.html","pose.task","gesture.task","moves.jpg","strength.jpg","camera-gallery.jpg","forma.svg"}
 
 
 def artifacts():

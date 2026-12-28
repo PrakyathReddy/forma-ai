@@ -20,17 +20,17 @@ The [demo](docs/forma-day-3.mp4) uses prerecorded movement at 0.75× speed, synt
 
 **Coaching in [10 Indian languages](docs/validation.md#speech-and-constraints) plus English.** Choose Telugu, Hindi, Tamil, Kannada, Bengali, Marathi, Gujarati, Malayalam, Punjabi or Odia for replies, spoken cues and translated instructions. The interface is in English.
 
-**[43-clip movement benchmark](docs/benchmark.md#camera-calibration)** · On the original six exercises, the calibrated counter matched 117 of 150 visually labeled reps within 0.6 seconds, missed 33 and recorded no extra detections. These clips were used for tuning. The result covers counting only. Curls, T-bar rows and lat pulldowns still need real-camera evaluation.
+**[43-clip movement benchmark](docs/benchmark.md#camera-calibration)** · On the original six exercises, the calibrated counter matched 117 of 150 visually labeled reps within 0.6 seconds, missed 33 and recorded no extra detections. These clips were used for tuning. The result covers counting only. See the [movement engine checks](docs/movement-engine.md) for the new profiles, their synthetic tests and a separate replay of selected clips. Most profiles still need real-camera evaluation.
 
 ![Forma Studio with a hands-free start, exercise plan, voice coach and weekly progress](docs/studio.jpg)
 
 ## Preview a movement
 
-Select an exercise in **Workout plan** or filter **Exercises** by muscle group. The [interactive guides](docs/design.md) show all nine movements from their recommended camera views. Pause, drag the timeline or use the arrow keys. The angle in a guide comes from the drawing. It is illustrative, never a target or a measurement of your body. Reduced motion starts guides paused.
+Select an exercise in **Workout plan** or filter **Exercises** by muscle group. The original nine movements have [interactive angle guides](docs/design.md). The 44 new movements use their own 3D demonstrations and show the camera view to use. Pause, drag the timeline or use the arrow keys. The angle in a guide comes from the drawing. It is illustrative, never a target or a measurement of your body. Reduced motion starts guides paused.
 
 **Study in 3D.** Choose the **3D** button on an exercise or switch from **Joint angles** to **3D form**. Drag to rotate, choose a muscle, select half speed or pause and switch to **Common mistake**. The viewer loads two local files on demand. [Preview a squat in 3D](https://forma.beyondmatter.ai/?demo=3d) · [Screenshot](docs/exercise-3d.jpg) · [Source and license](public/study3d/LICENSE.txt)
 
-**Exercises → 3D library** includes 680 illustrated exercises from [TalktoFit](https://github.com/cihataykas/talktofit-3d-exercises/tree/bb23e63eb1ffb52d192842584e12abadb783ffe4) plus Forma’s grounded high knees. Search by movement, muscle or equipment. **Camera ready** filters down to the nine exercises eligible for plans. Six have live form scores. The other 672 illustrations are study-only. Choose **Listen** for a spoken cue or a comparison guide in your selected language. Translations can be imperfect. The app checks the script and numbers, and shows an English fallback when it cannot verify a translation.
+**Exercises → 3D library** includes 680 illustrated exercises from [TalktoFit](https://github.com/cihataykas/talktofit-3d-exercises/tree/bb23e63eb1ffb52d192842584e12abadb783ffe4) plus Forma’s grounded high knees. Search by movement, muscle or equipment. **Camera ready** shows 53 exercises eligible for plans. Of those, 50 support live scoring across eight movement families, including 44 new beta profiles. Jumping jacks, high knees and reverse lunges count reps only. The other 628 illustrations are for study. [Browse camera exercises locally](http://localhost:5180/?view=camera) or [try a Romanian deadlift](http://localhost:5180/?view=camera&exercise=barbell-romanian-deadlift). Choose **Listen** for a spoken cue or a comparison guide in your selected language. Translations can be imperfect. The app checks the script and numbers, and shows an English fallback when it cannot verify a translation.
 
 The [MIT notices](public/library/LICENSE.txt) cover the motion paths, model data and gym3d equipment. The local catalogue loads a small index and fetches movement and equipment packs as needed. Rebuild the packs with `node scripts/prepare-library.mjs /path/to/talktofit-3d-exercises` using the linked revision. This is optional. Assets are included in the project. No openGym code or Gym Visual media is included.
 
@@ -47,7 +47,7 @@ Older sessions retain their totals. Only workouts with saved exercise counts con
 - After a workout, choose **Log weight & effort**. The log records each set’s actual reps, target, camera count and manual count. An interruption can leave a partial row followed by a shorter replacement set. Add total external load in kg and effort from 1 to 10. Enter zero for bodyweight. A blank means unknown. You can also edit these fields in **Activity → Insights → Set by set**. A planned weight is never assumed to be the weight actually used.
 - **Activity → 3D muscles** shows exercise targets. Drag the model or use the arrow keys and select a region. Volume counts targeted reps and recorded kg × reps. Balance compares training days. Recovery shows elapsed days relative to your chosen spacing interval. It cannot determine physical readiness. Quality uses comparable scored movements. One rep can target several regions.
 - **Settings → Movement history** enables optional per-set summaries on this browser. See **Activity → Form history** for angle range, spread, path control, phase timing and visibility. A chart groups observations by exercise, camera side and recorded load. Unknown loads can differ. At least three reps and 80% of all reps in a set must be scored. Follow-up counts changes on comparable consecutive reps after a completed spoken cue. Visibility comes from the pose model and cannot establish measurement accuracy.
-- **Activity → Insights** proposes new targets from matching completed sets on the two most recent training days for each movement within 28 days. Repeated sessions on the same day, changes in weight, missing effort, effort over 7/10, partial sessions and uncertain camera evidence can hold progression. The [local rules](src/progression.ts) usually add one rep. From 12 reps a weighted movement may instead use a step of up to 2.5% with two fewer reps. These are adjustable planning heuristics. Apply only suitable changes and check the equipment increment. Paused workouts retain their original plan.
+- **Activity → Insights** proposes new targets from matching completed sets on the two most recent training days for each movement within 28 days. Repeated sessions on the same day, changes in weight, missing effort, effort over 7/10, partial sessions and uncertain camera evidence can hold progression. Sets with camera counts from a beta profile hold the target steady. The [local rules](src/progression.ts) usually add one rep when progression is supported. From 12 reps a weighted movement may instead use a step of up to 2.5% with two fewer reps. These are adjustable planning heuristics. Apply only suitable changes and check the equipment increment. Paused workouts retain their original plan.
 - **Review with Sarvam** sends aggregate evidence only when requested. The model selects observations and a next action from verified alternatives. The browser calculates the exact numbers. Listen on demand. If the service is unavailable, the on-device fallback remains clearly labeled. Example data is isolated and cannot change a plan or trigger a review request.
 
 To try this locally without recording a workout, use the [exercise library](http://localhost:5180/?view=library), [sample muscle map](http://localhost:5180/?demo=progress&panel=muscles), [sample form history](http://localhost:5180/?demo=progress&panel=form) or [sample weekly review](http://localhost:5180/?demo=progress&panel=insights).
@@ -64,12 +64,16 @@ To try this locally without recording a workout, use the [exercise library](http
 
 | Exercise | Angle | Projected travel | Extra movement in score |
 | --- | --- | --- | --- |
-| Standing biceps curls | Elbow | Wrist | Upper-arm swing relative to torso |
-| T-bar rows | Elbow | Wrist | Change in torso tilt |
+| Standing curls | Elbow | Wrist | Upper-arm swing relative to torso |
+| Bent-over rows | Elbow | Wrist | Change in torso tilt |
 | Seated lat pulldowns | Elbow | Wrist | Change in torso tilt |
 | Lateral arm raises | Shoulder | Wrist | — |
-| Bodyweight squats | Knee | Hip | — |
+| Squats | Knee | Hip | — |
 | Push-ups | Elbow | Shoulder | — |
+| Hip hinges | Hip | Shoulder | — |
+| Overhead presses | Elbow | Wrist | — |
+
+**Rep match** starts on the next comparable rep after three steady, clearly tracked reps in the same set. It averages path control, range match and tempo match. A deliberate change in motion can lower the result. The [measurement guide](docs/movement-engine.md) explains the reference, secondary observations and when scores are withheld.
 
 The browser processes the 33 MediaPipe pose landmarks on each available camera frame. Only visible joints with sufficient confidence contribute to a measurement. Slow devices can miss frames. For [phase timing](src/repPhases.ts), the clock runs from leaving the ready position to first returning. The [path score](src/formMetrics.ts) is 100 times twice the smaller angular excursion divided by the total angular path plus any extra movement listed above. Small reversals under 3° are filtered. Pace guidance is separate. The score describes the measured two-dimensional path. It cannot establish technique safety, force, load or an ideal range of motion.
 
@@ -114,7 +118,7 @@ The [voice planner](src/voicePlan.ts) considers the first eligible unfinished ex
 
 ## See your movement
 
-Choose **Use camera to count** with a side view of bodyweight squats, push-ups, curls, rows or pulldowns. The [motion tracker](src/motion.ts) estimates the knee or elbow angle from a single 2D view. The panel displays the last measured range and movement time alongside the median of the first three well-tracked reps of this set.
+Choose **Use camera to count**. Use a side view for squats, hip hinges, push-ups, curls, rows and pulldowns. Face the camera for arm raises and overhead presses. The [motion tracker](src/motion.ts) estimates the angle of the selected joint in the image plane. The panel displays the last measured range and movement time alongside the median of the first three well-tracked reps of this set.
 
 Two consecutive measured reps with substantially less motion or longer movement time can trigger a spoken check-in. After recovery, two new deviations are needed for the same warning. Losing the view, pausing, changing sets or logging a manual rep resets the comparison. Raw video, joint positions and movement samples stay out of storage.
 
@@ -180,7 +184,7 @@ For local development, two independent browser profiles on [localhost](http://lo
 | Backup and return | [The local planner](src/backup.ts) filters the routine and fits the remaining movements within a 15–900 second budget. If none fit, it can offer arm raises when permitted. Spoken plan confirmations use checked times and recorded completion counts. |
 | Translated instructions | [Mayura v1](https://docs.sarvam.ai/api/getting-started/building-for-india) translates the checked sequence on request. If the ordered digits differ, Forma tries Sarvam Translate v1 and withholds output if the check still fails. This checks numbers only. |
 | Speech | [Bulbul v4 Flash](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/overview) speaks coach replies, instructions, exercise cues, pace reminders and recaps. |
-| Movement | [MediaPipe Pose Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker/web_js) tracks nine exercises in the browser. Six support live form analysis. Manual controls work without a camera. |
+| Movement | [MediaPipe Pose Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker/web_js) tracks 53 exercises in the browser. Fifty support live form analysis. Manual controls work without a camera. |
 
 Regular plans assume four seconds per rep and 30 seconds of rest between sets. Hands-free finishes can budget more time per rep using recent camera measurements. Actual pace, setup and pauses can change the duration. The camera cannot assess exercise safety. Counts depend on framing, visibility and pace. Stop if a movement hurts.
 
@@ -205,6 +209,7 @@ With the deployment account configured and Python 3 with boto3 available, run th
 - `node tests/training-browser.mjs` exercises per-set logging, a weekly review outage and retry, explicit plan updates, camera summaries across a mid-set reload, and deletion. Use a running local server. The full browser suite also runs these tests, the 3D map and the exercise library. Camera motion and service responses are simulated in these repeatable tests.
 
 - `npm test` checks planning, time limits, memory, calendar gaps, translation verification, coach responses and pose tracking.
+- With the local app running, `node tests/profile-browser.mjs --all` simulates five reps per strength exercise, including replay and local history. Run without `--all` for one profile per family.
 - `npm run test:benchmark` rescores the [43 saved replays](docs/benchmark.md) offline. The report includes missed reps, extra detections and zero-rep controls. Running the detector again requires local clips.
 - `npm run test:calibration` scores the [calibrated counter’s saved detections](docs/benchmark.md#camera-calibration) offline. With the development server running, add `-- /path/to/clips` to rerun the detector.
 - With `npm run dev` running, `npm run test:video -- pushup /path/to/clip.mp4 3 12 5` checks for five reps between 3 and 12 seconds in a local video. See [replay results and limitations](docs/validation.md#movement-replays).

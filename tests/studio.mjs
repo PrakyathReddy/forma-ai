@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { expect } from "@playwright/test";
-import { moves } from "../src/domain.ts";
+import { moves, maxPlanItems } from "../src/domain.ts";
+import { studies } from "../src/study3d.ts";
+import { angleLabel, scored } from "../src/movementProfiles.ts";
 
 export async function checkStudio(browser, app) {
   const page = await browser.newPage({
@@ -64,7 +66,16 @@ export async function checkStudio(browser, app) {
     assert.equal(await page.locator(".library .photo").count(), 2);
     await button("All").click();
     assert.equal(await page.locator(".library .photo").count(), moves.length);
-    for (const move of moves) {
+    const search = page.getByLabel("Search camera exercises");
+    await button("Form scoring").click();
+    await expect(page.locator(".library .photo")).toHaveCount(
+      moves.filter((_, id) => scored(id)).length,
+    );
+    await search.fill("kettlebell hinge");
+    await expect(page.locator(".movement-cover")).toHaveCount(1);
+    await expect(button("Kettlebell Romanian Deadlift")).toBeVisible();
+    await button("Clear").click();
+    for (const move of moves.slice(0, studies.length)) {
       await page.getByText(move.name, { exact: true }).click();
       const guide = page.getByRole("group", {
         name: move.name + " movement illustration",
@@ -86,6 +97,69 @@ export async function checkStudio(browser, app) {
       await fits();
       await button("Close").click();
     }
+    // Sample each new family, including the longest title, under reduced motion.
+    const family = new Map();
+    for (const [id, m] of moves.entries())
+      if (id >= studies.length) family.set(m.family, id);
+    const longest = moves.reduce((a, b) =>
+      a.name.length > b.name.length ? a : b,
+    );
+    family.set("longest", moves.indexOf(longest));
+    for (const id of new Set(family.values())) {
+      const move = moves[id];
+      await button(move.name).click();
+      const dialog = page.locator("dialog[open]");
+      await expect(dialog.getByRole("heading")).toHaveText(move.name);
+      await expect(dialog.locator(".profile-info")).toContainText(
+        move.view + " camera view · " + angleLabel(id) + " motion",
+      );
+      await expect(dialog.locator(".profile-info")).toContainText(
+        "Beta tracking",
+      );
+      await button("Play 3D guide").waitFor();
+      await expect(button("Open camera preview")).toBeVisible();
+      await fits();
+      await button("Close").click();
+    }
+    await button(longest.name).click();
+    await button("Add to workout").click();
+    await button("Edit plan").click();
+    await page.getByLabel("Search workout exercises").fill(longest.name);
+    const weight = page.getByLabel(longest.name + " target kg");
+    await weight.fill("10");
+    await fits();
+    await button("Save workout").click();
+    await expect(page.locator(".routine")).toContainText("10 kg");
+    await button("Edit plan").click();
+    for (const move of moves.slice(studies.length, studies.length + 4)) {
+      await page
+        .getByRole("checkbox", { name: move.name, exact: true })
+        .check();
+    }
+    await expect(
+      button("Selected · " + maxPlanItems + "/" + maxPlanItems),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("checkbox", { name: "High knees" }),
+    ).toBeDisabled();
+    await button("Reset").click();
+    await button("Save workout").click();
+    await button("Live form coach").click();
+    const picker = page.getByLabel("Exercise to track");
+    await expect(picker.locator("option")).toHaveCount(50);
+    await button("Compare two example reps").click();
+    await picker.selectOption(String(moves.indexOf(longest)));
+    await button("Play 3D guide").waitFor();
+    await expect(button("Compare two example reps")).toHaveCount(0);
+    await fits();
+    await button("Close").click();
+    await page.route("**/library/catalog.bin", (r) => r.abort(), { times: 1 });
+    await page.goto(app + "/?view=camera&exercise=" + longest.slug);
+    await expect(page.locator("dialog[open]")).toContainText(longest.tip);
+    await button("Try again").click();
+    await button("Play 3D guide").waitFor();
+    await expect(page.locator("dialog[open] h2")).toHaveText(longest.name);
+    await button("Close").click();
     await page.locator("header .brand").click();
     await button("Start workout").click();
     await page.getByLabel("Movement cycle").press("End");
@@ -115,7 +189,8 @@ export async function checkStudio(browser, app) {
     await button("End workout").click();
     // macOS WebKit uses Option-Tab to include buttons in keyboard navigation.
     const macWebKit =
-      process.platform === "darwin" && browser.browserType().name() === "webkit";
+      process.platform === "darwin" &&
+      browser.browserType().name() === "webkit";
     await page.keyboard.press(macWebKit ? "Alt+Tab" : "Tab");
     await expect(button("End")).toBeFocused();
     await page.keyboard.press("Enter");

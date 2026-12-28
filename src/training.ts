@@ -1,4 +1,4 @@
-import { moves, validKg } from "./domain.ts";
+import { maxPlanItems, moves, validKg } from "./domain.ts";
 import type { Log } from "./memory.ts";
 
 // Only the session ledger travels with a synced workout. "form" is attached
@@ -76,7 +76,7 @@ export function validTraining(sets: unknown, reps: number): sets is SetLog[] {
   if (
     !Array.isArray(sets) ||
     !sets.length ||
-    sets.length > moves.length * 4 * 30 ||
+    sets.length > maxPlanItems * 4 * 30 ||
     Object.keys(sets).length !== sets.length
   )
     return false;

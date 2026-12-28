@@ -1,4 +1,5 @@
-import { moves, tracksElbow } from "./domain.ts";
+import { moves } from "./domain.ts";
+import { links, scored, familyOf } from "./movementProfiles.ts";
 import { movingJoint } from "./repInsights.ts";
 import type { Point } from "./tracker.ts";
 import type { CameraReading } from "./calibration.ts";
@@ -103,23 +104,23 @@ export function poseOverlay() {
       }
     }
     previous = now;
-    const raised = id === 5;
+    const chain = links(id, joint ?? -1);
     const measured =
       live &&
       joint != null &&
-      ((id === 0 && (joint === 23 || joint === 24)) ||
-        ((raised || tracksElbow(id)) && (joint === 11 || joint === 12))) &&
+      scored(id) &&
+      (familyOf(id) === "squat"
+        ? joint === 23 || joint === 24
+        : joint === 11 || joint === 12) &&
       angleDeg != null &&
       Number.isFinite(angleDeg) &&
       angleDeg >= 0 &&
       angleDeg <= 180 &&
-      [joint, joint + 2, joint + (raised ? 12 : 4)].every(
-        (i) => now[i] && (points[i].visibility ?? 0) >= 0.7,
-      );
+      chain.every((i) => now[i] && (points[i].visibility ?? 0) >= 0.7);
     function active(a: number, b: number) {
-      if (!live || b !== a + 2) return false;
-      if (id === 0 || tracksElbow(id))
-        return measured && (a === joint || a === joint + 2);
+      if (!live) return false;
+      if (scored(id)) return measured && chain.includes(a) && chain.includes(b);
+      if (b !== a + 2) return false;
       if (id === 3) return a === 23 || a === 24;
       return id === 2 || (id === 4 ? a >= 23 : a < 23);
     }
@@ -153,9 +154,7 @@ export function poseOverlay() {
 
     // Only label the exact side and reading the tracker supplied.
     if (measured) {
-      const a = now[raised ? joint + 12 : joint],
-        center = now[raised ? joint : joint + 2],
-        b = now[raised ? joint + 2 : joint + 4];
+      const [a, center, b] = chain.map((i) => now[i]);
       const radius = Math.min(
         29 * u,
         0.4 * distance(a, center),

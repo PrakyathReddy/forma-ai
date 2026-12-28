@@ -170,9 +170,11 @@ test("the illustrative year is repeatable, spans leap day and uses only catalog 
   assert.ok(days.at(-1).sessions);
   assert.ok(days.some((d) => d.sessions > 1));
   assert.ok(sample.every((l) => validExerciseReps(l.exerciseReps, l.reps)));
-  assert.equal(
-    new Set(sample.flatMap((l) => Object.keys(l.exerciseReps))).size,
-    moves.length,
+  // The historical sample year deliberately covers the original nine. It
+  // must not fabricate completed beta lifts just because they now exist.
+  assert.deepEqual(
+    [...new Set(sample.flatMap((l) => Object.keys(l.exerciseReps)))].sort(),
+    moves.slice(0, 9).map((_, id) => String(id)),
   );
   const monday = days.findIndex((d) => (d.day + 3) % 7 === 0);
   for (let i = monday; i + 7 <= days.length; i += 7) {

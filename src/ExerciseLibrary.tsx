@@ -15,7 +15,7 @@ import {
   Volume2,
   X,
 } from "lucide-react";
-import { htmlLang, languages, moves, type Lang } from "./domain";
+import { htmlLang, languages, maxPlanItems, moves, type Lang } from "./domain";
 import { measuresForm } from "./formMetrics";
 import { Study3D } from "./Study3D.tsx";
 import { apiPost, speakAndWait } from "./voice";
@@ -28,6 +28,7 @@ import {
   type Entry,
 } from "./libraryData";
 import { openScene } from "./libraryScene";
+import { ProfileInfo } from "./cameraPicker";
 import "./library.css";
 
 type Props = {
@@ -39,7 +40,15 @@ type Props = {
 
 const wrap = (deg: number) => ((((deg + 180) % 360) + 360) % 360) - 180;
 
-function Demonstration({ entry, book }: { entry: Entry; book: Catalogue }) {
+function Demonstration({
+  entry,
+  book,
+  compact = false,
+}: {
+  entry: Entry;
+  book: Catalogue;
+  compact?: boolean;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const [retry, reload] = useState(0);
@@ -249,48 +258,50 @@ function Demonstration({ entry, book }: { entry: Entry; book: Catalogue }) {
           </button>
         </div>
       )}
-      <div className="study-lessons">
-        <div role="group" aria-label="Compare form" className="study-compare">
-          {["Reference", "Common mistake"].map((text, i) => (
-            <button
-              key={text}
-              aria-pressed={!!i === wrong}
-              onClick={() => {
-                compare(!!i);
-                select(0);
-              }}
-            >
-              {text}
-            </button>
-          ))}
-        </div>
-        <div className="study-tip">
-          <div className="study-muscles">
-            {wrong ? (
-              <span className="study-marker">{entry.region}</span>
-            ) : (
-              entry.muscles.map((m, i) => (
-                <button
-                  key={m}
-                  aria-pressed={target === i + 1}
-                  onClick={() => select(target === i + 1 ? 0 : i + 1)}
-                >
-                  {m}
-                </button>
-              ))
-            )}
+      {!compact && (
+        <div className="study-lessons">
+          <div role="group" aria-label="Compare form" className="study-compare">
+            {["Reference", "Common mistake"].map((text, i) => (
+              <button
+                key={text}
+                aria-pressed={!!i === wrong}
+                onClick={() => {
+                  compare(!!i);
+                  select(0);
+                }}
+              >
+                {text}
+              </button>
+            ))}
           </div>
-          <div aria-live="polite">
-            {wrong
-              ? entry.error + "."
-              : entry.camera !== undefined
-                ? moves[entry.camera].tip
-                : "Watch the " +
-                  entry.region +
-                  " through one cycle. Compare the same point in the common mistake."}
+          <div className="study-tip">
+            <div className="study-muscles">
+              {wrong ? (
+                <span className="study-marker">{entry.region}</span>
+              ) : (
+                entry.muscles.map((m, i) => (
+                  <button
+                    key={m}
+                    aria-pressed={target === i + 1}
+                    onClick={() => select(target === i + 1 ? 0 : i + 1)}
+                  >
+                    {m}
+                  </button>
+                ))
+              )}
+            </div>
+            <div aria-live="polite">
+              {wrong
+                ? entry.error + "."
+                : entry.camera !== undefined
+                  ? moves[entry.camera].tip
+                  : "Watch the " +
+                    entry.region +
+                    " through one cycle. Compare the same point in the common mistake."}
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -389,6 +400,7 @@ function Details({
 }: Props & { book: Catalogue; entry: Entry }) {
   const id = entry.camera;
   const added = id !== undefined && planned.includes(id);
+  const full = planned.length >= maxPlanItems;
   return (
     <>
       <div className="atlas-detail-head">
@@ -417,20 +429,29 @@ function Details({
           logging.
         </p>
       ) : (
-        <div className="atlas-actions">
-          <button className="secondary" onClick={() => onStudy(id)}>
-            <ScanLine size={17} />
-            Camera guide
-          </button>
-          <button
-            className="primary"
-            disabled={added}
-            onClick={() => onAdd(id)}
-          >
-            {added ? <Check size={17} /> : <Plus size={17} />}
-            {added ? "In your plan" : "Add to plan"}
-          </button>
-        </div>
+        <>
+          <ProfileInfo id={id} />
+          <div className="atlas-actions">
+            <button className="secondary" onClick={() => onStudy(id)}>
+              <ScanLine size={17} />
+              Camera guide
+            </button>
+            <button
+              className="primary"
+              disabled={added || full}
+              onClick={() => onAdd(id)}
+            >
+              {added ? <Check size={17} /> : !full && <Plus size={17} />}
+              {added ? "In your plan" : full ? "Plan full" : "Add to plan"}
+            </button>
+          </div>
+          {full && !added && (
+            <p className="atlas-note">
+              Your plan has {maxPlanItems} exercises. Remove one in Edit plan to
+              add another.
+            </p>
+          )}
+        </>
       )}
     </>
   );
@@ -629,7 +650,7 @@ function Browser({ book, ...props }: Props & { book: Catalogue }) {
   );
 }
 
-export function ExerciseLibrary(props: Props) {
+function useLibrary() {
   const [book, set] = useState<Catalogue>(),
     [error, fail] = useState(false),
     [retry, refresh] = useState(0);
@@ -645,10 +666,8 @@ export function ExerciseLibrary(props: Props) {
       });
     return () => c.abort();
   }, [retry]);
-  return book ? (
-    <Browser book={book} {...props} />
-  ) : (
-    <main className="atlas-empty" role="status">
+  const pending = (
+    <div className="atlas-empty" role="status">
       {error ? (
         <>
           Couldn’t load the library.{" "}
@@ -664,6 +683,35 @@ export function ExerciseLibrary(props: Props) {
       ) : (
         "Loading exercises…"
       )}
-    </main>
+    </div>
+  );
+  return { book, pending };
+}
+
+export function ExerciseLibrary(props: Props) {
+  const { book, pending } = useLibrary();
+  return book ? <Browser book={book} {...props} /> : pending;
+}
+
+export function VariantGuide({
+  id,
+  compact,
+}: {
+  id: number;
+  compact?: boolean;
+}) {
+  const { book, pending } = useLibrary();
+  const entry = book?.entries.find((e) => e.camera === id);
+  if (!book)
+    return (
+      <>
+        {pending}
+        {!compact && <p>{moves[id].tip}</p>}
+      </>
+    );
+  if (!entry)
+    return <p role="status">Illustration unavailable. {moves[id].tip}</p>;
+  return (
+    <Demonstration key={entry.id} entry={entry} book={book} compact={compact} />
   );
 }

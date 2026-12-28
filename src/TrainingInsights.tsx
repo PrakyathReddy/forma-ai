@@ -15,6 +15,7 @@ import {
 } from "./training";
 import { SetEditor, type EditLog } from "./SetEditor";
 import { progression, loadLabel } from "./progression";
+import { phaseNames, lowerFirst } from "./movementProfiles";
 import { measuresForm } from "./formMetrics";
 
 const shortDate = (date: number) =>
@@ -84,11 +85,13 @@ function Chart({ points }: { points: Point[] }) {
         ? 100
         : values.reduce((max, value) => Math.max(max, value), 1) * 1.1;
   const gap = values[i] - values[i - 1];
-  const phaseData = [
-    ["Lift", f.liftMs],
-    ["Hold", f.holdMs],
-    ["Lower", f.lowerMs],
-  ] as const;
+  const names = phaseNames(row.id);
+  const phaseData: [string, number][] = [
+    [names.lift, f.liftMs],
+    [names.hold, f.holdMs],
+    [names.lower, f.lowerMs],
+  ];
+  if (lowerFirst(row.id)) phaseData.reverse();
   const total = f.liftMs + f.holdMs + f.lowerMs;
   return (
     <div className="bio-stats">
@@ -314,8 +317,8 @@ export function FormHistory({
           {enabled || example
             ? "No comparable sets in this period."
             : "Turn on movement history to start a personal baseline."}{" "}
-          Finish a camera set of squats, push-ups, lateral raises, curls, rows
-          or pulldowns. Keep the same camera side and distance.
+          Finish a scored camera set, such as a squat, curl, hip hinge or
+          overhead press. Keep the same camera side and distance.
         </p>
       )}
       {camera > 0 && (

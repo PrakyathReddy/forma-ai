@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { addAdjustment } from "../adjust.mjs";
-import { handTestId, handTestName } from "../src/domain.ts";
+import { handTestId, handTestName, moves } from "../src/domain.ts";
 
 const prior = { seconds: 300, quiet: false, standing: false, avoid: [] };
 
@@ -263,7 +263,9 @@ test("equipment exclusions survive a missed constraint during a set", async () =
     { currentId: 7 },
   );
   assert.equal(data.kind, "adjust");
-  assert.deepEqual(data.limits, { ...prior, seconds: 90, avoid: [7, 8] });
+  const avoid = moves.flatMap((m, id) => (m.equipment ? [id] : []));
+  assert.ok(avoid.length > 2);
+  assert.deepEqual(data.limits, { ...prior, seconds: 90, avoid });
 });
 
 test("invalid inputs are rejected locally", async () => {
@@ -408,4 +410,40 @@ test("unsupported timers cannot start a countdown or erase a correction", async 
     options,
   );
   assert.equal(partial.data.kind, "clarify");
+});
+
+test("skip a variant, a whole family or all equipment while keeping prior exclusions", async () => {
+  const assumed = { kind: "adjust", limits: {} };
+  const bySlug = (slug) => moves.findIndex((m) => m.slug === slug);
+  const currentId = bySlug("barbell-overhead-press");
+  const opts = { currentId, handsFree: true };
+  const first = await run("Skip this one", assumed, opts);
+  assert.deepEqual(first.data.limits.avoid, [currentId]);
+  const family = await run(
+    "No squats",
+    { kind: "adjust", limits: { avoid: [0] } },
+    { ...opts, prior: first.data.limits },
+  );
+  assert.deepEqual(family.data.limits.avoid, [
+    currentId,
+    ...moves.flatMap((m, id) => (m.family === "squat" ? [id] : [])),
+  ]);
+  const one = await run("Stop doing dumbbell front squat tempo", assumed, opts);
+  assert.deepEqual(one.data.limits.avoid, [
+    bySlug("dumbbell-front-squat-tempo"),
+  ]);
+  const pause = await run("Skip pause squats", assumed, opts);
+  assert.deepEqual(pause.data.limits.avoid, [bySlug("pause-squat")]);
+  const noGear = await run("పరికరాలు లేకుండా", assumed, opts);
+  assert.deepEqual(
+    noGear.data.limits.avoid,
+    moves.flatMap((m, id) => (m.equipment ? [id] : [])),
+  );
+  const completed = await run(
+    "Stop doing barbell overhead press and end the workout",
+    assumed,
+    opts,
+  );
+  assert.equal(completed.data.kind, "stop");
+  assert.equal(completed.calls.length, 0);
 });

@@ -139,12 +139,12 @@ test("offscreen estimates and a collapsed thigh break a partial rep", () => {
   assert.equal(feed(pulldownId)(p).at(-1).status, "start");
 });
 
-test("the full editor catalog recovers to the last rep and excludes hand practice", () => {
-  assert.equal(handTestId, 9);
+test("a maximum-length legacy plan recovers to the last rep and excludes hand practice", () => {
+  assert.equal(handTestId, 53);
   const plan = {
     title: "Full catalog",
     rounds: 4,
-    items: moves.map((_, id) => ({ id, reps: 30 })),
+    items: moves.slice(0, 9).map((_, id) => ({ id, reps: 30 })),
   };
   assert.ok(validPlan(plan));
   const last = { ...startWorkout(plan), index: 35, count: 29 };

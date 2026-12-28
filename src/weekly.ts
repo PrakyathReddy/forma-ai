@@ -1,4 +1,4 @@
-import { moves, languages, type Lang } from "./domain.ts";
+import { maxPlanItems, moves, languages, type Lang } from "./domain.ts";
 import type { ProgressDay } from "./progress.ts";
 
 type Totals = {
@@ -57,7 +57,7 @@ function validTotals(t: Totals) {
     count(t.days, Math.min(7, t.sessions)) &&
     Boolean(t.days) === Boolean(t.sessions) &&
     count(t.complete, t.sessions) &&
-    count(t.reps, t.sessions * moves.length * 4 * 30) &&
+    count(t.reps, t.sessions * maxPlanItems * 4 * 30) &&
     t.reps >= t.sessions
   );
 }
@@ -74,8 +74,9 @@ export function validWeekly(x: unknown): x is ReviewInput {
     validTotals(input.previous) &&
     input.current.sessions + input.previous.sessions <= 12_000 &&
     Array.isArray(input.exerciseReps) &&
-    input.exerciseReps.length === moves.length &&
-    moves.every((_, id) => count(input.exerciseReps[id], input.current.reps)) &&
+    (input.exerciseReps.length === moves.length ||
+      input.exerciseReps.length === 9) &&
+    Array.from(input.exerciseReps).every((n) => count(n, input.current.reps)) &&
     input.exerciseReps.reduce((n, v) => n + v, 0) <= input.current.reps
   );
 }

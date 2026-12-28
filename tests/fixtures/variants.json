@@ -1,0 +1,121 @@
+{
+  "browser": "159.0.8154.113",
+  "sampleRate": 15,
+  "clips": [
+    {
+      "id": "sq02",
+      "move": "squat",
+      "sha256": "bd0a173cfae902f1faf61e89662b7ce93b7f55ad53404c34a4a514833dfe9a0c",
+      "duration": 20,
+      "frames": 299,
+      "missing": 19,
+      "measured": 5,
+      "times": [
+        6.87,
+        9.73,
+        13.07,
+        16.07,
+        19.4
+      ],
+      "profile": "kettlebell-goblet-squat",
+      "formScored": 5
+    },
+    {
+      "id": "sq03",
+      "move": "squat",
+      "sha256": "7bbf62153a99812a0efacecf04277ca7401088d2749c73bb5c414a4502b356a7",
+      "duration": 14,
+      "frames": 209,
+      "missing": 19,
+      "measured": 3,
+      "times": [
+        6.47,
+        9.87,
+        13.27
+      ],
+      "profile": "dumbbell-front-squat",
+      "formScored": 3
+    },
+    {
+      "id": "sq10",
+      "move": "squat",
+      "sha256": "addba2e0b023d57995005aa1d2f09a439b21c3562cbad21b2db38735ab1a4e0b",
+      "duration": 14,
+      "frames": 209,
+      "missing": 2,
+      "measured": 3,
+      "times": [
+        4.53,
+        8.73,
+        12.87
+      ],
+      "profile": "front-squat",
+      "formScored": 3
+    },
+    {
+      "id": "c1",
+      "move": "pushup",
+      "sha256": "a9ab22d8f4a6b8ace816e313ad2da0d55ce6169fde8addf2c66bfc6d67975578",
+      "duration": 10,
+      "frames": 149,
+      "missing": 149,
+      "measured": 0,
+      "times": [],
+      "profile": "wide-push-up",
+      "formScored": 0
+    },
+    {
+      "id": "c2",
+      "move": "pushup",
+      "sha256": "8cc588248b5d62e3e04063067418cc9da1d26e3362f0e408bfc3fa830ebcf74f",
+      "duration": 12,
+      "frames": 179,
+      "missing": 33,
+      "measured": 0,
+      "times": [],
+      "profile": "diamond-push-ups",
+      "formScored": 0
+    },
+    {
+      "id": "c3",
+      "move": "pushup",
+      "sha256": "994c666d3045b68b523054705a59ddd94b4227b65f87320a8863dad3600aaeb5",
+      "duration": 9,
+      "frames": 134,
+      "missing": 125,
+      "measured": 0,
+      "times": [],
+      "profile": "dumbbell-close-grip-push-up",
+      "formScored": 0
+    },
+    {
+      "id": "r1",
+      "move": "raise",
+      "sha256": "dff48ec27389ef3378274a6a45a911d4593090668227d111404520e2afd761e7",
+      "duration": 12,
+      "frames": 179,
+      "missing": 68,
+      "measured": 0,
+      "times": [],
+      "profile": "band-lateral-raise",
+      "formScored": 0
+    },
+    {
+      "id": "w145",
+      "move": "squat",
+      "sha256": "7038bf8d37fd74865b619a9719715863bf2f82c0ef4739a08c454e6e3b8c0d2f",
+      "duration": 20,
+      "frames": 299,
+      "missing": 2,
+      "measured": 4,
+      "times": [
+        5.07,
+        9.13,
+        13.47,
+        17.33
+      ],
+      "profile": "barbell-squat",
+      "formScored": 4
+    }
+  ]
+}

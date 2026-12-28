@@ -8,7 +8,9 @@ function near(a, b, tolerance = 1e-6) {
 }
 
 test("movement illustrations loop seamlessly with all joints in frame", () => {
-  for (const [id, move] of moves.entries()) {
+  // Other profiles use the per-exercise models tested in library.test.mjs.
+  assert.equal(cycleSeconds.length, 9);
+  for (const [id, move] of moves.slice(0, cycleSeconds.length).entries()) {
     const first = studyPose(id, 0),
       last = studyPose(id, 1);
     assert.equal(first.front, move.view === "Front");

@@ -1,4 +1,5 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useMemo, useState } from "react";
+import { hasStudy3D } from "./study3d";
 import { Pause, Play } from "lucide-react";
 import { moves, rowId, pulldownId } from "./domain";
 import {
@@ -416,13 +417,33 @@ export function Illustration({
 }
 
 // The artwork has its own clock. Pausing or seeking it never alters a set.
-export function MovementGuide({
-  id,
-  compact = false,
-}: {
-  id: number;
-  compact?: boolean;
-}) {
+const VariantGuide = lazy(() =>
+  import("./ExerciseLibrary")
+    .then((m) => ({ default: m.VariantGuide }))
+    .catch(() => ({
+      default: ({ id, compact }: GuideProps) => (
+        <p role="status">
+          3D guide unavailable. Reload to try again. {!compact && moves[id].tip}
+        </p>
+      ),
+    })),
+);
+type GuideProps = { id: number; compact?: boolean };
+export function MovementGuide({ id, compact }: GuideProps) {
+  if (hasStudy3D(id)) return <Diagram key={id} id={id} compact={compact} />;
+  return (
+    <div
+      className={"variant-guide" + (compact ? " variant-compact" : "")}
+      role="group"
+      aria-label={moves[id].name + " movement illustration"}
+    >
+      <Suspense fallback={<p role="status">Loading 3D guide…</p>}>
+        <VariantGuide id={id} compact={compact} />
+      </Suspense>
+    </div>
+  );
+}
+function Diagram({ id, compact = false }: { id: number; compact?: boolean }) {
   const [time, seek] = useState(0.34);
   const [playing, play] = useState(
     () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches,

@@ -33,7 +33,7 @@ export async function checkExerciseLibrary(browser, app) {
     await button("Play 3D guide").waitFor();
     await expect(page.getByText("681 of 681 exercises")).toBeVisible();
     await button("Camera ready").click();
-    await expect(page.getByText("9 of 681 exercises")).toBeVisible();
+    await expect(page.getByText("53 of 681 exercises")).toBeVisible();
     await page.getByLabel("Muscles", { exact: true }).selectOption("Biceps");
     await page
       .getByLabel("Equipment", { exact: true })
