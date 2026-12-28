@@ -22,7 +22,18 @@ import { Camera } from "./Camera";
 import type { Alignment } from "./calibration";
 import { framingSpeech } from "./framingCopy";
 import { useFramingVoice } from "./useFramingVoice";
-import { moves, htmlLang, type Lang } from "./domain";
+import { moves, htmlLang, tracksElbow, type Lang } from "./domain";
+import {
+  lastFocus,
+  measuresForm,
+  type RepMetrics,
+  type Trial,
+} from "./formMetrics";
+import { liftCue } from "./liftCues";
+import { changeCue } from "./changeCopy";
+import { appendTrial, compareReps } from "./repInsights";
+import { FormReport, ScoreHelp } from "./LiveForm";
+import { ReplayReview } from "./ReplayReview";
 import { ask, quiet, speak, speakAndWait } from "./voice";
 import { MovementGuide } from "./MovementGuide";
 import { repText, type Log } from "./memory";
@@ -66,7 +77,7 @@ function MotionSummary({
       </div>
       <div className="readings">
         <div>
-          <small>Last range</small>
+          <small>Full range</small>
           <b>{last ? last.rangeDeg + "°" : "—"}</b>
         </div>
         <div>
@@ -108,6 +119,7 @@ type Stage =
   | "done";
 export function Session({
   initial,
+  previewCamera = false,
   restored,
   startHandsFree = false,
   lang,
@@ -120,6 +132,7 @@ export function Session({
   remember,
 }: {
   initial: Workout;
+  previewCamera?: boolean;
   restored: boolean;
   startHandsFree?: boolean;
   lang: Lang;
@@ -137,12 +150,16 @@ export function Session({
   const [stage, stageTo] = useState<Stage>(
     retry ? "done" : restored ? "pause" : direct ? "connecting" : "ready",
   );
-  const [cam, setCam] = useState(direct),
+  const [cam, setCam] = useState(direct || previewCamera),
     [alignment, setAlignment] = useState<Alignment | null>(null);
   const tracking = alignment === "ready";
   const lastRep = useRef(0);
   const [fast, setFast] = useState(false);
   const [samples, setSamples] = useState<MotionRep[]>([]);
+  // Measurements are private to this mounted workout, even on a failed save.
+  const [attempts, setAttempts] = useState<Trial[]>([]);
+  const spokenTrial = useRef<Trial | undefined>(undefined);
+  const priorCue = useRef({ at: -Infinity, line: "" });
   const completions = useRef<number[]>([]);
   const [handsFree, setHandsFree] = useState(direct);
   const [checkBack, setCheckBack] = useState(false);
@@ -173,7 +190,16 @@ export function Session({
   // runCheckIn. The saved workout keeps its old limit until confirmation.
   const expired = left === 0 && stage !== "check";
   const active = stage === "go" || stage === "rest";
-  const measuring = item.id === 0 || item.id === 1;
+  const measuring = item.id === 0 || tracksElbow(item.id);
+  const currentSet = work.priorSets + index + 1;
+  const lastTrial = attempts.at(-1);
+  const trial =
+    lastTrial?.id === item.id &&
+    lastTrial.set === currentSet &&
+    lastTrial.number === count
+      ? lastTrial
+      : undefined;
+  const comparison = compareReps(attempts.at(-2), trial);
   const signal =
     cam && tracking && stage === "go"
       ? fast
@@ -418,6 +444,26 @@ export function Session({
     // Abort only this utterance. A gesture or a new set can already own audio.
     return () => job.abort();
   }, [signal, correction, question, lang, voice, blocked, expired]);
+  // Only speak a verified, still-relevant observation. No measurements
+  // leave the browser. A new rep, check-in or loss of view cancels playback.
+  useLayoutEffect(() => {
+    if (!trial || spokenTrial.current === trial) return;
+    spokenTrial.current = trial;
+    if (!canReply || signal || !tracking || stage !== "go" || document.hidden)
+      return;
+    const key = trial.metrics?.focus ?? "view";
+    if (key === "repeat") return;
+    const line = liftCue(lang, key);
+    const prev = priorCue.current;
+    const t = performance.now();
+    if (t - prev.at < (prev.line === line ? 18000 : 6500)) return;
+    const job = new AbortController();
+    priorCue.current = { at: t, line };
+    void speakAndWait(line, lang, job.signal).catch((error) => {
+      if (!job.signal.aborted && error?.name !== "AbortError") setWarn(true);
+    });
+    return () => job.abort();
+  }, [trial, canReply, signal, tracking, stage, lang]);
   function openCheck(reason: CheckInReason, spokenQuestion?: string) {
     if (
       !canReply ||
@@ -476,21 +522,37 @@ export function Session({
         decide({ kind: "continue", next: { ...work, rest: 0 } });
     }
   }
-  function finish(w: Workout) {
+  function finish(w: Workout, reviewed = attempts) {
     if (saved.current) return;
     const entry = logWorkout(w, Date.now());
     saved.current = entry;
     setHandsFree(false);
     setCam(false);
     setCheck(undefined);
-    if (handsFree && entry.complete)
-      acknowledgement.current = prompts(lang).complete(entry.reps);
+    if (entry.complete) {
+      const focus = lastFocus(reviewed);
+      const resolved = compareReps(reviewed.at(-2), reviewed.at(-1))?.resolved;
+      acknowledgement.current = [
+        handsFree ? prompts(lang).complete(entry.reps) : "",
+        focus && canReply
+          ? resolved
+            ? changeCue(lang, resolved)
+            : liftCue(lang, focus.key)
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+    }
     const failed = entry.reps > 0 && !save(entry);
     setUnsaved(failed);
     update(failed ? { ...w, pendingAt: entry.date } : w);
     stageTo("done");
   }
-  function add(source: "all" | "manual" | "camera", sample?: MotionRep) {
+  function add(
+    source: "all" | "manual" | "camera",
+    sample?: MotionRep,
+    metrics?: RepMetrics,
+  ) {
     if (
       stage !== "go" ||
       blocked ||
@@ -506,13 +568,35 @@ export function Session({
       lastRep.current = 0;
       setFast(false);
     }
-    if (source === "camera") tick();
+    let reviewed = attempts;
+    if (source === "camera" && measuresForm(item.id)) {
+      const nextTrial = {
+        id: item.id,
+        set: currentSet,
+        number: count + 1,
+        metrics,
+      };
+      reviewed = appendTrial(attempts, nextTrial);
+      tick(
+        !metrics
+          ? "unclear"
+          : compareReps(lastTrial, nextTrial)?.resolved
+            ? "changed"
+            : "count",
+      );
+      setAttempts(reviewed);
+    } else if (source === "camera") tick();
     const next = record(work, source);
     completions.current =
       sample && !next.rest
         ? [...completions.current.slice(-3), performance.now()]
         : [];
-    if (finished(next)) return finish(next);
+    // Don't speak an earlier exercise's cue over a manual finish.
+    if (finished(next))
+      return finish(
+        next,
+        source === "camera" && measuresForm(item.id) ? reviewed : [],
+      );
     update(next);
     if (next.rest) {
       if (handsFree) acknowledgement.current = prompts(lang).resting(next.rest);
@@ -631,6 +715,7 @@ export function Session({
           <small>Today’s regular plan is unchanged.</small>
         )}
         {recap && <p>{recap}</p>}
+        <FormReport attempts={attempts} lang={lang} />
         {warn && <small>Voice unavailable.</small>}
         <div className="actions">
           {total > 0 && (
@@ -722,10 +807,13 @@ export function Session({
           {showCamera ? (
             <Camera
               id={item.id}
+              lang={lang}
+              trial={trial}
+              comparison={comparison}
               active={showCamera}
               counting={stage === "go"}
               resetKey={[index, work.banked, total - work.camera].join("-")}
-              onRep={(sample) => add("camera", sample)}
+              onRep={(sample, metrics) => add("camera", sample, metrics)}
               onAlignment={onAlignment}
               mode={
                 setup
@@ -776,6 +864,8 @@ export function Session({
             </p>
             <small>
               Hold a thumbs down to stop. Video stays on this device.
+              {measuresForm(item.id) &&
+                " A double tick marks a change after a cue. A low tick means counted without a score."}
             </small>
             {warn && (
               <small role="alert">
@@ -971,6 +1061,13 @@ export function Session({
                 tracking={tracking}
               />
             )}
+            {(stage === "rest" || stage === "pause") &&
+              lastTrial?.metrics?.replay && (
+                <ReplayReview attempts={attempts} />
+              )}
+            {showCamera &&
+              measuresForm(item.id) &&
+              (stage === "go" || stage === "ready") && <ScoreHelp />}
             {stage === "confirm" ? (
               <>
                 <p id="end-confirmation">

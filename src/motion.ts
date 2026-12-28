@@ -1,5 +1,7 @@
+import { tracksElbow } from "./domain.ts";
 import {
   angle,
+  jointPhase,
   bendPhase,
   counter,
   maxFrameGapMs,
@@ -16,6 +18,8 @@ type MotionFrame = {
   rep: boolean;
   atStart?: boolean;
   joint?: number;
+  measuredDeg?: number;
+  counterReady?: boolean;
   angleDeg?: number;
   needsStart?: boolean;
   sample?: MotionRep;
@@ -52,7 +56,7 @@ export function summarizeMotion(samples: MotionRep[]) {
 
 // Pixel coordinates preserve angles on non-square frames. Very short projected
 // segments amplify small landmark errors, so require both links to be distinct.
-function side(points: Point[], first: number) {
+function side(points: Point[], first: number, id: number) {
   const a = points[first],
     b = points[first + 2],
     c = points[first + 4];
@@ -63,19 +67,21 @@ function side(points: Point[], first: number) {
     c.visibility ?? 0,
   );
   if (
-    !(visibility >= 0.7) ||
+    !(visibility >= 0.7 && visibility <= 1) ||
     !Number.isFinite(a.x + a.y + b.x + b.y + c.x + c.y) ||
     Math.hypot(a.x - b.x, a.y - b.y) < 10 ||
     Math.hypot(c.x - b.x, c.y - b.y) < 10
   )
     return null;
-  return { first, visibility, degrees: angle(a, b, c) };
+  const degrees = angle(a, b, c);
+  const phase = jointPhase(id, points, first, degrees);
+  return phase === "missing" ? null : { first, visibility, degrees, phase };
 }
 
 // One instance per uninterrupted set. Never join motion across a lost limb,
 // a camera stall, or a change of viewpoint from one side to the other.
 export function motionTracker(id: number) {
-  const first = id === 0 ? 23 : id === 1 ? 11 : null;
+  const first = id === 0 ? 23 : tracksElbow(id) ? 11 : null;
   // A check-in or a lost view can end while a joint is still bent. Wait
   // for the same stable starting pose the counter needs before showing "live".
   let anchored = false;
@@ -112,11 +118,16 @@ export function motionTracker(id: number) {
       const stage = phase(id, points);
       return stage === "missing"
         ? lost()
-        : { available: true, atStart: stage === "ready", rep: count(stage, now) };
+        : {
+            available: true,
+            atStart: stage === "ready",
+            counterReady: stage === "ready",
+            rep: count(stage, now),
+          };
     }
-    let joint = side(points, locked ?? first);
+    let joint = side(points, locked ?? first, id);
     if (locked === undefined) {
-      const other = side(points, first + 1);
+      const other = side(points, first + 1, id);
       if (other && (!joint || other.visibility > joint.visibility))
         joint = other;
     }
@@ -128,19 +139,21 @@ export function motionTracker(id: number) {
       angles.length === 3
         ? median(angles[0], angles[1], angles[2])
         : joint.degrees;
-    let stage = bendPhase(id, degrees);
+    let stage = jointPhase(id, points, locked, degrees);
     // A plank with a hand lift can bend one elbow while the supporting arm
     // stays locked. Only use the other arm to veto that conflicting evidence.
     // An occluded far arm is normal in a side view.
     if (id === 1 && stage === "effort") {
-      const opposite = side(points, locked === 11 ? 12 : 11);
+      const opposite = side(points, locked === 11 ? 12 : 11, id);
       if (opposite && bendPhase(id, opposite.degrees) === "ready")
         stage = "middle";
     }
     const result: MotionFrame = {
       available: true,
-      atStart: stage === "ready" && bendPhase(id, joint.degrees) === "ready",
+      atStart: stage === "ready" && joint.phase === "ready",
       joint: joint.first,
+      measuredDeg: degrees,
+      counterReady: stage === "ready",
       angleDeg: Math.round(degrees),
       rep: count(stage, now),
     };

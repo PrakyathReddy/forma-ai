@@ -13,6 +13,7 @@ DIST = Path(__file__).resolve().parent.parent / "dist"
 TYPES = {
     ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
     ".js": "application/javascript", ".woff2": "font/woff2", ".wasm": "application/wasm",
+    ".bin": "application/octet-stream", ".txt": "text/plain; charset=utf-8",
     ".task": "application/octet-stream", ".jpg": "image/jpeg", ".svg": "image/svg+xml",
 }
 STATIC = {"index.html","pose.task","gesture.task","moves.jpg","strength.jpg","forma.svg"}
@@ -25,7 +26,9 @@ def artifacts():
             continue
         name = path.relative_to(DIST).as_posix()
         if path.resolve() != path or not (
-            name in STATIC or re.fullmatch(r"assets/[\w-]+\.(js|css|woff2)|wasm/vision_[\w]+\.(wasm|js)", name)
+            name in STATIC or name == "study3d/LICENSE.txt"
+            or re.fullmatch(r"study3d/[a-z0-9-]+\.bin", name)
+            or re.fullmatch(r"assets/[\w-]+\.(js|css|woff2)|wasm/vision_[\w]+\.(wasm|js)", name)
         ):
             raise ValueError("Unexpected static asset " + name)
         names.add(name)
@@ -44,9 +47,9 @@ def upload(bucket):
         file = DIST / name
         key = "site/" + name
         body = file.read_bytes()
-        # Serve the large MediaPipe binaries compressed on the first request.
+        # Serve the large model binaries compressed on the first request.
         encoding = {}
-        if file.suffix in {".wasm", ".task"}:
+        if file.suffix in {".wasm", ".task", ".bin"}:
             body = gzip.compress(body, compresslevel=6, mtime=0)
             encoding["ContentEncoding"] = "gzip"
         # Single-part objects, SSE-S3. ETags are only used for change detection.

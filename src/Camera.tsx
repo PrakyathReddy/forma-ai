@@ -3,8 +3,19 @@ import type { MotionRep } from "./motion";
 import { calibratedTracker, type Alignment } from "./calibration";
 import { framingSpeech } from "./framingCopy";
 import { poseOverlay } from "./poseOverlay";
-import { maxFrameGapMs } from "./tracker";
-import { handTestId, moves } from "./domain";
+import { maxFrameGapMs, type Point } from "./tracker";
+import { curlId, handTestId, moves, type Lang } from "./domain";
+import { HeightScale } from "./HeightScale";
+import { createHeightCheck, createScaleGuard } from "./heightCheck";
+import type { Comparison } from "./repInsights";
+import {
+  formMeter,
+  measuresForm,
+  type Plot,
+  type Trial,
+  type RepMetrics,
+} from "./formMetrics";
+import { LiveForm } from "./LiveForm";
 import { handTracker } from "./hand";
 import { gestureControl, type GestureControl } from "./gestureControl";
 import type { GestureRecognizer as HandDetector } from "@mediapipe/tasks-vision";
@@ -12,6 +23,9 @@ import { CameraOff, ScanLine, CircleCheck } from "lucide-react";
 type Detector = import("@mediapipe/tasks-vision").PoseLandmarker | HandDetector;
 export function Camera({
   id,
+  lang = "en-IN",
+  trial,
+  comparison,
   active,
   counting,
   resetKey,
@@ -23,10 +37,13 @@ export function Camera({
   onFailure,
 }: {
   id: number;
+  lang?: Lang;
+  trial?: Trial;
+  comparison?: Comparison;
   active: boolean;
   counting: boolean;
   resetKey: string;
-  onRep: (sample?: MotionRep) => void;
+  onRep: (sample?: MotionRep, metrics?: RepMetrics) => void;
   onAlignment?: (state: Alignment | null) => void;
   mode?: "preview" | "setup" | "paused";
   onControl?: (action: GestureControl) => void;
@@ -36,11 +53,31 @@ export function Camera({
   const video = useRef<HTMLVideoElement>(null),
     canvas = useRef<HTMLCanvasElement>(null);
   const hand = id === handTestId;
+  const detailed = !hand && measuresForm(id);
+  const lines = useRef<[number, number] | null>(null);
+  const scale = useRef<number | undefined>(undefined);
+  const reference = useRef<Point[]>([]);
+  const guard = useMemo(() => createScaleGuard(id), [id]);
+  const [scaleStatus, setScaleStatus] = useState<"ok" | "uncertain" | "moved">(
+    "uncertain",
+  );
+  useEffect(() => {
+    scale.current = undefined;
+    reference.current = [];
+    setScaleStatus("uncertain");
+  }, [guard]);
+  const [canCalibrate, calibratable] = useState(false);
+  const [resolution, setResolution] = useState("");
+  const [plot, setPlot] = useState<Plot>();
   // Preview, pauses and set changes invalidate partial reps. Keep the
   // detector and stream alive when only the counting state changes.
   const track = useMemo(
     () => ({
       pose: calibratedTracker(id, counting),
+      meter: formMeter(id),
+      checkHeight: createHeightCheck(),
+      plotted: -Infinity,
+      lastAngle: undefined as number | undefined,
       hand: handTracker(),
       notified: false,
       draw: poseOverlay(),
@@ -49,6 +86,7 @@ export function Camera({
   );
   const props = {
     id,
+    guard,
     active,
     counting,
     track,
@@ -61,6 +99,10 @@ export function Camera({
   };
   const current = useRef(props);
   current.current = props;
+  useEffect(() => {
+    setPlot(undefined);
+    calibratable(false);
+  }, [track]);
   const [note, setNote] = useState("Opening camera…");
   const [bad, setBad] = useState(false);
   const [limited, setLimited] = useState(false);
@@ -76,6 +118,11 @@ export function Camera({
       ctx = c.getContext("2d")!;
     let available: Alignment | null = null;
     function report(next: Alignment | null) {
+      if (next === null) {
+        current.current.track.meter.reset();
+        calibratable(false);
+        setPlot(undefined);
+      }
       if (available === next) return;
       available = next;
       if (!next) ctx.clearRect(0, 0, c.width, c.height);
@@ -189,7 +236,9 @@ export function Camera({
               setNote("Tracking paused");
               return;
             }
-            if (t - last < 50) return;
+            // Analyze each new video frame the browser can deliver for
+            // phase timing. Keep the lighter sampling rate for other modes.
+            if ((hand || !measuresForm(move)) && t - last < 50) return;
             if (v.readyState < 2 || v.currentTime === videoTime) {
               if (t - last > maxFrameGapMs) {
                 report(null);
@@ -199,8 +248,17 @@ export function Camera({
             }
             last = t;
             videoTime = v.currentTime;
-            c.width = v.videoWidth;
-            c.height = v.videoHeight;
+            if (c.width !== v.videoWidth || c.height !== v.videoHeight) {
+              scale.current = undefined;
+              current.current.guard.reset();
+              reference.current = [];
+              setScaleStatus("uncertain");
+              calibratable(false);
+              setResolution(v.videoWidth + "x" + v.videoHeight);
+              track.meter.reset();
+              c.width = v.videoWidth;
+              c.height = v.videoHeight;
+            } else ctx.clearRect(0, 0, c.width, c.height);
             const result =
               "recognizeForVideo" in detector
                 ? detector.recognizeForVideo(v, t)
@@ -283,14 +341,70 @@ export function Camera({
               setNote("Counting paused");
             } else {
               const frame = track.pose(pts, t, c.width, c.height);
-              track.draw(ctx, pts, move, frame, t, true);
+              if (!counting) track.draw(ctx, pts, move, frame, t, true);
+              const guides = lines.current;
+              if (guides && !counting && mode === "preview") {
+                // Calibration needs an upright pose even for seated lifts.
+                // Suspend the exercise setup voice while the guides are on.
+                if (available !== null) report(null);
+                const ok = track.checkHeight(pts, t, c.width, c.height);
+                reference.current = ok ? pts : [];
+                calibratable(ok);
+                ctx.save();
+                ctx.strokeStyle = ok ? "#d3fa58" : "#ffffff";
+                ctx.lineWidth = Math.max(2, c.height / 210);
+                ctx.setLineDash([c.width * 0.026, c.width * 0.012]);
+                for (const y of guides) {
+                  ctx.beginPath();
+                  ctx.moveTo(0, y * c.height);
+                  ctx.lineTo(c.width, y * c.height);
+                  ctx.stroke();
+                }
+                ctx.restore();
+                setNote(ok ? "Hold still" : "Align head and floor");
+                return;
+              }
               report(frame.status);
               const ready = frame.status === "ready";
               if (ready && mode === "setup" && !track.notified) {
                 track.notified = true;
                 current.current.onReady?.();
               }
-              if (counting && frame.rep) onRep(frame.sample);
+              if (counting) {
+                const status =
+                  scale.current === undefined
+                    ? "uncertain"
+                    : current.current.guard.check(pts, frame, c.height, t);
+                setScaleStatus(status);
+                const result = track.meter.frame(
+                  pts,
+                  frame,
+                  t,
+                  c.height,
+                  status === "ok" ? scale.current : undefined,
+                  scale.current === undefined || status === "ok",
+                );
+                const overlay =
+                  move === 5 && result.plot
+                    ? {
+                        ...frame,
+                        joint: result.plot.joint,
+                        angleDeg: result.plot.degrees,
+                      }
+                    : frame;
+                track.draw(ctx, pts, move, overlay, t, true);
+                if (
+                  !result.plot ||
+                  frame.rep ||
+                  track.lastAngle !== result.plot.degrees ||
+                  t - track.plotted >= 90
+                ) {
+                  setPlot(result.plot);
+                  track.plotted = t;
+                  track.lastAngle = result.plot?.degrees;
+                }
+                if (frame.rep) onRep(frame.sample, result.metrics);
+              }
               const hint =
                 frame.status === "steady"
                   ? "Hold still for a moment"
@@ -300,7 +414,11 @@ export function Camera({
                   ? frame.status === "empty"
                     ? moves[move].view + " view · Step fully into frame"
                     : hint
-                  : (counting ? "Tracking movement" : "Camera ready") +
+                  : move === curlId &&
+                      frame.joint !== undefined &&
+                      (pts[frame.joint + 12]?.visibility ?? 0) < 0.7
+                    ? "Show your near hip for a score"
+                    : (counting ? "Tracking movement" : "Camera ready") +
                       (frame.angleDeg == null
                         ? ""
                         : " · " +
@@ -346,29 +464,60 @@ export function Camera({
     return release;
   }, [hand]);
   return (
-    <div className="camera" data-alignment={alignment ?? undefined}>
-      <video muted playsInline ref={video} />
-      <canvas ref={canvas} />
-      <span aria-hidden="true">
-        {bad && <CameraOff size={16} />}
-        {alignment &&
-          (alignment === "ready" ? (
-            <CircleCheck size={17} />
-          ) : (
-            <ScanLine size={17} />
-          ))}
-        {note}
-        {limited && onControl && !bad && " · Hand controls unavailable"}
-      </span>
-      <div className="spoken-status" role="status">
-        {alignment === "ready"
-          ? counting
-            ? "Tracking movement"
-            : "Camera ready"
-          : note}
-        {limited && onControl && !bad && " · Hand controls unavailable"}
+    <>
+      <div className="camera" data-alignment={alignment ?? undefined}>
+        <video muted playsInline ref={video} />
+        <canvas ref={canvas} />
+        <span aria-hidden="true">
+          {bad && <CameraOff size={16} />}
+          {alignment &&
+            (alignment === "ready" ? (
+              <CircleCheck size={17} />
+            ) : (
+              <ScanLine size={17} />
+            ))}
+          {note}
+          {limited && onControl && !bad && " · Hand controls unavailable"}
+        </span>
+        <div className="spoken-status" role="status">
+          {alignment === "ready"
+            ? counting
+              ? "Tracking movement"
+              : "Camera ready"
+            : note}
+          {limited && onControl && !bad && " · Hand controls unavailable"}
+        </div>
       </div>
-    </div>
+      {detailed && !bad && (
+        <HeightScale
+          key={id + ":" + resolution}
+          canCalibrate={canCalibrate}
+          counting={counting || mode !== "preview"}
+          onChange={(cm) => {
+            guard.reset();
+            if (cm)
+              guard.capture(reference.current, canvas.current?.height ?? 0);
+            setScaleStatus("uncertain");
+            scale.current = cm;
+          }}
+          onLines={(value) => {
+            lines.current = value;
+            reference.current = [];
+            calibratable(false);
+          }}
+        />
+      )}
+      {detailed && counting && !bad && (
+        <LiveForm
+          id={id}
+          trial={trial}
+          comparison={comparison}
+          plot={plot}
+          lang={lang}
+          scaleStatus={scale.current === undefined ? "off" : scaleStatus}
+        />
+      )}
+    </>
   );
 }
 

@@ -1,0 +1,328 @@
+.hero .form-open {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  width: fit-content;
+  gap: 8px;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 750;
+  background: none;
+  border: none;
+  min-height: 42px;
+  margin: 10px 0 -7px;
+  padding: 0 4px 0 0;
+}
+.hero .form-open:hover {
+  color: var(--text);
+}
+.form-setup .eyebrow {
+  color: var(--accent);
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.form-setup h2 {
+  margin: 6px 0 14px;
+}
+.form-setup label {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.form-setup select {
+  min-width: 0;
+  flex: 1;
+  width: 100%;
+  font: inherit;
+  padding: 10px 8px;
+  color: var(--text);
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+.form-setup select option {
+  background: var(--paper);
+  color: var(--text);
+}
+.form-setup .mg-stage {
+  height: clamp(155px, 25svh, 240px);
+  aspect-ratio: auto;
+}
+.form-setup p,
+.form-setup > small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 10px 0;
+}
+.form-setup > small {
+  font-size: 12px;
+  margin-bottom: 0;
+}
+.form-setup p b {
+  color: var(--text);
+}
+.form-setup .row {
+  margin: 12px 0;
+}
+.form-setup .primary,
+.form-preview {
+  width: 100%;
+}
+.form-preview {
+  margin-top: 10px;
+}
+.session .layout > .frame:has(> .camera + .live-form) {
+  height: auto;
+  display: grid;
+  place-items: stretch;
+  grid-template-columns: minmax(0, 1fr);
+}
+.session .frame:has(> .live-form) > .camera {
+  height: clamp(248px, 52svh, 560px);
+  position: relative;
+}
+.live-form,
+.form-report {
+  font-variant-numeric: tabular-nums;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+}
+.live-form {
+  border-top: 1px solid var(--line);
+  padding: 16px 22px;
+  background: linear-gradient(160deg, #1a1e18, #141614 73%);
+  color: var(--text);
+}
+.meter-top,
+.meter-caption,
+.meter-label,
+.meter-phase,
+.form-takeaway > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.meter-top,
+.meter-caption {
+  justify-content: space-between;
+}
+.meter-label,
+.meter-phase {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 650;
+}
+.meter-label b,
+.meter-phase b {
+  color: var(--text);
+}
+.meter-label b {
+  font-size: 18px;
+  font-weight: 800;
+}
+.meter-label .form-score,
+.meter-phase,
+.meter-phase b {
+  color: var(--accent);
+}
+.meter-label small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.trace-box {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  margin: 9px 0 5px;
+}
+.trace-box > div {
+  display: grid;
+  align-content: space-between;
+  width: 27px;
+  text-align: right;
+}
+.trace-box small {
+  font-size: 10px;
+  color: var(--muted);
+}
+.form-trace {
+  height: 68px;
+  color: var(--accent);
+  width: 100%;
+  min-width: 0;
+  overflow: visible;
+}
+.meter-caption {
+  font-size: 13px;
+}
+.meter-caption small,
+.split-strip small,
+.form-report > small,
+.score-guide p {
+  color: var(--muted);
+  font-size: 12px;
+}
+.split-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.35fr);
+  margin: 10px 0;
+  gap: 6px;
+}
+.split-strip > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 13px;
+  border-left: 1px solid #ffffff20;
+}
+.split-strip > div:first-child {
+  padding: 0;
+  border: 0;
+}
+.split-strip b {
+  font-size: 17px;
+  color: var(--text);
+}
+.meter-hint {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.meter-hint span {
+  color: var(--accent);
+  font-weight: 720;
+}
+.score-guide {
+  font-size: 12px;
+  line-height: 1.6;
+}
+.score-guide summary,
+.form-table summary {
+  cursor: pointer;
+  min-height: 32px;
+  line-height: 1.4;
+  padding: 9px 0;
+}
+.score-guide summary {
+  color: var(--muted);
+  font-weight: 750;
+}
+.form-report {
+  max-width: 100%;
+  padding-top: 6px;
+}
+.form-takeaway {
+  background: var(--tint);
+  padding: 17px;
+  border-radius: 15px;
+  margin: 0 0 17px;
+}
+.form-takeaway > div {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-weight: 750;
+  color: var(--accent);
+  margin-bottom: 7px;
+}
+.form-takeaway strong {
+  font-size: 18px;
+  font-weight: 760;
+}
+.form-report p,
+.player .score-guide p {
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 7px 0;
+  color: var(--muted);
+}
+.form-table {
+  max-height: 300px;
+  overflow: auto;
+  margin-top: 8px;
+}
+.form-table details {
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.form-table summary b {
+  color: var(--accent);
+  white-space: nowrap;
+  float: right;
+}
+.form-table summary {
+  padding: 13px 0;
+  display: flow-root list-item;
+}
+.form-table .split-strip b {
+  font-size: 14px;
+}
+@media (max-width: 850px) {
+  .session .frame:has(> .live-form) > .camera {
+    height: min(38svh, 76vw);
+  }
+  .live-form {
+    padding: 12px 14px;
+  }
+  .form-trace {
+    height: 51px;
+  }
+  .trace-box {
+    margin: 6px 0;
+  }
+  .meter-label,
+  .meter-phase,
+  .meter-hint {
+    font-size: 12px;
+  }
+  .meter-label b,
+  .split-strip b {
+    font-size: 15px;
+  }
+  .split-strip {
+    margin: 7px 0;
+  }
+  .split-strip > div {
+    padding-left: 7px;
+  }
+  .split-strip small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 420px) {
+  .meter-top,
+  .meter-phase,
+  .meter-label {
+    gap: 4px;
+  }
+  .meter-phase svg {
+    display: none;
+  }
+  .meter-top .meter-label,
+  .meter-top .meter-phase {
+    font-size: 11px;
+  }
+  .meter-top .meter-label b,
+  .split-strip b {
+    font-size: 13px;
+  }
+  .meter-top .meter-label small {
+    font-size: 10px;
+  }
+  .live-form {
+    padding: 10px;
+  }
+  .form-table summary b {
+    float: none;
+    margin-left: 7px;
+  }
+  .form-report .split-strip small {
+    font-size: 10px;
+  }
+}

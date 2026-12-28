@@ -256,9 +256,19 @@ test("the hand test is available only for practice voice requests", async () => 
   assert.ok(practice.calls[0].messages[0].content.includes(handTestName));
 });
 
+test("equipment exclusions survive a missed constraint during a set", async () => {
+  const { data } = await run(
+    "Only 90 seconds left, no equipment.",
+    { kind: "adjust", limits: {} },
+    { currentId: 7 },
+  );
+  assert.equal(data.kind, "adjust");
+  assert.deepEqual(data.limits, { ...prior, seconds: 90, avoid: [7, 8] });
+});
+
 test("invalid inputs are rejected locally", async () => {
   for (const body of [
-    { currentId: 8 },
+    { currentId: handTestId + 1 },
     { lang: "invalid" },
     { text: " " },
     { prior: { ...prior, seconds: -2 } },

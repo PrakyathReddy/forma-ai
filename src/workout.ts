@@ -4,8 +4,8 @@ import {
   validLimits,
   type Limits,
 } from "./backup.ts";
-import { validPlan, type Plan } from "./domain.ts";
-import type { Backup, Log } from "./memory.ts";
+import { moves, standingMove, validPlan, type Plan } from "./domain.ts";
+import { validExerciseReps, type Backup, type Log } from "./memory.ts";
 
 // Only the approved plan and progress go to storage. Camera samples, audio,
 // transcripts, pending suggestions and device permissions stay out of it.
@@ -23,6 +23,7 @@ export type Workout = {
   index: number;
   count: number;
   banked: number;
+  bankedByExercise?: Record<number, number>;
   priorSets: number;
   camera: number;
   seconds: number;
@@ -68,6 +69,26 @@ export function totalReps(w: Workout) {
     w.count
   );
 }
+
+// Derive current work from the same set cursor used for the session total.
+// Only a plan change needs a snapshot, so reloads and manual set completion
+// cannot increment a second running counter.
+function exerciseTotals(w: Workout): Log["exerciseReps"] {
+  if (w.banked && !validExerciseReps(w.bankedByExercise, w.banked)) return;
+  const totals: Record<number, number> = w.banked
+    ? { ...w.bankedByExercise }
+    : {};
+  const { items } = w.plan;
+  for (let i = 0; i < w.index; i++) {
+    const { id, reps } = items[i % items.length];
+    totals[id] = (totals[id] ?? 0) + reps;
+  }
+  if (w.count) {
+    const { id } = exercise(w);
+    totals[id] = (totals[id] ?? 0) + w.count;
+  }
+  return totals;
+}
 export function finished(w: Workout) {
   return w.index === w.plan.rounds * w.plan.items.length;
 }
@@ -102,12 +123,17 @@ export function recover(value: unknown, logs: Log[]): Workout | null {
       (w.pendingAt === undefined || w.count !== 0 || w.rest !== 0)) ||
     w.count >= exercise(w).reps ||
     w.rest > 30 ||
-    w.priorSets + w.index > 24 ||
-    totalReps(w) > 720 ||
+    w.priorSets + w.index > moves.length * 4 ||
+    totalReps(w) > moves.length * 4 * 30 ||
     (!w.adapted && (w.banked || w.priorSets)) ||
     w.camera > totalReps(w)
   )
     return null;
+  if (
+    w.bankedByExercise !== undefined &&
+    !validExerciseReps(w.bankedByExercise, w.banked)
+  )
+    return { ...w, bankedByExercise: undefined };
   return w;
 }
 
@@ -131,6 +157,7 @@ export function logWorkout(w: Workout, now: number): Log {
     title: w.plan.title,
     seconds: w.seconds,
     reps: totalReps(w),
+    exerciseReps: exerciseTotals(w),
     camera: w.camera,
     sets: w.priorSets + w.index,
     complete: finished(w),
@@ -160,7 +187,7 @@ export function remainingItems(w: Workout, limits: Limits) {
     .filter(
       ({ id }) =>
         !limits.avoid.includes(id) &&
-        !(limits.standing && id === 1) &&
+        (!limits.standing || standingMove(id)) &&
         !(limits.quiet && (id === 2 || id === 3)),
     );
 }
@@ -177,6 +204,7 @@ export function adjustedFinish(
     deadline,
     memoryId: undefined,
     banked: totalReps(w),
+    bankedByExercise: exerciseTotals(w),
     priorSets: w.priorSets + w.index,
     index: 0,
     count: 0,

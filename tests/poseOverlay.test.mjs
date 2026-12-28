@@ -49,6 +49,9 @@ test("the arc and unmirrored label use the exact measured limb and supplied degr
   for (const [id, first] of [
     [0, 24],
     [1, 11],
+    [6, 12],
+    [7, 11],
+    [8, 12],
   ]) {
     for (const [width, height, flip] of [
       [360, 360, true],
@@ -144,4 +147,41 @@ test("motion fades locally and clears across loss, large jumps, gaps and reduced
   assert.equal(trace(900, limb(65)), false);
   preference.matches = true;
   assert.equal(trace(960, limb(70)), false);
+});
+
+test("lateral raises use the selected shoulder and never label a hidden elbow", () => {
+  const draw = poseOverlay();
+  const p = [];
+  for (const [i, x, y] of [
+    [11, 180, 120],
+    [13, 260, 120],
+    [15, 320, 120],
+    [23, 180, 220],
+  ])
+    p[i] = { x, y, visibility: 1 };
+  const { ctx, all } = canvas();
+  const pose = { ...reading, joint: 11, angleDeg: 90 };
+  draw(ctx, p, 5, pose, 1, false);
+  assert.deepEqual(all("arc").at(-1).slice(0, 2), [180, 120]);
+  p[13].visibility = 0.6;
+  draw(ctx, p, 5, pose, 60, false);
+  assert.equal(all("fillText").length, 1);
+});
+test("a wrist trail follows the hand on a row and clears when the rep is logged", () => {
+  const draw = poseOverlay();
+  const p = limb(110, 11);
+  const pose = { ...reading, joint: 11 };
+  const run = (t, rep = false) => {
+    const { ctx, ops } = canvas();
+    draw(ctx, p, 7, { ...pose, rep }, t, false);
+    return ops.findIndex(
+      ([name, color]) =>
+        name === "stroke" && color.startsWith("rgba(211,250,88,0."),
+    );
+  };
+  assert.equal(run(0), -1);
+  p[15].x += 20;
+  assert.ok(run(60) > 0);
+  assert.equal(run(120, true), -1);
+  assert.equal(run(180), -1);
 });

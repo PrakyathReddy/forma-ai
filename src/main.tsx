@@ -1,7 +1,9 @@
-import { useEffect, useState, useRef } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ArrowUpRight,
+  Box,
+  Move3D,
   ChartNoAxesColumn,
   Check,
   ChevronDown,
@@ -39,7 +41,10 @@ import {
   type Lang,
   type Plan,
 } from "./domain";
-import { Session, clock } from "./Session";
+import { Session } from "./Session";
+import { measuresForm } from "./formMetrics";
+import { repExample } from "./repExample";
+import { ReplayReview } from "./ReplayReview";
 import { HandPractice } from "./HandPractice";
 import {
   draftKey,
@@ -77,6 +82,21 @@ import "./style.css";
 import "./habits.css";
 import "./training.css";
 import "./studio.css";
+import { Progress } from "./ActivityView";
+import { hasStudy3D } from "./study3d.ts";
+import "./studioEdition.css";
+const Study3D = lazy(() =>
+  import("./Study3D.tsx")
+    .then((m) => ({ default: m.Study3D }))
+    .catch(() => ({
+      default: () => (
+        <p role="alert">
+          The 3D viewer couldn’t load. Switch to Joint angles or reload to
+          retry.
+        </p>
+      ),
+    })),
+);
 
 const read = <T,>(key: string, defaultValue: T): T => {
   try {
@@ -103,8 +123,6 @@ const nav = [
   ["Exercises", Dumbbell],
   ["Activity", ChartNoAxesColumn],
 ] as const;
-const date = (d: Date) =>
-  d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 function Week({ logs, open }: { logs: Log[]; open: () => void }) {
   const now = new Date();
   const days = Array.from(
@@ -123,8 +141,8 @@ function Week({ logs, open }: { logs: Log[]; open: () => void }) {
     <aside className="panel week">
       <div className="row">
         <h2>This week</h2>
-        <button className="icon" aria-label="View activity" onClick={open}>
-          <ArrowUpRight size={19} />
+        <button className="link" aria-label="View activity" onClick={open}>
+          View progress <ArrowUpRight size={16} />
         </button>
       </div>
       <div className="days">
@@ -277,11 +295,95 @@ function Editor({ plan, apply }: { plan: Plan; apply: (p: Plan) => void }) {
     </>
   );
 }
+function FormSetup({
+  start,
+  voice,
+  exampleOpen,
+}: {
+  start: (plan: Plan) => void;
+  voice: boolean;
+  exampleOpen: boolean;
+}) {
+  const [id, select] = useState(6);
+  const [reps, set] = useState(8);
+  const [demo, showDemo] = useState(exampleOpen);
+  const example = useMemo(() => (demo ? repExample(id) : []), [demo, id]);
+  const move = moves[id];
+  return (
+    <div className="form-setup">
+      <div className="eyebrow">
+        <ScanLine size={17} /> One set
+      </div>
+      <h2>Live form coach</h2>
+      <label>
+        Exercise
+        <select
+          aria-label="Exercise to track"
+          value={id}
+          onChange={(e) => select(Number(e.target.value))}
+        >
+          {[6, 7, 8, 5, 0, 1].map((i) => (
+            <option key={i} value={i}>
+              {moves[i].name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {demo ? (
+        <ReplayReview key={id} attempts={example} illustration />
+      ) : (
+        <MovementGuide key={id} id={id} />
+      )}
+      <button
+        className="rep-preview"
+        aria-pressed={demo}
+        onClick={() => showDemo(!demo)}
+      >
+        <Layers size={16} />
+        {demo ? "Back to exercise guide" : "Compare two example reps"}
+      </button>
+      {!demo && (
+        <p>
+          <b>{move.view} view.</b> {move.tip}
+        </p>
+      )}
+      <div className="row">
+        <b>Reps</b>
+        <Step n={reps} set={set} label="form reps" />
+      </div>
+      <button
+        className="primary"
+        onClick={() =>
+          start({ title: move.name, items: [{ id, reps }], rounds: 1 })
+        }
+      >
+        <ScanLine size={18} />
+        Open camera preview
+      </button>
+      <small>
+        Joint replays stay on this screen until you leave the workout. Video
+        stays on your device. Calibrate height for estimated travel.{" "}
+        {voice
+          ? "Voice cues are on. The mic stays off until you choose hands-free."
+          : "Voice cues are off. Use the speaker to enable coaching."}
+      </small>
+    </div>
+  );
+}
 function App() {
+  const [in3D, changeView] = useState(false);
+  const [example, changeExample] = useState(false);
   const [group, filter] = useState("All");
   const [page, go] = useState(0),
     [modal, show] = useState<
-      number | "settings" | "edit" | "backup" | "replace" | null
+      | number
+      | "settings"
+      | "edit"
+      | "backup"
+      | "replace"
+      | "form"
+      | "replay"
+      | null
     >(null),
     [sessionSound, setSessionSound] = useState<boolean | null>(null),
     [draft, setDraft] = useState<Draft>(),
@@ -316,6 +418,7 @@ function App() {
     initial: Workout;
     restored: boolean;
     handsFree?: boolean;
+    previewCamera?: boolean;
     cue?: string;
   } | null>(() => {
     const initial = recover(read("inProgress", null), logs);
@@ -327,7 +430,11 @@ function App() {
   );
   const [paused, setPaused] = useState<Workout | null>(null);
   const snapshot = useRef<Workout | null>(null);
-  const pending = useRef<{ choice?: Backup; handsFree: boolean } | null>(null);
+  const pending = useRef<{
+    choice?: Backup;
+    handsFree: boolean;
+    solo?: Plan;
+  } | null>(null);
   const [writeFailed, setWriteFailed] = useState(false);
   // Finish the write before allowing the session to delete its recovery copy.
   function save(next: Log[]) {
@@ -352,6 +459,36 @@ function App() {
     ]);
   }
   const running = !!session || practice;
+  // A shared example link must never start the camera, replace a recovered
+  // set or open over the separate hand test.
+  useEffect(() => {
+    const url = new URL(location.href);
+    if (!running && url.searchParams.get("demo") === "3d") {
+      go(1);
+      inspect(0, true);
+      url.searchParams.delete("demo");
+      window.history.replaceState(window.history.state, "", url);
+    } else if (
+      !running &&
+      (url.searchParams.get("demo") === "progress" ||
+        url.searchParams.get("view") === "activity")
+    ) {
+      go(2);
+      changeExample(url.searchParams.get("demo") === "progress");
+      url.searchParams.delete("demo");
+      url.searchParams.delete("view");
+      window.history.replaceState(window.history.state, "", url);
+    } else if (!running && url.searchParams.get("demo") === "replay") {
+      show("replay");
+      url.searchParams.delete("demo");
+      window.history.replaceState(window.history.state, "", url);
+    }
+  }, []);
+  function inspect(id: number, spatial = false) {
+    changeView(spatial && hasStudy3D(id));
+    show(id);
+  }
+  const formOpen = modal === "form" || modal === "replay";
   const sound = session
     ? (sessionSound ??
       (session.restored || session.initial.limits.quiet ? false : voice))
@@ -374,6 +511,7 @@ function App() {
       url.searchParams.delete("test");
       window.history.replaceState(window.history.state, "", url);
     }
+    if (destination === 2) changeExample(!logs.length);
     go(destination);
     window.scrollTo(0, 0);
   }
@@ -408,24 +546,25 @@ function App() {
     setPaused(null);
     window.scrollTo(0, 0);
   }
-  function start(choice?: Backup, handsFree = false) {
+  function start(choice?: Backup, handsFree = false, solo?: Plan) {
     quiet();
     if (paused?.pendingAt !== undefined) return resumePaused();
     if (paused && totalReps(paused)) {
-      pending.current = { choice, handsFree };
+      pending.current = { choice, handsFree, solo };
       show("replace");
       return;
     }
-    begin(choice, handsFree);
+    begin(choice, handsFree, solo);
   }
-  function begin(choice?: Backup, handsFree = false) {
+  function begin(choice?: Backup, handsFree = false, solo?: Plan) {
     show(null);
     setPaused(null);
     const memoryId =
       choice && memory && sameBackup(memory, choice) ? memory.id : undefined;
     setSessionSound(choice?.limits.quiet ? false : null);
     run({
-      initial: startWorkout(plan, choice, memoryId),
+      initial: startWorkout(solo ?? plan, choice, memoryId),
+      previewCamera: !!solo,
       restored: false,
       handsFree,
       cue: choice?.cue,
@@ -491,7 +630,7 @@ function App() {
     show(null);
     window.scrollTo(0, 0);
   }
-  const week = <Week logs={logs} open={() => go(2)} />;
+  const week = <Week logs={logs} open={() => navigate(2)} />;
   const dateLabel = new Date().toLocaleDateString("en-US", {
     weekday: "long",
     month: "long",
@@ -520,7 +659,7 @@ function App() {
   );
   return (
     <>
-      <header className={running ? "in-workout" : undefined}>
+      <header className={running ? "in-workout" : "masthead"}>
         <div className="wrap header">
           <button
             className="brand"
@@ -530,6 +669,11 @@ function App() {
             <img src="/forma.svg" alt="" />
             Forma <span>AI</span>
           </button>
+          {!running && !page && !resting && (
+            <h1 className="strapline">
+              Precision personal training. <em>Completely hands-free.</em>
+            </h1>
+          )}
           {!running && (
             <nav>
               {nav.map(([name, Icon], i) => (
@@ -568,6 +712,7 @@ function App() {
             initial={session.initial}
             restored={session.restored}
             startHandsFree={session.handsFree}
+            previewCamera={session.previewCamera}
             blocked={modal !== null}
             remember={rememberCompleted}
             lang={lang}
@@ -579,36 +724,28 @@ function App() {
           />
         ) : (
           <>
-            <div
-              className={
-                "row intro" + (page === 0 && !resting ? " welcome" : "")
-              }
-            >
-              {page === 0 && !resting ? (
-                <div>
-                  <h1>
-                    Precision personal training. <em>Completely hands-free.</em>
-                  </h1>
-                </div>
-              ) : (
-                <h1>{["Workout studio", "Exercises", "Activity"][page]}</h1>
-              )}
-              <span>
-                {page === 0 && paused ? (
-                  <button className="secondary" onClick={resumePaused}>
-                    <Play size={16} />{" "}
-                    {paused.pendingAt !== undefined
-                      ? "Review unsaved workout"
-                      : "Resume workout"}
-                  </button>
-                ) : (
-                  <>
-                    <CalendarDays size={17} />
-                    {dateLabel}
-                  </>
-                )}
-              </span>
-            </div>
+            {(page === 1 || (page === 0 && resting)) && (
+              <div className="row intro">
+                <h1>{page === 1 ? "Exercises" : "Workout studio"}</h1>
+                <span>
+                  <CalendarDays size={17} />
+                  {dateLabel}
+                </span>
+              </div>
+            )}
+            {page === 0 && paused && (
+              <div className="return-to-set">
+                <span>
+                  {paused.plan.title} · {repText(totalReps(paused))}
+                </span>
+                <button className="secondary" onClick={resumePaused}>
+                  <Play size={16} />
+                  {paused.pendingAt !== undefined
+                    ? "Review unsaved workout"
+                    : "Resume workout"}
+                </button>
+              </div>
+            )}
             {page === 0 && (
               <main className="layout studio">
                 {resting ? (
@@ -631,59 +768,93 @@ function App() {
                 ) : (
                   <>
                     <section className="hero">
-                      <svg
-                        className="cover"
-                        viewBox="0 0 852 363"
-                        preserveAspectRatio="xMidYMid slice"
-                        aria-hidden="true"
-                      >
-                        <image
-                          href="/strength.jpg"
-                          width="852"
-                          height="363"
-                          preserveAspectRatio="none"
-                        />
-                        <g className="joint-print" fill="none">
-                          <path
-                            d="M700 269 665 153 629 222 538 154"
-                            stroke="currentColor"
-                            strokeWidth="1.3"
+                      <div className="hero-art" aria-hidden="true">
+                        <svg
+                          className="cover"
+                          viewBox="0 0 852 363"
+                          preserveAspectRatio="xMidYMin slice"
+                          aria-hidden="true"
+                        >
+                          <image
+                            href="/strength.jpg"
+                            width="852"
+                            height="363"
+                            preserveAspectRatio="none"
                           />
-                          <path
-                            d="M603 203 A32 32 0 0 1 644 193 L629 222Z"
-                            fill="currentColor"
-                            fillOpacity=".22"
-                          />
-                          <path
-                            d="M603 203 A32 32 0 0 1 644 193"
-                            stroke="currentColor"
-                            strokeWidth="1.7"
-                          />
-                          {[
-                            [700, 269],
-                            [665, 153],
-                            [629, 222],
-                            [538, 154],
-                          ].map(([x, y]) => (
-                            <g key={x}>
-                              <circle
-                                cx={x}
-                                cy={y}
-                                r="7"
-                                stroke="currentColor"
-                                strokeOpacity=".8"
-                              />
-                              <circle cx={x} cy={y} r="3" fill="currentColor" />
-                            </g>
-                          ))}
-                        </g>
-                      </svg>
+                          <g className="joint-print" fill="none">
+                            <path
+                              className="arm-path"
+                              pathLength={1}
+                              d="M700 269 665 153 629 222 538 154"
+                              stroke="currentColor"
+                              strokeWidth="1.3"
+                            />
+                            <path
+                              d="M603 203 A32 32 0 0 1 644 193 L629 222Z"
+                              fill="currentColor"
+                              fillOpacity=".22"
+                            />
+                            <path
+                              d="M603 203 A32 32 0 0 1 644 193"
+                              stroke="currentColor"
+                              strokeWidth="1.7"
+                            />
+                            <circle
+                              className="focus-ring"
+                              cx="629"
+                              cy="222"
+                              r="13"
+                              stroke="currentColor"
+                              strokeOpacity=".66"
+                              strokeDasharray="1 2"
+                            />
+                            <circle
+                              className="target-ring"
+                              cx="629"
+                              cy="222"
+                              r="18"
+                              stroke="currentColor"
+                              strokeOpacity=".38"
+                              strokeWidth=".6"
+                            />
+                            {[
+                              [700, 269],
+                              [665, 153],
+                              [629, 222],
+                              [538, 154],
+                            ].map(([x, y]) => (
+                              <g key={x}>
+                                <circle
+                                  cx={x}
+                                  cy={y}
+                                  r="7"
+                                  stroke="currentColor"
+                                  strokeOpacity=".8"
+                                />
+                                <circle
+                                  cx={x}
+                                  cy={y}
+                                  r="3"
+                                  fill="currentColor"
+                                />
+                              </g>
+                            ))}
+                          </g>
+                        </svg>
+                      </div>
                       <div className="eyebrow">
                         <span className="dash" />
-                        TODAY’S WORKOUT
+                        Today’s workout{" "}
+                        <span className="hero-date">{dateLabel}</span>
                       </div>
                       <h2 className={plan.title.length > 21 ? "long" : ""}>
-                        {plan.title}
+                        {plan.title === initial.title ? (
+                          <>
+                            Full body <em>strength</em>
+                          </>
+                        ) : (
+                          plan.title
+                        )}
                       </h2>
                       <div className="meta">
                         <span>
@@ -723,7 +894,15 @@ function App() {
                           for up to 8 seconds after each prompt.
                         </small>
                       )}
+                      <button
+                        className="form-open"
+                        onClick={() => show("form")}
+                      >
+                        <ScanLine size={17} /> Live form coach{" "}
+                        <ArrowUpRight size={15} />
+                      </button>
                     </section>
+                    {week}
                     <Coach
                       ref={coach}
                       blocked={modal !== null}
@@ -765,7 +944,7 @@ function App() {
                     <button
                       className="exercise"
                       key={id}
-                      onClick={() => show(id)}
+                      onClick={() => inspect(id)}
                     >
                       <span className="index">
                         {String(i + 1).padStart(2, "0")}
@@ -793,7 +972,7 @@ function App() {
                   </div>
                 </section>
                 <div className="side">
-                  {week}
+                  {resting && week}
                   <button
                     className="panel sound"
                     onClick={() => {
@@ -848,73 +1027,47 @@ function App() {
                 {moves.map(
                   (m, i) =>
                     (group === "All" || group === m.group) && (
-                      <button className="panel" key={i} onClick={() => show(i)}>
-                        <Photo id={i} />
-                        <div className="row">
-                          <div className="desc">
-                            <b>{m.name}</b>
-                            <small>
-                              {m.group} · {m.view} view
-                            </small>
+                      <article className="movement-cover" key={i}>
+                        <button
+                          className="panel"
+                          aria-label={m.name}
+                          onClick={() => inspect(i)}
+                        >
+                          <Photo id={i} />
+                          <div className="row">
+                            <div className="desc">
+                              <b>{m.name}</b>
+                              <small>
+                                {m.group} · {m.view} view
+                              </small>
+                            </div>
+                            <Play size={18} />
                           </div>
-                          <Play size={18} />
-                        </div>
-                      </button>
+                        </button>
+                        {hasStudy3D(i) && (
+                          <button
+                            className="model-badge"
+                            aria-label={"3D guide for " + m.name}
+                            onClick={() => inspect(i, true)}
+                          >
+                            <Box size={14} />
+                            3D
+                          </button>
+                        )}
+                      </article>
                     ),
                 )}
               </main>
             )}
             {page === 2 && (
-              <main className="layout activity">
-                <section className="panel history">
-                  <h2>Workout history</h2>
-                  {writeFailed && (
-                    <p role="alert">
-                      Activity could not be updated. Check your browser storage.
-                    </p>
-                  )}
-                  {logs.length ? (
-                    logs.map((l) => (
-                      <div key={l.date} className="row">
-                        <div className="desc">
-                          <b>{l.title}</b>
-                          <small>
-                            {date(new Date(l.date))} ·{" "}
-                            {l.adapted
-                              ? "Adjusted · "
-                              : l.backup
-                                ? "Backup · "
-                                : ""}
-                            {l.complete ? "Completed" : "Partial"} ·{" "}
-                            {clock(l.seconds)}
-                          </small>
-                          {l.camera !== undefined && (
-                            <small>
-                              {l.camera} camera · {l.reps - l.camera} manual
-                              {l.adapted
-                                ? " · " + (l.banked ?? 0) + " before change"
-                                : ""}
-                            </small>
-                          )}
-                        </div>
-                        <b>{repText(l.reps)}</b>
-                      </div>
-                    ))
-                  ) : (
-                    <div className="empty">
-                      <ChartNoAxesColumn />
-                      <h3>Your first session starts here</h3>
-                      <p>
-                        Workouts with logged reps appear here on this device.
-                      </p>
-                      <button className="primary" onClick={() => go(0)}>
-                        Go to studio
-                      </button>
-                    </div>
-                  )}
-                </section>
-                {week}
-              </main>
+              <Progress
+                logs={logs}
+                today={today}
+                example={example}
+                changeExample={changeExample}
+                writeFailed={writeFailed}
+                studio={() => navigate(0)}
+              />
             )}
           </>
         )}
@@ -927,7 +1080,7 @@ function App() {
         className={
           modal === "backup"
             ? "backup-dialog"
-            : typeof modal === "number"
+            : typeof modal === "number" || formOpen
               ? "study-dialog"
               : undefined
         }
@@ -940,7 +1093,9 @@ function App() {
                 ? "Settings"
                 : modal === "edit"
                   ? "Edit workout"
-                  : "Exercise instructions"
+                  : formOpen
+                    ? "Live form coach"
+                    : "Exercise instructions"
         }
         onCancel={() => show(null)}
         onClick={(e) => {
@@ -985,7 +1140,11 @@ function App() {
                     } catch {
                       /* recover() also checks the saved session ID. */
                     }
-                    begin(pending.current.choice, pending.current.handsFree);
+                    begin(
+                      pending.current.choice,
+                      pending.current.handsFree,
+                      pending.current.solo,
+                    );
                     pending.current = null;
                   }}
                 >
@@ -1012,6 +1171,13 @@ function App() {
             />
           )}
           {modal === "edit" && <Editor plan={plan} apply={apply} />}
+          {formOpen && (
+            <FormSetup
+              exampleOpen={modal === "replay"}
+              voice={voice}
+              start={(p) => start(undefined, false, p)}
+            />
+          )}
           {modal === "settings" && (
             <>
               <h2>Settings</h2>
@@ -1076,11 +1242,11 @@ function App() {
                 replies.
               </p>
               <p>
-                Plans, progress and activity stay in this browser. A reload
-                restores an unfinished workout paused. Session changes send the
-                exercise, request and limits to Sarvam. Joint measurements stay
-                on this device. Counts and angles are estimates. Stop if a
-                movement hurts.
+                Plans, progress and activity, including reps per exercise, stay
+                in this browser. A reload restores an unfinished workout paused.
+                Session changes send the exercise, request and limits to Sarvam.
+                Joint measurements stay on this device. Counts and angles are
+                estimates. Stop if a movement hurts.
               </p>
               {logs.length > 0 && (
                 <button
@@ -1098,30 +1264,78 @@ function App() {
           {typeof modal === "number" && (
             <>
               <h2>{moves[modal].name}</h2>
-              <MovementGuide key={modal} id={modal} />
+              {hasStudy3D(modal) && (
+                <div
+                  role="group"
+                  className="view-mode"
+                  aria-label="Illustration view"
+                >
+                  <button
+                    aria-pressed={!in3D}
+                    onClick={() => changeView(false)}
+                  >
+                    <Move3D size={16} />
+                    Joint angles
+                  </button>
+                  <button aria-pressed={in3D} onClick={() => changeView(true)}>
+                    <Box size={16} />
+                    3D form
+                  </button>
+                </div>
+              )}
+              {in3D ? (
+                <Suspense fallback={<p role="status">Loading 3D guide…</p>}>
+                  <Study3D key={modal} id={modal} />
+                </Suspense>
+              ) : (
+                <MovementGuide key={modal} id={modal} />
+              )}
               <b>
-                {moves[modal].group} · {moves[modal].view} view
+                {moves[modal].group} · {moves[modal].view} camera view
               </b>
               <p>{moves[modal].tip}</p>
-              <button
-                className="primary"
-                onClick={() => {
-                  const item = plan.items.find((x) => x.id === modal);
-                  if (item) {
-                    show("edit");
-                  } else {
-                    apply({
-                      ...plan,
-                      title: "Custom workout",
-                      items: [...plan.items, { id: modal, reps: 10 }],
-                    });
-                  }
-                }}
-              >
-                {plan.items.some((x) => x.id === modal)
-                  ? "Edit workout"
-                  : "Add to workout"}
-              </button>
+              <div className="exercise-actions">
+                {measuresForm(modal) && (
+                  <button
+                    className="secondary form-preview"
+                    onClick={() =>
+                      start(undefined, false, {
+                        title: moves[modal].name,
+                        rounds: 1,
+                        items: [
+                          {
+                            id: modal,
+                            reps:
+                              plan.items.find((x) => x.id === modal)?.reps ?? 8,
+                          },
+                        ],
+                      })
+                    }
+                  >
+                    <ScanLine size={17} />
+                    Open camera preview
+                  </button>
+                )}
+                <button
+                  className="primary"
+                  onClick={() => {
+                    const item = plan.items.find((x) => x.id === modal);
+                    if (item) {
+                      show("edit");
+                    } else {
+                      apply({
+                        ...plan,
+                        title: "Custom workout",
+                        items: [...plan.items, { id: modal, reps: 10 }],
+                      });
+                    }
+                  }}
+                >
+                  {plan.items.some((x) => x.id === modal)
+                    ? "Edit workout"
+                    : "Add to workout"}
+                </button>
+              </div>
             </>
           )}
         </div>

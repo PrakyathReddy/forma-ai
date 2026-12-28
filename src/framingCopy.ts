@@ -1,5 +1,6 @@
 import type { Lang } from "./domain.ts";
 import { moves } from "./domain.ts";
+import { pullSetup } from "./pullCopy.ts";
 import type { FrameIssue } from "./framing.ts";
 
 type Cue =
@@ -226,7 +227,7 @@ export function framingSpeech(
     if (id === 1) return words.plank;
     if (id === 2) return words.together;
     if (id === 5) return words.lower;
-    return words.stand;
+    return pullSetup(lang, id) ?? words.stand;
   }
   return words[issue];
 }

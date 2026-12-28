@@ -1,3 +1,4 @@
+import { curlId, needsEquipment, tracksElbow } from "./domain.ts";
 import { framingIssue, type FrameIssue } from "./framing.ts";
 import { motionTracker, type MotionRep } from "./motion.ts";
 import { maxFrameGapMs, stableMs, type Point } from "./tracker.ts";
@@ -8,6 +9,8 @@ export type CameraReading = {
   progress: number;
   rep: boolean;
   angleDeg?: number;
+  measuredDeg?: number;
+  counterReady?: boolean;
   joint?: number;
   sample?: MotionRep;
 };
@@ -77,9 +80,25 @@ export function calibratedTracker(id: number, counting = true) {
       height = h;
     }
     previous = now;
+    // MediaPipe can project a hidden wrist or knee beyond the picture
+    // with high confidence. A visible far arm must not finish that rep.
+    if (id === curlId || needsEquipment(id))
+      points = points.map((p) =>
+        p &&
+        (p.x < 0 || p.x > w || p.y < 0 || p.y > h || (p.visibility ?? 0) > 1)
+          ? { ...p, visibility: 0 }
+          : p,
+      );
     const frame = raw(points, now);
     const issue = framingIssue(id, points, w, h);
-    if (!frame.available) return waiting(issue ?? (id === 1 ? "arms" : "legs"));
+    // These exercises need the near hip or knee only. Their own setup
+    // prompt explains that camera view instead of asking for both sides.
+    if (needsEquipment(id) && (issue === "upper" || issue === "knees"))
+      return waiting("start");
+    if (!frame.available)
+      return waiting(
+        issue ?? (id === 1 ? "arms" : tracksElbow(id) ? "start" : "legs"),
+      );
     if (live && counting) {
       // A torso shortens as a squat deepens. Evaluate the view at
       // neutral, never ask for a different angle in the middle of a rep.
@@ -129,6 +148,8 @@ export function calibratedTracker(id: number, counting = true) {
       rep,
       sample: rep ? frame.sample : undefined,
       angleDeg: frame.angleDeg,
+      measuredDeg: frame.measuredDeg,
+      counterReady: frame.counterReady,
       joint: frame.joint,
     };
   };

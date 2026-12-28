@@ -1,4 +1,4 @@
-import { validPlan, type Plan } from "./domain.ts";
+import { moves, validPlan, type Plan } from "./domain.ts";
 import { buildBackup, validLimits, type Limits } from "./backup.ts";
 
 export type Backup = { plan: Plan; cue: string; limits: Limits };
@@ -12,11 +12,37 @@ export type Log = {
   title: string;
   seconds: number;
   reps: number;
+  // Absent for older sessions whose original exercises are unknown.
+  exerciseReps?: Record<number, number>;
   sets: number;
   complete: boolean;
   backup?: boolean;
   memoryId?: string;
 };
+
+// Validate optional detail independently. A missing or stale breakdown
+// should never erase a saved session or assign its reps to a new exercise.
+export function validExerciseReps(
+  value: unknown,
+  total: number,
+): value is Record<number, number> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  let sum = 0;
+  for (const [key, reps] of Object.entries(value)) {
+    const id = Number(key);
+    if (
+      !Number.isInteger(id) ||
+      String(id) !== key ||
+      !moves[id] ||
+      !Number.isSafeInteger(reps) ||
+      reps <= 0
+    )
+      return false;
+    sum += reps;
+  }
+  return sum === total;
+}
+
 export type CoachContext = {
   mode: "studio" | "backup" | "comeback";
   backup?: Backup;

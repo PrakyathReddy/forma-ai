@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { angle, phase, counter } from "../src/tracker.ts";
-import { initial, validPlan, minutes, fitTime } from "../src/domain.ts";
+import { initial, moves, validPlan, minutes, fitTime } from "../src/domain.ts";
 test("validated exercises and rep limits", () => {
   assert.ok(validPlan(initial));
   for (const items of [
@@ -71,7 +71,7 @@ test("loss of landmarks and frame stalls discard partial reps", () => {
 const pt = (x, y, visibility = 1) => ({ x, y, visibility });
 test("joint estimates, confidence checks and missing landmarks", () => {
   assert.equal(angle(pt(0, 0), pt(0, 10), pt(9, 10)), 90);
-  for (let i = 0; i < 6; i++) assert.equal(phase(i, []), "missing");
+  for (let i = 0; i < moves.length; i++) assert.equal(phase(i, []), "missing");
   for (const id of [0, 1, 4]) {
     const p = [],
       j = id === 1 ? 11 : 23;

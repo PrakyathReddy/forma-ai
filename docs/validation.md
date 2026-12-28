@@ -1,6 +1,30 @@
 # What Forma has been tested on
 
-These checks were run on 27 December 2026. [Try the camera-free walkthrough](../README.md#try-forma-without-signing-in) or [open the hand test](https://forma.beyondmatter.ai/?test=hand) without setting up a local project.
+The original checks ran on 27 December 2026. [Try the camera-free walkthrough](../README.md#try-forma-without-signing-in) or [open the hand test](https://forma.beyondmatter.ai/?test=hand) without setting up a local project.
+
+## Studio, progress and 3D guides
+
+On 28 December 2026, [workout history tests](../tests/progress.test.mjs) checked manual and camera counts, interrupted sets, repeated exercise swaps, saved drafts, duplicate entries, missing breakdowns and daylight saving transitions. [Activity browser checks](../tests/progress.mjs) covered calendar and timeline navigation, per-exercise bars, previous periods and separation between demo and personal data.
+
+[Geometry tests](../tests/study3d.test.mjs) covered all nine illustrations and their alternate movement paths. [Player checks](../tests/study3d.mjs) covered rotation, muscle selection, playback, maintaining a paused frame across variants, failed downloads, retry and switching to the joint diagram. The model is a teaching aid. These checks cannot establish how well the movement fits a particular person.
+
+A separate WebKit check of the production build at six simulated widths from 320 to 1,440 pixels found no horizontal page overflow in Studio. At 390 pixels, the check covered timeline periods, an exercise trend, the squat model, rotation, the mistake illustration and the joint guide. No saved activity was created. Actual phones, touch accuracy across devices and screen reader use still need field testing.
+
+## Live form coach
+
+The [comparison and audio checks](../tests/liftCamera.mjs) include a camera-free preview of all six exercises, synchronized replay and scrubbing, a second rep with a longer lowering phase, a hidden hip and a simulated 20% decrease in projected size. The distance change disabled comparison and estimated centimetres while retaining all three counts and scores. The hands-free test observed one microphone request after explicit opt-in, then checked the ordinary, double and lower tones. It used simulated pose data, audio input and API responses. [Research and design tradeoffs](form-research.md).
+
+In a separate two-curl browser run, the synthetic lowering phases measured 0.45 and 1.49 seconds. The feedback text described the longer second lowering phase in Telugu. Chrome played the real four-second Bulbul response with zero microphone requests. The movement was simulated. This checks the integration and playback, leaving translation quality and physical accuracy to be tested with people.
+
+On 28 December, the [movement tests](../tests/formMetrics.test.mjs) ran all six supported paths through the calibrated counter, phase timer and score using synthetic joints. They cover fractional angle thresholds, switched limbs, lost tracking, missing hips, delayed returns and suppression of unsupported scores. [Timing checks](../tests/repPhases.test.mjs) include unresolved turns and partial movements.
+
+In [mobile Chrome simulations](../tests/liftCamera.mjs), a lost view discarded an incomplete curl. Three clear curls produced three measured splits and scores. A simulated 168 cm calibration gave roughly 49 cm of vertical wrist travel on this trajectory. A second test verified that a Telugu lowering cue stopped when the next rep improved, a single final focus played and the microphone stayed closed. That test used a mock speech endpoint.
+
+Two separate requests to Bulbul returned WAV audio for English and Telugu form cues. In a further browser check, a simulated fast return triggered a real Bulbul request for the Telugu correction. Chrome started playback of the 2.96-second response with zero microphone requests.
+
+We also ran the real local pose model on the exercise area of the [Day 3 demo](visuals.md#day-3-screen-recording). At 20 frames per second in the 11–21 and 48–56 second windows, the counter detected three of the five push-ups and the phase timer resolved one. The scored rep yielded 28 replay samples. There was no eligible pair to compare and no calibrated travel estimate. The other two detected reps had ambiguous reversals or an interrupted return. The footage includes slower playback, edits, compression and a pose overlay. This is a stress test on an edited recording. It cannot establish live-camera accuracy.
+
+Real-camera tests are still needed for these scores, travel estimates, phase boundaries and the three new lifts. No comparison against instrumented motion capture or expert ratings has been made.
 
 ## Camera setup and movement guides
 

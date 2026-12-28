@@ -20,13 +20,46 @@ The [demo](docs/forma-day-3.mp4) uses prerecorded movement at 0.75× speed, synt
 
 **Coaching in [10 Indian languages](docs/validation.md#speech-and-constraints) plus English.** Choose Telugu, Hindi, Tamil, Kannada, Bengali, Marathi, Gujarati, Malayalam, Punjabi or Odia for replies, spoken cues and translated instructions. The interface is in English.
 
-**[43-clip movement benchmark](docs/benchmark.md#camera-calibration)** · On the clips used for tuning, the calibrated counter matched 117 of 150 visually labeled reps within 0.6 seconds, missed 33 and recorded no extra detections.
+**[43-clip movement benchmark](docs/benchmark.md#camera-calibration)** · On the original six exercises, the calibrated counter matched 117 of 150 visually labeled reps within 0.6 seconds, missed 33 and recorded no extra detections. These clips were used for tuning. The result covers counting only. Curls, T-bar rows and lat pulldowns still need real-camera evaluation.
 
 ![Forma Studio with a hands-free start, exercise plan, voice coach and weekly progress](docs/studio.jpg)
 
 ## Preview a movement
 
-Select an exercise in **Workout plan** or filter **Exercises** by muscle group. The [interactive guides](docs/design.md) show all six movements from their recommended camera views. Pause, drag the timeline or use the arrow keys. The angle in a guide comes from the drawing. It is illustrative, never a target or a measurement of your body. Reduced motion starts guides paused.
+Select an exercise in **Workout plan** or filter **Exercises** by muscle group. The [interactive guides](docs/design.md) show all nine movements from their recommended camera views. Pause, drag the timeline or use the arrow keys. The angle in a guide comes from the drawing. It is illustrative, never a target or a measurement of your body. Reduced motion starts guides paused.
+
+**Study in 3D.** Choose the **3D** button on an exercise or switch from **Joint angles** to **3D form**. Drag to rotate, choose a muscle, select half speed or pause and switch to **Common mistake**. The viewer loads two local files on demand. [Preview a squat in 3D](https://forma.beyondmatter.ai/?demo=3d) · [Screenshot](docs/exercise-3d.jpg) · [Source and license](public/study3d/LICENSE.txt)
+
+## Track your progress
+
+Select **View progress** or **Activity** to explore four weeks, 90 days or a year of training. Switch between reps, elapsed workout time and completed sets. Select a glowing point or calendar day to see its totals. Expand a session for the details. Choose an exercise to see its target areas and reps over time. The shading illustrates where exercises typically work. A phone camera cannot measure muscle activation.
+
+Older sessions retain their totals. Only workouts with saved exercise counts contribute to the exercise breakdown. With an empty history you can explore a labelled example year. **Exit example** returns to your own data.
+
+[Explore a sample year](https://forma.beyondmatter.ai/?demo=progress) · [Example screenshot](docs/activity-example.jpg) · [How to read the charts](docs/design.md#explore-a-training-year)
+
+## Live form coach
+
+**Try it without a camera.** Choose **Live form coach → Compare two example reps**. The [illustration](https://forma.beyondmatter.ai/?demo=replay) uses two tempos from the exercise guide and runs them through the same counter and scoring functions. Scrub the graph, select **Turn** or toggle the previous rep. [Design references, scientific evidence and prompts](docs/form-research.md).
+
+1. Choose **Live form coach** in Studio. Pick an exercise and rep target, then **Open camera preview**. For a quick trial, pick three standing biceps curls without weights. Turn sideways with the near shoulder, elbow, wrist and hip visible. The single set leaves your regular plan intact.
+2. Optional **Calibrate height** enables estimated vertical joint travel. Enter height in centimetres. Stand at the exercise position and align the crown of your head and the floor with the two lines for two seconds. Keep the camera, zoom and distance fixed. Skip calibration if you cannot maintain that setup. The camera cannot locate the crown precisely or verify distance.
+3. Turn voice cues on. Choose **Begin set** for spoken guidance with the mic off or **Start hands-free** to answer prompts by voice. The plot covers the last six seconds. Lift, hold and lower timings appear after each clear rep. The hold is a visible pause at the turn. A camera cannot measure muscle tension.
+4. In hands-free mode listen for one tick on a count, two ticks when a comparable rep addresses the previous cue, or a lower tick when the count lacks a reliable score. A lost view discards a partial rep. If the camera distance changes, the app withholds estimated travel.
+5. Pause, rest or finish to replay up to eight recent scored reps. The earlier rep is dashed blue and the selected rep is solid lime. The two start together and preserve their original timings. Only consecutive reps from compatible views can be compared. At completion, open individual rows for the phase times, angles, travel and path score.
+
+| Exercise | Angle | Projected travel | Extra movement in score |
+| --- | --- | --- | --- |
+| Standing biceps curls | Elbow | Wrist | Upper-arm swing relative to torso |
+| T-bar rows | Elbow | Wrist | Change in torso tilt |
+| Seated lat pulldowns | Elbow | Wrist | Change in torso tilt |
+| Lateral arm raises | Shoulder | Wrist | — |
+| Bodyweight squats | Knee | Hip | — |
+| Push-ups | Elbow | Shoulder | — |
+
+The browser processes the 33 MediaPipe pose landmarks on each available camera frame. Only visible joints with sufficient confidence contribute to a measurement. Slow devices can miss frames. For [phase timing](src/repPhases.ts), the clock runs from leaving the ready position to first returning. The [path score](src/formMetrics.ts) is 100 times twice the smaller angular excursion divided by the total angular path plus any extra movement listed above. Small reversals under 3° are filtered. Pace guidance is separate. The score describes the measured two-dimensional path. It cannot establish technique safety, force, load or an ideal range of motion.
+
+Height, visible joint coordinates for replay and detailed rep measurements stay in memory until the workout closes. Only counts and regular workout history persist. For a spoken form cue, Bulbul receives the chosen phrase and language. The camera feed stays on your device.
 
 ## Set up the camera
 
@@ -67,7 +100,7 @@ The [voice planner](src/voicePlan.ts) considers the first eligible unfinished ex
 
 ## See your movement
 
-Use **Use camera to count** with a side view of bodyweight squats or push-ups. The [motion tracker](src/motion.ts) estimates the knee or elbow angle from a single 2D view. The panel displays the last measured range and movement time alongside the median of the first three well-tracked reps of this set.
+Choose **Use camera to count** with a side view of bodyweight squats, push-ups, curls, rows or pulldowns. The [motion tracker](src/motion.ts) estimates the knee or elbow angle from a single 2D view. The panel displays the last measured range and movement time alongside the median of the first three well-tracked reps of this set.
 
 Two consecutive measured reps with substantially less motion or longer movement time can trigger a spoken check-in. After recovery, two new deviations are needed for the same warning. Losing the view, pausing, changing sets or logging a manual rep resets the comparison. Raw video, joint positions and movement samples stay out of storage.
 
@@ -115,7 +148,7 @@ Set `SARVAM_API_KEY` in `.env` using your own [Indus key](https://indus.sarvam.a
 | Backup and return | [The local planner](src/backup.ts) filters the routine and fits the remaining movements within a 15–900 second budget. If none fit, it can offer arm raises when permitted. Spoken plan confirmations use checked times and recorded completion counts. |
 | Translated instructions | [Mayura v1](https://docs.sarvam.ai/api/getting-started/building-for-india) translates the checked sequence on request. If the ordered digits differ, Forma tries Sarvam Translate v1 and withholds output if the check still fails. This checks numbers only. |
 | Speech | [Bulbul v4 Flash](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/overview) speaks coach replies, instructions, exercise cues, pace reminders and recaps. |
-| Movement | [MediaPipe Pose Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker/web_js) tracks six exercises in the browser. Manual controls work without a camera. |
+| Movement | [MediaPipe Pose Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker/web_js) tracks nine exercises in the browser. Six support live form analysis. Manual controls work without a camera. |
 
 Regular plans assume four seconds per rep and 30 seconds of rest between sets. Hands-free finishes can budget more time per rep using recent camera measurements. Actual pace, setup and pauses can change the duration. The camera cannot assess exercise safety. Counts depend on framing, visibility and pace. Stop if a movement hurts.
 

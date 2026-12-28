@@ -1,7 +1,19 @@
-import { languages, moves, validPlan, fitTime } from "./src/domain.ts";
+import {
+  languages,
+  moves,
+  validPlan,
+  fitTime,
+  needsEquipment,
+  standingMove,
+  rowId,
+  pulldownId,
+} from "./src/domain.ts";
 import { buildBackup, durationSeconds, validLimits } from "./src/backup.ts";
 
-const menu = moves.map(({ name, tip }, id) => ({ id, name, tip }));
+// The studio can adapt an existing equipment set, never introduce one.
+const menu = moves
+  .map(({ name, tip }, id) => ({ id, name, tip }))
+  .filter(({ id }) => !needsEquipment(id));
 const defaults = { seconds: 300, quiet: false, standing: false, avoid: [] };
 const count = (n) => Number.isSafeInteger(n) && n >= 0;
 const short = (s, max) => typeof s === "string" && s.length <= max;
@@ -110,7 +122,7 @@ Use these rules in order:
 5. normal for general questions and technique. In studio, requests for a new routine, including a simple "5 minutes, no jumping", are normal unless there is an obstacle or fallback intent.
 
 For backup add "cue" (short label for the occasion, in reply language, e.g. "Late workday", omit if no new occasion). No personal details or raw transcript. Add "limits" with ONLY the changes requested: {"seconds":90,"quiet":true,"standing":true,"avoid":[2]}. Convert time to integer seconds. Use the actual budget from 15 to 900 seconds, clarify if outside that range. Omit time when unspecified. Quiet, sleeping household, silent or do not speak means quiet=true. Quiet excludes jumping jacks and high knees. Standing only or no floor means standing=true. No jumping means avoid id 2. Include every excluded movement id. Earlier limits persist. To EXPLICITLY lift a restriction add "release":{"quiet":true,"standing":true,"avoid":[2]} including only those being lifted. For backup the app generates the spoken response using verified facts. Set "reply":"OK". Never return a plan for backup. Our app adapts the supplied routine.
-For normal workout generation only, add "plan":{"title":"short title, 1-3 words, no duration","rounds":1,"items":[{"id":0,"reps":8}]} and "targetMinutes" if requested. Use 1-6 different allowed ids, 1-4 rounds and 1-30 reps, 4 seconds per rep plus 30 seconds between sets. Honor all exclusions. For standing exercises without jumping use only IDs 0, 3, 4 and 5. Omit unspecified fields instead of null. Add the same limits fields for any exclusions or quiet requests even when not making a backup.
+For normal workout generation only, add "plan":{"title":"short title, 1-3 words, no duration","rounds":1,"items":[{"id":0,"reps":8}]} and "targetMinutes" if requested. Use 1-${menu.length} different menu ids, 1-4 rounds and 1-30 reps, 4 seconds per rep plus 30 seconds between sets. Never recommend equipment or weights. Honor all exclusions. For standing exercises without jumping use only IDs 0, 3, 4, 5 and 6. Existing equipment sets (7 T-bar rows, 8 seated lat pulldowns) may be kept in backups only. For no equipment, include 7 and 8 in avoid. Omit unspecified fields instead of null. Add the same limits fields for any exclusions or quiet requests even when not making a backup.
 Any proposed workout: reply without numbers, duration, exercises or rep counts. The app presents the checked plan. Never claim anything is saved or started. Menu: ${JSON.stringify(menu)}`;
   return {
     model: "sarvam-105b-conversations",
@@ -198,7 +210,12 @@ export function explicitConstraints(text) {
     /\b(no|without|avoid|stop|skip) jump(?:ing|s)?\b|(?:jump(?:ing|s)?|జంప్|జంపింగ్)\s*(?:వద్దు|వొద్దు|vaddu|oddu)|कूदना नहीं|बिना कूदे|குதிக்காமல்|ಜಿಗಿಯಬೇಡಿ|লাফ (?:নয়|নয়|না|দেব না)|उडी नको|उड्या नको|કૂદકા નહીં|કૂદવું નથી|ਛਾਲਾਂ ਨਹੀਂ|ਛਾਲ ਨਾ|ചാടരുത്|ചാട്ടം വേണ്ട|ചാടാതെ|ଡେଇଁବି ନାହିଁ|ଡେଇଁବା ନାହିଁ|ଡିଆଁ ନାହିଁ/i.test(
       text,
     );
-  return { quiet, standing, noJump };
+
+  const noEquipment =
+    /\b(?:no|without|skip|avoid) (?:any )?(?:equipment|machines?|weights?)\b|\bbody[ -]?weight only\b/iu.test(
+      text,
+    );
+  return { quiet, standing, noJump, noEquipment };
 }
 
 // Never have a generated utterance assert that a person finished an
@@ -390,6 +407,10 @@ export function coachReply(input, content) {
     if (constraints.standing && !answer.release?.standing)
       changes.standing = true;
     if (constraints.quiet && !answer.release?.quiet) changes.quiet = true;
+    if (constraints.noEquipment && Array.isArray(changes.avoid ?? []))
+      changes.avoid = [
+        ...new Set([...(changes.avoid ?? []), rowId, pulldownId]),
+      ];
     if (constraints.noJump && Array.isArray(changes.avoid ?? []))
       changes.avoid = [...new Set([...(changes.avoid ?? []), 2])];
   }
@@ -449,9 +470,10 @@ export function coachReply(input, content) {
   const base = cleanPlan(answer.plan);
   base.items = base.items.filter(
     ({ id }) =>
+      !needsEquipment(id) &&
       !limits.avoid.includes(id) &&
       !(limits.quiet && (id === 2 || id === 3)) &&
-      !(limits.standing && id === 1),
+      (!limits.standing || standingMove(id)),
   );
   if (!base.items.length) return noPlan("clarify", clarify[lang]);
   let plan = fitTime(base, target);

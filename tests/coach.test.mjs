@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { coachInput, completion, coachReply } from "../coach.mjs";
-import { initial, languages } from "../src/domain.ts";
+import { initial, languages, moves } from "../src/domain.ts";
 import { buildBackup, durationSeconds } from "../src/backup.ts";
 
 const request = {
@@ -58,7 +58,7 @@ test("malformed history, cue or limits do not enter a coach request", () => {
     { last: { reps: 1 } },
     { backup: { ...backup, cue: "x".repeat(101) } },
     { backup: { ...backup, plan: null } },
-    { backup: { ...backup, limits: { ...limits, avoid: [7] } } },
+    { backup: { ...backup, limits: { ...limits, avoid: [moves.length] } } },
   ])
     assert.equal(
       coachInput({ ...request, context: { ...context, ...bad } }),
@@ -276,7 +276,10 @@ test("explicit seconds take precedence over a fractional minute estimate", () =>
     );
     assert.equal(result.kind, "normal", text);
     assert.ok(durationSeconds(result.plan) <= seconds, text);
-    assert.ok(result.plan.items.every((i) => i.id !== 2), text);
+    assert.ok(
+      result.plan.items.every((i) => i.id !== 2),
+      text,
+    );
   }
   for (const text of ["Only 9 seconds", "Give me a workout"]) {
     assert.equal(coach(answer, { text }).kind, "clarify", text);

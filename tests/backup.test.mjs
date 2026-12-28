@@ -14,10 +14,12 @@ test("backup limits reject unsafe coercions, unknown exercises and duplicate exc
     ...[14, 901, 60.1, "300", NaN].map((seconds) => ({ ...limits, seconds })),
     { ...limits, quiet: 1 },
     { ...limits, standing: "false" },
-    ...[null, {}, [1, 1], [-1], [1.5], ["1"], [6], [,]].map((avoid) => ({
-      ...limits,
-      avoid,
-    })),
+    ...[null, {}, [1, 1], [-1], [1.5], ["1"], [moves.length], [,]].map(
+      (avoid) => ({
+        ...limits,
+        avoid,
+      }),
+    ),
   ]) {
     assert.equal(validLimits(invalid), false);
     assert.equal(buildBackup(initial, invalid), null);
@@ -86,7 +88,10 @@ test("valid bounded plan for every budget when familiar moves remain", () => {
   const base = {
     title: "Mixed",
     rounds: 4,
-    items: moves.map((_, id) => ({ id, reps: [14, 20, 21, 7, 15, 4][id] })),
+    items: moves.map((_, id) => ({
+      id,
+      reps: [14, 20, 21, 7, 15, 4, 8, 10, 6][id],
+    })),
   };
   for (let seconds = 15; seconds <= 900; seconds++) {
     for (const quiet of [true, false]) {
@@ -96,7 +101,7 @@ test("valid bounded plan for every budget when familiar moves remain", () => {
       assert.ok(durationSeconds(plan) <= seconds);
       assert.ok(plan.rounds <= base.rounds);
       for (const { id, reps } of plan.items) {
-        assert.ok(id !== 1 && id !== 4);
+        assert.ok(id !== 1 && id !== 4 && id !== 8);
         if (quiet) assert.ok(id !== 2 && id !== 3);
         assert.ok(reps <= base.items[id].reps);
       }

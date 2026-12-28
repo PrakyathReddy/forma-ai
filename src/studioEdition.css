@@ -1,0 +1,916 @@
+/* The training controls deliberately keep their own layout and target sizes. */
+.masthead .header,
+.content:has(> .studio),
+.content:has(> .library),
+.content:has(> .progress-page) {
+  --page: min(92%, 1240px);
+  width: var(--page);
+}
+.masthead {
+  background: #0c0e0d;
+  border-color: #ffffff1c;
+}
+.masthead .header {
+  height: 74px;
+  gap: 0;
+}
+.masthead .brand {
+  font-size: 25px;
+}
+.strapline {
+  font-size: 11px;
+  margin-right: auto;
+  margin-left: 21px;
+  border-left: 1px solid #ffffff2e;
+  padding-left: 21px;
+  color: #dae1da;
+  letter-spacing: 0.002em;
+  font-weight: 650;
+  line-height: 1.48;
+}
+.strapline em {
+  display: block;
+  font-weight: 530;
+  color: #a4aaa6;
+  font-style: normal;
+}
+@media (min-width: 851px) {
+  .masthead nav {
+    gap: 20px;
+    height: 100%;
+  }
+  .masthead nav button {
+    padding-inline: 8px;
+    color: #b2b9b5;
+    border-radius: 0;
+    position: relative;
+    font-size: 14px;
+    gap: 8px;
+    font-weight: 680;
+  }
+  .masthead nav button[aria-current],
+  .masthead nav button:hover {
+    background: transparent;
+    color: var(--text);
+  }
+  .masthead nav button[aria-current] svg {
+    color: var(--accent);
+  }
+  .masthead nav button:after {
+    content: "";
+    position: absolute;
+    bottom: 0;
+    height: 2px;
+    inset-inline: 7px;
+    background: var(--accent);
+    transform: scaleX(0);
+    transform-origin: center;
+    transition: transform 0.3s;
+  }
+  .masthead nav button[aria-current]:after,
+  .masthead nav button:hover:after {
+    transform: scaleX(1);
+  }
+  .masthead .tools {
+    margin-left: auto;
+  }
+}
+@media (max-width: 1140px) {
+  .strapline {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+}
+.content:has(> .studio) {
+  width: 100%;
+  container-type: inline-size;
+}
+.content > .studio {
+  margin: 0 auto;
+  width: var(--page);
+  gap: 20px;
+  grid-template-columns: 1.07fr 1fr;
+}
+.return-to-set {
+  width: var(--page);
+  margin: auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  justify-content: space-between;
+  padding: 14px 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.return-to-set .secondary {
+  color: var(--accent);
+  flex: none;
+}
+.studio .hero {
+  width: 100cqw;
+  margin-inline: calc(50% - 50cqw);
+  grid-column: 1/-1;
+  min-height: clamp(455px, 40.8cqw, 635px);
+  background: #0d0f0e;
+  border-radius: 0;
+  padding: clamp(34px, 3.3cqw, 60px) max(4cqw, calc(50cqw - 620px));
+}
+.hero .cover {
+  height: 100%;
+  width: min(100%, 1700px);
+  left: 50%;
+  transform: translateX(-50%);
+  top: 0;
+}
+.hero .cover image {
+  filter: grayscale(0.96) contrast(1.12) brightness(1.03);
+}
+.hero:after {
+  box-shadow: none;
+  background:
+    linear-gradient(0deg, #0d0f0e77, transparent 33%),
+    linear-gradient(
+      90deg,
+      #0d100c 0%,
+      #11130ebe 30%,
+      #0f110d55 49%,
+      transparent 64%,
+      #0f120612 89%,
+      #12140b44
+    );
+}
+.hero .eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+}
+.hero .dash {
+  width: 25px;
+  height: 2px;
+}
+.hero-date {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  letter-spacing: 0.08em;
+  color: #dadfd5;
+  font-size: 11px;
+  font-weight: 640;
+}
+.hero-date:before {
+  content: "";
+  height: 11px;
+  width: 1px;
+  background: #ffffff4a;
+}
+.studio .hero h2 {
+  font-size: clamp(78px, 7.85cqw, 130px);
+  line-height: 1;
+  letter-spacing: -0.012em;
+  margin: 27px 0;
+  max-width: 52%;
+  text-wrap: balance;
+}
+.studio .hero h2.long {
+  font-size: clamp(46px, 5.85cqw, 92px);
+  letter-spacing: -0.005em;
+}
+.studio .hero h2 em {
+  display: block;
+  font-style: normal;
+  color: var(--accent);
+}
+.hero .meta {
+  gap: 24px;
+  margin-bottom: 30px;
+  font-size: 15px;
+  font-weight: 640;
+}
+.hero .meta svg {
+  color: #dbe1d5;
+  width: 16px;
+}
+.workout-start .primary {
+  padding: 0 28px;
+}
+.hero .workout-start button {
+  font-size: 15px;
+  min-height: 53px;
+}
+.hero #studio-consent {
+  max-width: min(46%, 455px);
+  font-size: 12px;
+  color: #bec3bb;
+}
+.studio .hero .form-open {
+  position: absolute;
+  right: max(4cqw, calc(50cqw - 620px));
+  bottom: 8%;
+  padding: 10px 17px;
+  min-height: 46px;
+  color: white;
+  gap: 9px;
+  border-radius: 40px;
+  border: 1px solid #ffffff42;
+  background: #11150fc9;
+  backdrop-filter: blur(16px);
+  margin: 0;
+  box-shadow: 0 3px 20px #0003;
+}
+.hero .form-open svg:first-child {
+  color: var(--accent);
+}
+.hero .form-open:hover {
+  background: #252e1b;
+  border-color: var(--accent);
+}
+.studio > .week {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin: -20px 0 8px;
+  padding: 22px 0;
+  display: grid;
+  grid-template-columns: auto minmax(240px, 1.1fr) 1fr;
+  align-items: center;
+  gap: clamp(25px, 5vw, 74px);
+  border: none;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  overflow: visible;
+}
+.week .link {
+  color: var(--accent);
+  font-size: 13px;
+  gap: 5px;
+}
+.studio > .week > .row {
+  align-items: flex-start;
+  gap: 0;
+  flex-direction: column;
+}
+.studio > .week h2 {
+  font-weight: 720;
+}
+.studio > .week .days {
+  margin: 0;
+}
+.week .days b {
+  background: #1b1e1d;
+  color: #e4e8e5;
+  font-size: 13px;
+}
+.week .today span {
+  color: var(--accent);
+}
+.week .today b {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  color: var(--accent);
+}
+.week .trained b {
+  color: var(--ink);
+  background: var(--accent);
+}
+.studio > .week .numbers {
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--line);
+}
+.studio > .week .numbers b {
+  font-size: 30px;
+  line-height: 1.15;
+}
+.studio > .week .numbers small {
+  font-size: 12px;
+}
+.studio:not(:has(.rest-card)) .routine {
+  grid-area: 3/1/5/2;
+}
+.studio:not(:has(.rest-card)) > .coach {
+  grid-area: 3/2;
+  padding: 25px;
+  gap: 12px;
+}
+.studio:not(:has(.rest-card)) > .side {
+  grid-area: 4/2;
+}
+.studio:not(:has(.rest-card)) > .backup-bar {
+  grid-area: 5/1/6/-1;
+}
+.studio .routine,
+.studio .coach,
+.studio .sound,
+.studio .backup-bar:not(.returning) {
+  border-radius: 17px;
+  background-color: #151816;
+  border-color: #2a2f2b;
+}
+.studio .coach:has(.talk) {
+  grid-template-columns: minmax(125px, 0.7fr) minmax(0, 1.7fr);
+  gap: 14px 20px;
+}
+.studio .coach .wave {
+  max-width: 180px;
+  margin: 4px auto 15px;
+}
+.studio .coach .talk {
+  width: 100%;
+}
+.studio .routine .row,
+.studio .coach .row {
+  align-items: center;
+}
+.studio .routine .row h2,
+.studio .coach h2 {
+  font-size: 23px;
+  font-weight: 720;
+}
+.studio .exercise {
+  transition: background 0.2s;
+  padding-block: 10px;
+}
+.studio .exercise .photo {
+  width: 53px;
+}
+.studio .exercise .index {
+  font-size: 12px;
+  margin-right: 6px;
+}
+.studio .exercise svg {
+  transition: transform 0.18s;
+}
+.studio .exercise:hover svg {
+  transform: translateX(3px);
+}
+.studio .exercise:hover .photo {
+  filter: none;
+}
+.library button.panel:not(.hand-link) {
+  position: relative;
+  isolation: isolate;
+  border-radius: 16px;
+  border-color: #ffffff26;
+  background: #101210;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-end;
+}
+.library button.panel > .photo {
+  mask-image: none;
+  padding-bottom: 0;
+  aspect-ratio: 1;
+  overflow: hidden;
+  transform-origin: center;
+}
+.library button.panel > .photo:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, #0c100f 1%, #0b100eb0 14%, transparent 40%);
+}
+.library button.panel:not(.hand-link) .row {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 24px;
+  background: linear-gradient(0deg, #080d0ce8, #080d0c00);
+}
+.library button.panel .row b {
+  font-size: clamp(17px, 1.65vw, 26px);
+  font-weight: 720;
+  letter-spacing: -0.04em;
+}
+.library button.panel .row small {
+  color: #d5dcd6;
+}
+.library button.panel .row svg {
+  display: block;
+  width: 44px;
+  height: 44px;
+  border: 1px solid #ffffff66;
+  border-radius: 50%;
+  padding: 13px;
+  background: #11191585;
+  flex: none;
+}
+.library button.panel .photo {
+  position: relative;
+}
+.library .model-badge {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  color: white;
+  font-size: 12px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: #0c110de0;
+  backdrop-filter: blur(8px);
+  font-weight: 710;
+}
+.library .model-badge svg {
+  display: block;
+  color: var(--accent);
+}
+.library button.panel:not(.hand-link):hover .photo {
+  transform: scale(1.045);
+}
+.library button.panel:hover .row svg {
+  color: var(--ink);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.library .filters button {
+  min-height: 44px;
+}
+.view-mode {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #0e110f;
+  margin: 18px 0 14px;
+}
+.view-mode button {
+  width: 50%;
+  border-radius: 9px;
+  color: #c2c8c3;
+  min-height: 40px;
+  font-size: 14px;
+  gap: 7px;
+}
+.view-mode button:hover {
+  background: #191c1b;
+}
+.view-mode button[aria-pressed="true"] {
+  color: var(--accent);
+  background: #2b3324;
+}
+@media (min-width: 1701px) {
+  .hero .cover {
+    mask-image: linear-gradient(
+      90deg,
+      transparent,
+      #000 18%,
+      #000 86%,
+      transparent
+    );
+  }
+}
+@media (max-width: 1120px) and (min-width: 851px) {
+  .masthead nav {
+    gap: 6px;
+  }
+  .content > .studio {
+    grid-template-columns: 1fr 1.07fr;
+  }
+  .studio .coach:has(.talk) {
+    display: flex;
+    align-items: stretch;
+  }
+  .studio .coach .talk {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 38% auto;
+    align-items: center;
+    text-align: left;
+    gap: 2px 14px;
+  }
+  .studio .coach .wave {
+    margin: 0;
+    grid-row: span 2;
+    width: 100%;
+  }
+  .studio .coach .talk h3 {
+    align-self: end;
+  }
+  .studio .coach .talk p {
+    align-self: start;
+  }
+  .studio .exercise .index {
+    display: none;
+  }
+  .studio .hero h2 {
+    font-size: 8.2cqw;
+  }
+  .hero .meta {
+    gap: 14px;
+    font-size: 14px;
+  }
+  .hero .workout-start button {
+    padding: 0 18px;
+    font-size: 14px;
+  }
+  .hero .cover {
+    width: 108%;
+    left: 53%;
+  }
+  .hero #studio-consent {
+    max-width: 47%;
+  }
+}
+@media (max-width: 850px) {
+  .masthead .header {
+    height: 63px;
+  }
+  .masthead .brand {
+    font-size: 23px;
+  }
+  .masthead nav {
+    background: #0e110ff5;
+    border-color: #ffffff29;
+  }
+  .masthead nav button {
+    flex: 1;
+    max-width: 170px;
+  }
+  .content > .studio {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .studio .hero {
+    min-height: 410px;
+    padding-block: 28px;
+  }
+  .studio .hero h2 {
+    font-size: clamp(58px, 8.4cqw, 74px);
+  }
+  .hero .eyebrow,
+  .hero-date {
+    font-size: 10px;
+  }
+  .hero .cover {
+    width: 123%;
+    left: 54%;
+  }
+  .hero .meta {
+    font-size: 13px;
+    gap: 13px;
+  }
+  .hero #studio-consent {
+    max-width: 52%;
+    font-size: 11px;
+  }
+  .hero .workout-start button {
+    font-size: 13px;
+    min-height: 46px;
+    padding: 0 16px;
+  }
+  .studio .hero .form-open {
+    font-size: 13px;
+    right: 3cqw;
+    min-height: 42px;
+    padding: 9px 12px;
+  }
+  .studio > .week {
+    margin: -14px 0 6px;
+    grid-template-columns: auto 1fr;
+    gap: 18px 30px;
+    padding: 20px 0;
+  }
+  .studio > .week .numbers {
+    grid-column: 1/-1;
+    border: 0;
+  }
+  .studio > .week .numbers b {
+    font-size: 24px;
+  }
+  .studio .coach:has(.talk) {
+    grid-area: auto;
+    display: grid;
+  }
+  .studio:not(:has(.rest-card)) > .coach,
+  .studio:not(:has(.rest-card)) > .backup-bar,
+  .studio:not(:has(.rest-card)) > .side,
+  .studio:not(:has(.rest-card)) .routine {
+    grid-area: auto;
+  }
+  .studio:not(:has(.rest-card)) > .coach {
+    padding: 20px;
+    order: 1;
+  }
+  .library button.panel:not(.hand-link) .row {
+    padding: 18px;
+    gap: 6px;
+  }
+}
+@media (max-width: 600px) {
+  .studio .hero {
+    min-height: 0;
+    padding: 26px 4cqw 18px;
+    display: block;
+  }
+  .hero .cover {
+    height: clamp(275px, 74cqw, 400px);
+    width: 129%;
+    left: 48%;
+    transform: translateX(-50%);
+  }
+  .hero:after {
+    background:
+      linear-gradient(0deg, #0d0f0e 0 33%, #0d0f0eda 39%, transparent 65%),
+      linear-gradient(90deg, #0d100cde 0%, transparent 75%);
+  }
+  .hero .eyebrow {
+    gap: 8px;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-shadow: 0px 1px 6px #000;
+  }
+  .hero .dash {
+    width: 16px;
+  }
+  .hero .hero-date {
+    display: none;
+  }
+  .studio .hero h2 {
+    font-size: clamp(43px, 12.8cqw, 71px);
+    margin: clamp(35px, 10cqw, 65px) 0 clamp(34px, 12cqw, 68px);
+    max-width: 63%;
+  }
+  .studio .hero h2.long {
+    font-size: clamp(30px, 9cqw, 49px);
+  }
+  .hero .meta {
+    font-size: 13px;
+    gap: 16px;
+    margin-bottom: 18px;
+  }
+  .hero .meta span {
+    gap: 6px;
+  }
+  .hero .meta svg {
+    width: 15px;
+  }
+  .hero .workout-start {
+    gap: 9px;
+  }
+  .hero .workout-start button {
+    font-size: 14px;
+    min-height: 49px;
+    padding: 0;
+    flex: 1;
+  }
+  .hero .workout-start button:first-child:not(:only-child) {
+    flex: 1.18;
+  }
+  .hero #studio-consent {
+    display: block;
+    max-width: 350px;
+    margin-top: 12px;
+  }
+  .studio .hero .form-open {
+    position: static;
+    margin: 10px 0 -2px;
+    padding: 0;
+    min-height: 42px;
+    backdrop-filter: none;
+    border: none;
+    background: none;
+    box-shadow: none;
+  }
+  .studio .hero .form-open svg:first-child {
+    width: 18px;
+  }
+  .studio .hero .form-open svg:last-child {
+    color: var(--accent);
+  }
+  .studio > .week {
+    position: relative;
+    padding: 14px 0 16px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .studio > .week > .row {
+    flex-direction: row;
+    align-items: center;
+  }
+  .studio > .week h2 {
+    font-size: 18px;
+  }
+  .studio > .week .days div {
+    gap: 6px;
+  }
+  .studio > .week .numbers {
+    display: none;
+  }
+  .week .link {
+    font-size: 12px;
+  }
+  .studio .coach:has(.talk) {
+    display: flex;
+    align-items: stretch;
+  }
+  .studio .coach .wave {
+    width: 100%;
+    margin: 0;
+  }
+  .studio .exercise .index {
+    display: none;
+  }
+  .studio .routine .row h2,
+  .studio .coach h2 {
+    font-size: 20px;
+  }
+  .return-to-set {
+    font-size: 12px;
+    gap: 9px;
+  }
+  .return-to-set .secondary {
+    font-size: 12px;
+    padding: 0 12px;
+  }
+  .library button.panel:not(.hand-link) .row {
+    padding: 16px 10px 11px;
+    background: linear-gradient(0deg, #080d0ce8, #080d0cbb 65%, transparent);
+  }
+  .library button.panel .row svg {
+    display: none;
+  }
+  .library button.panel .row b {
+    font-size: 15px;
+    line-height: 1.18;
+  }
+  .library button.panel .row small {
+    font-size: 10px;
+  }
+  .library .model-badge {
+    top: 8px;
+    left: 8px;
+    font-size: 10px;
+    padding: 4px 6px;
+  }
+  .library .model-badge svg {
+    width: 12px;
+    height: 12px;
+  }
+  .library button.panel > .photo {
+    aspect-ratio: 1;
+  }
+  .view-mode button {
+    font-size: 12px;
+    gap: 4px;
+  }
+}
+@media (max-width: 367px) {
+  .hero .workout-start button {
+    font-size: 12px;
+    gap: 6px;
+  }
+  .hero .meta {
+    font-size: 12px;
+    gap: 11px;
+  }
+  .studio:not(:has(.rest-card)) > .coach {
+    padding: 16px 13px;
+  }
+  .studio .exercise .photo {
+    width: 40px;
+  }
+  .library button.panel .row b {
+    font-size: 13px;
+  }
+  .library button.panel .row small {
+    font-size: 9px;
+  }
+  .library .filters button {
+    font-size: 11px;
+    padding: 7px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero .arm-path {
+    stroke-dasharray: 1;
+    animation: trace-arm 0.86s ease-out 0.18s both;
+  }
+  .hero .target-ring {
+    transform-origin: 629px 222px;
+    animation: target-in 1.2s ease-out 0.52s both;
+  }
+  .hero .cover image {
+    animation: light-up 1s ease-in-out;
+  }
+  .library button.panel .photo {
+    transition:
+      transform 0.5s cubic-bezier(0.2, 0.7, 0.24, 1),
+      filter 0.35s;
+  }
+  .library button.panel:not(.hand-link) {
+    animation: lift-card 0.32s ease-out both;
+  }
+  @keyframes trace-arm {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+  @keyframes target-in {
+    from {
+      opacity: 0;
+      transform: scale(2.5);
+    }
+  }
+  @keyframes light-up {
+    from {
+      opacity: 0.65;
+    }
+  }
+  @keyframes lift-card {
+    from {
+      opacity: 0;
+      transform: translateY(9px);
+    }
+  }
+}
+.library .movement-cover {
+  position: relative;
+  min-width: 0;
+}
+.movement-cover .panel {
+  width: 100%;
+}
+.movement-cover .model-badge {
+  min-height: 34px;
+  transition:
+    background 0.2s,
+    transform 0.2s;
+}
+.movement-cover .model-badge:before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+}
+.movement-cover .model-badge:hover,
+.movement-cover .model-badge:focus-visible {
+  background: #1f2b0f;
+  color: var(--accent);
+}
+.study-dialog .inside:has(.view-mode) > h2 {
+  padding-right: 40px;
+  margin: 0;
+}
+.exercise-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+.exercise-actions button {
+  min-width: max-content;
+  flex: auto;
+  margin-top: 0;
+  width: auto;
+  padding-inline: 20px;
+  font-size: 14px;
+}
+@media (max-width: 600px) {
+  .movement-cover .model-badge {
+    min-height: 28px;
+  }
+  .movement-cover .model-badge:before {
+    inset: -8px;
+  }
+  .exercise-actions button {
+    min-width: 100%;
+  }
+}
+@media (min-width: 851px) {
+  .studio:not(:has(.rest-card)) > .side {
+    align-self: end;
+  }
+}
+.hero-art {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: -2;
+  pointer-events: none;
+}
+.hero-art .cover {
+  z-index: auto;
+}
+@media (max-width: 367px) {
+  .hero-art .cover {
+    left: 43%;
+  }
+}

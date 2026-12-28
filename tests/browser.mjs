@@ -1,6 +1,9 @@
+import { checkProgress } from "./progress.mjs";
+import { checkStudy3D } from "./study3d.mjs";
 import { checkRecovery } from "./recovery.mjs";
 import { checkCalibration } from "./calibration.mjs";
 import { checkStudio } from "./studio.mjs";
+import { checkLiftCamera } from "./liftCamera.mjs";
 import { checkInterruptions } from "./interruptions.mjs";
 import { checkMovement } from "./movement.mjs";
 import { checkHandPractice } from "./handPractice.mjs";
@@ -115,6 +118,9 @@ try {
   }
   await checkCalibration(browser, app);
   await checkStudio(browser, app);
+  await checkProgress(browser, app);
+  await checkStudy3D(browser, app);
+  await checkLiftCamera(browser, app);
   await Promise.all([
     checkVoicePrivacy(browser, app, { width: 390, height: 844 }),
     checkVoiceDecisions(browser, app),

@@ -175,7 +175,7 @@ export function voiceCommand(text: string): VoiceCommand | null {
     "mute",
   );
   const targets = muted.replace(
-    /\bstop (?:doing )?(?:jump(?:ing|s)?|squats?|push ?ups?|lunges?|high knees|arm raises?)\b/gu,
+    /\bstop (?:doing )?(?:jump(?:ing|s)?|squats?|push ?ups?|lunges?|high knees|arm raises?|(?:standing )?(?:biceps? )?curls?|(?:t ?bar )?rows?|(?:lat )?pull ?downs?)\b/gu,
     "",
   );
   const unnegated = targets
@@ -185,7 +185,13 @@ export function voiceCommand(text: string): VoiceCommand | null {
       "",
     );
   const command = words.replace(/^please | please$/g, "");
-  if (stop.test(unnegated) || endSession.test(unnegated) || done.has(command))
+  if (
+    stop.test(unnegated) ||
+    endSession.test(unnegated) ||
+    (targets !== muted &&
+      endSession.test(unnegated.trimStart().replace(/^and /, ""))) ||
+    done.has(command)
+  )
     return "stop";
   if (mute.test(unnegated)) return "mute";
   if (unnegated !== targets) return "uncertain";

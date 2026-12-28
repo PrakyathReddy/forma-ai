@@ -1,0 +1,338 @@
+import { useId } from "react";
+import { Activity, Crosshair } from "lucide-react";
+import { moves, pulldownId, type Lang, htmlLang } from "./domain";
+import {
+  lastFocus,
+  type Plot,
+  type Trial,
+  type RepMetrics,
+} from "./formMetrics";
+import { liftCue } from "./liftCues";
+import { changeCue } from "./changeCopy";
+import {
+  compareReps,
+  type Comparison,
+  timeLabel as seconds,
+} from "./repInsights";
+import { ReplayReview } from "./ReplayReview";
+import "./liveForm.css";
+
+const jointName = (id: number) =>
+  id === 0 ? "Knee" : id === 5 ? "Shoulder" : "Elbow";
+const phaseNames = (id: number) => ({
+  ready: "Ready",
+  lift: id === pulldownId ? "Pull" : "Lift",
+  hold: "Hold",
+  lower: id === pulldownId ? "Return" : "Lower",
+});
+
+function Trace({ plot, id }: { plot?: Plot; id: number }) {
+  const paint = useId();
+  const pts = plot?.trace ?? [];
+  const end = pts.at(-1)?.t ?? 0;
+  const d = pts
+    .map(
+      ({ t, value }, index) =>
+        (index ? "L" : "M") +
+        (360 - (end - t) * 0.06).toFixed(1) +
+        " " +
+        (59 - value * 0.3).toFixed(1),
+    )
+    .join(" ");
+  return (
+    <svg
+      className="form-trace"
+      viewBox="0 0 365 64"
+      preserveAspectRatio="none"
+      role="img"
+      aria-label={
+        plot
+          ? jointName(id) +
+            " angle, last six seconds. Now " +
+            plot.degrees +
+            " degrees."
+          : "Waiting for a clear view"
+      }
+    >
+      <defs>
+        <linearGradient id={paint} x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="currentColor" stopOpacity=".32" />
+          <stop offset="100%" stopColor="currentColor" stopOpacity=".01" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M0 5H360 M0 32H360 M0 59H360 M60 5V59 M120 5V59 M180 5V59 M240 5V59 M300 5V59 M360 5V59"
+        stroke="#ffffff1c"
+        strokeDasharray="3 3"
+      />
+      {d && plot && (
+        <>
+          <path
+            d={d + " V62 H" + (360 - (end - pts[0].t) * 0.06).toFixed(1) + " Z"}
+            fill={"url(#" + paint + ")"}
+          />
+          <path
+            d={d}
+            stroke="currentColor"
+            strokeWidth="2.35"
+            fill="none"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+          />
+          <circle
+            cx="360"
+            cy={59 - plot.degrees * 0.3}
+            r="3.2"
+            fill="currentColor"
+          />
+        </>
+      )}
+    </svg>
+  );
+}
+
+function Breakdown({ id, r }: { id: number; r?: RepMetrics }) {
+  const names = phaseNames(id);
+  const items: [string, string][] = [
+    [names.lift, r ? seconds(r.liftMs) : "—"],
+    ["Hold", r?.holdMs ? seconds(r.holdMs) : "—"],
+    [names.lower, r ? seconds(r.lowerMs) : "—"],
+  ];
+  if (id === 0 || id === 1) items.reverse();
+  return (
+    <div className="split-strip">
+      {items.map(([label, value]) => (
+        <div key={label}>
+          <small>{label}</small>
+          <b>{value}</b>
+        </div>
+      ))}
+      <div>
+        <small>
+          {id === 0 ? "Hip" : id === 1 ? "Shoulder" : "Wrist"} travel
+        </small>
+        <b>{r?.cm ? "~" + r.cm + " cm" : "—"}</b>
+      </div>
+    </div>
+  );
+}
+
+export function LiveForm({
+  id,
+  plot,
+  trial,
+  scaleStatus,
+  comparison,
+  lang,
+}: {
+  id: number;
+  plot?: Plot;
+  trial?: Trial;
+  scaleStatus: "off" | "ok" | "uncertain" | "moved";
+  comparison?: Comparison;
+  lang: Lang;
+}) {
+  const r = trial?.metrics;
+  return (
+    <section className="live-form" aria-label="Live form analysis">
+      <div className="meter-top">
+        <div className="meter-phase">
+          <Activity size={17} />
+          <b>{plot ? phaseNames(id)[plot.phase] : "View unclear"}</b>
+        </div>
+        <div className="meter-label">
+          {jointName(id)} <b>{plot ? plot.degrees + "°" : "—"}</b>
+        </div>
+        <div className="meter-label">
+          Path score{" "}
+          <b className="form-score">
+            {r ? r.score : "—"}
+            <small>/100</small>
+          </b>
+        </div>
+      </div>
+      <div className="trace-box">
+        <div aria-hidden="true">
+          <small>180°</small>
+          <small>90°</small>
+          <small>0°</small>
+        </div>
+        <Trace plot={plot} id={id} />
+      </div>
+      <div className="meter-caption">
+        <b>
+          {trial
+            ? "Rep " + trial.number + (r ? "" : " · Unscored")
+            : "Waiting for a full rep"}
+        </b>
+        <small>Last 6 s</small>
+      </div>
+      <Breakdown id={id} r={r} />
+      <div className="meter-hint" role="status">
+        {!plot ? (
+          "Tracking unclear. Reframe and return to the start."
+        ) : trial && !r ? (
+          "Rep counted. Tracking was too uncertain to score it."
+        ) : comparison?.resolved && trial ? (
+          <span className="rep-change">
+            {comparison.label} · Rep {trial.number - 1} → {trial.number}
+            <b>
+              {comparison.before} → {comparison.after}
+            </b>
+          </span>
+        ) : r ? (
+          <span lang={htmlLang(lang)}>{liftCue(lang, r.focus)}</span>
+        ) : scaleStatus === "ok" ? (
+          "Height calibrated · Keep your distance from the camera steady."
+        ) : scaleStatus !== "off" ? (
+          "Hold the starting position briefly."
+        ) : (
+          "Travel in cm needs height calibration before the set."
+        )}
+      </div>
+      {plot && (scaleStatus === "moved" || scaleStatus === "uncertain") && (
+        <div className="scale-status" role="status">
+          {scaleStatus === "moved"
+            ? "Distance changed or view shifted. Recalibrate before the next set for cm."
+            : "Travel paused while checking your position."}
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function ScoreHelp() {
+  return (
+    <details className="score-guide">
+      <summary>How the path score works</summary>
+      <p>
+        100 × twice the smaller angle change out or back, divided by the full
+        angular path plus drift. Curl drift measures upper-arm swing relative to
+        your torso. Rows and pulldowns use torso tilt. Other moves use the joint
+        path alone.
+      </p>
+      <p>
+        Timing starts as you leave the ready position and ends when you return.
+        The full range can be larger. We filter changes under 3°. Pace is
+        coached separately. A high score means a consistent path. It cannot
+        establish safety or load.
+      </p>
+      <p>
+        Hold measures a visible pause at the turn. Muscle tension is invisible
+        to the camera. Travel estimates vertical joint movement. A dash means
+        the measurement was unavailable.
+      </p>
+      <p>
+        Replays use visible joints only. An interruption, a different tracking
+        side or a large shift in the picture can turn off comparison. A single
+        camera can still miss movement toward or away from the lens.
+      </p>
+    </details>
+  );
+}
+
+export function FormReport({
+  attempts,
+  lang,
+}: {
+  attempts: Trial[];
+  lang: Lang;
+}) {
+  const focus = lastFocus(attempts);
+  if (!focus) return null;
+  const good = attempts.filter((t) => t.metrics);
+  const trial = focus.trial,
+    r = trial.metrics;
+  const clear = good.length;
+  const id = trial.id;
+  const comparison = compareReps(attempts.at(-2), trial);
+  const resolved = comparison?.resolved;
+  const proof = !r
+    ? "The camera couldn’t verify the full path of this rep."
+    : focus.key === "lower"
+      ? seconds(r.lowerMs) + " lowering vs " + seconds(r.liftMs) + " lifting."
+      : focus.key === "slowReturn"
+        ? seconds(r.lowerMs) + " return vs " + seconds(r.liftMs) + " pull."
+        : focus.key === "elbow" || focus.key === "torso"
+          ? r.drift +
+            "° of " +
+            (focus.key === "elbow" ? "upper-arm swing." : "torso movement.")
+          : focus.key === "return"
+            ? "Started at " + r.start + "° and returned to " + r.finish + "°."
+            : focus.key === "smooth"
+              ? r.path + "° travelled across a " + r.range + "° range."
+              : r.range +
+                "° scored range · " +
+                seconds(r.liftMs + r.holdMs + r.lowerMs) +
+                " including the turn.";
+  return (
+    <section className="form-report" aria-label="Camera rep review">
+      <div className="form-takeaway">
+        <div>
+          <Crosshair size={16} />{" "}
+          {resolved
+            ? "What changed"
+            : focus.key === "repeat"
+              ? "Keep this rhythm"
+              : "One thing to focus on"}
+        </div>
+        <strong lang={htmlLang(lang)}>
+          {resolved ? changeCue(lang, resolved) : liftCue(lang, focus.key)}
+        </strong>
+        <p>
+          {moves[id].name} · Set {trial.set}, rep {trial.number}.{" "}
+          {resolved && comparison
+            ? comparison.label +
+              " " +
+              comparison.before +
+              " → " +
+              comparison.after +
+              "."
+            : proof}
+        </p>
+      </div>
+      <ReplayReview attempts={attempts} />
+      <div className="meter-caption">
+        <b>Camera reps reviewed</b>
+        <small>
+          {clear} of {attempts.length} scored
+        </small>
+      </div>
+      <div className="form-table">
+        {attempts.map((t, i) => (
+          <details key={i}>
+            <summary>
+              <span>
+                {moves[t.id].name} · {t.set}.{t.number}
+              </span>
+              <b>{t.metrics ? t.metrics.score + " / 100" : "Unscored"}</b>
+            </summary>
+            {t.metrics ? (
+              <>
+                <Breakdown id={t.id} r={t.metrics} />
+                <p>
+                  {jointName(t.id)} · {t.metrics.start}° → {t.metrics.turn}° →{" "}
+                  {t.metrics.finish}° · Path {t.metrics.path}°
+                  {t.metrics.drift !== undefined
+                    ? " · Drift " + t.metrics.drift + "°"
+                    : ""}
+                </p>
+              </>
+            ) : (
+              <p>
+                The camera lost a joint or couldn’t separate the phases. Only
+                the rep count is included.
+              </p>
+            )}
+          </details>
+        ))}
+      </div>
+      <ScoreHelp />
+      <small>
+        Set.rep · Replays cover up to eight recent scored reps. This review
+        clears when you leave. Only workout history and counts are saved.
+      </small>
+    </section>
+  );
+}

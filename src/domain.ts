@@ -51,7 +51,32 @@ export const moves = [
     view: "Front",
     tip: "Raise both arms out to shoulder height, then lower them gently.",
   },
+  {
+    name: "Standing biceps curls",
+    group: "Upper body",
+    view: "Side",
+    tip: "Stand sideways with your near arm and hip in view. Keep your elbow by your side, curl your hand toward your shoulder, then lower it slowly. No weights needed.",
+  },
+  {
+    name: "T-bar rows",
+    group: "Upper body",
+    view: "Side",
+    tip: "Use a T-bar with a side view of your torso and near arm. Start in a hip hinge with arms down. Draw the handle toward your ribs, then lower it steadily.",
+  },
+  {
+    name: "Lat pulldowns",
+    group: "Upper body",
+    view: "Side",
+    tip: "Sit at a pulldown machine with your near arm, hip and knee visible. Start with arms overhead, pull the bar toward your upper chest, then return slowly.",
+  },
 ];
+export const curlId = 6;
+export const rowId = 7;
+export const pulldownId = 8;
+export const tracksElbow = (id: number) =>
+  id === 1 || id === curlId || id === rowId || id === pulldownId;
+export const needsEquipment = (id: number) => id === rowId || id === pulldownId;
+export const standingMove = (id: number) => id !== 1 && id !== pulldownId;
 // This ID is deliberately outside the exercise catalog. Practice never
 // appears in generated plans, the editor, saved plans or a recovered session.
 export const handTestId = moves.length;
@@ -80,7 +105,7 @@ export function validPlan(p: unknown): p is Plan {
     rounds <= 4 &&
     Array.isArray(items) &&
     items.length > 0 &&
-    items.length <= 6 &&
+    items.length <= moves.length &&
     items.every(
       (x) =>
         x &&

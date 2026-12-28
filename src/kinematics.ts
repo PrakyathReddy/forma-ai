@@ -1,3 +1,5 @@
+import { curlId, rowId, pulldownId } from "./domain.ts";
+
 // A fixed-length side view and an orthographic front view. All coordinates
 // are illustration units. None of these poses are applied to the camera.
 export type XY = [number, number];
@@ -18,7 +20,8 @@ export type Study = {
   plank?: boolean;
   liftSide?: number;
 };
-export const cycleSeconds = [3.6, 3.6, 2.1, 3.1, 4.2, 3.4];
+export const cycleSeconds = [3.6, 3.6, 2.1, 3.1, 4.2, 3.4, 3.6, 4, 4];
+export const rowPivot: XY = [58, 286];
 const rad = Math.PI / 180;
 export const offset = ([x, y]: XY, dx: number, dy: number): XY => [
   x + dx,
@@ -57,6 +60,63 @@ const behind = (limb: Chain, dx: number, dy: number): Chain => [
 
 export function studyPose(id: number, t: number): Study {
   const p = smooth(2 * t);
+  if (id === rowId || id === pulldownId) {
+    const seated = id === pulldownId;
+    const ankle: XY = [seated ? 279 : 210, 279];
+    const knee = along(ankle, seated ? -90 : -74, 62);
+    const hip = along(knee, seated ? -180 : -130, 64);
+    const shoulder = along(hip, seated ? -102 : -32, 74);
+    const leg: Chain = [hip, knee, ankle];
+    // A bar follows a fixed-radius arc. A cable handle travels vertically.
+    const reach = offset(shoulder, 7, 79.3);
+    const wrist = seated
+      ? offset(shoulder, 27, -74.8 + 84 * p)
+      : along(
+          rowPivot,
+          direction(rowPivot, reach) - 16.5 * p,
+          dist(rowPivot, reach),
+        );
+    const arm: Chain = [shoulder, hinge(shoulder, wrist, 42, 38, 1), wrist];
+    return {
+      title: t < 0.5 ? (seated ? "Pull down" : "Row") : "Return",
+      front: false,
+      scale: 1,
+      floor: 291,
+      legs: [behind(leg, -10, -3), leg],
+      arms: [behind(arm, -5, -2), arm],
+      spine: [shoulder, hip],
+      highlight: arm,
+      label: "Elbow",
+      trace: wrist,
+      anchor: seated ? [350, 165] : [357, 127],
+      heel: 0,
+    };
+  }
+  if (id === curlId) {
+    const ankle: XY = [204, 279];
+    const knee = along(ankle, -87, 62);
+    const hip = along(knee, -95, 64);
+    const shoulder = along(hip, -86, 74);
+    const leg: Chain = [hip, knee, ankle];
+    const elbow = along(shoulder, 86, 42);
+    const wrist = along(elbow, 76 - 120 * p, 38);
+    const arm: Chain = [shoulder, elbow, wrist];
+    const far = behind([shoulder, elbow, along(elbow, 83, 38)], -10, -3);
+    return {
+      title: t < 0.5 ? "Curl" : "Lower",
+      front: false,
+      scale: 1,
+      floor: 291,
+      legs: [behind(leg, -13, -3), leg],
+      arms: [far, arm],
+      spine: [shoulder, hip],
+      highlight: arm,
+      label: "Elbow",
+      trace: wrist,
+      anchor: [355, 119],
+      heel: 0,
+    };
+  }
   if (id === 1) {
     const scale = 1.3;
     const ankle: XY = [62, 214],

@@ -1,0 +1,237 @@
+.study-model {
+  --green: #d3fa58;
+  margin: 12px 0 16px;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #111411;
+  border: 1px solid #ffffff16;
+  container-type: inline-size;
+  color: #f0f3ee;
+}
+.study-stage {
+  position: relative;
+  height: clamp(232px, min(37svh, 70cqi), 338px);
+  background:
+    radial-gradient(ellipse at 50% 47%, #42524872, transparent 75%),
+    linear-gradient(#161b17, #141915);
+}
+.study-stage canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: pan-y;
+  cursor: grab;
+}
+.study-stage canvas:active {
+  cursor: grabbing;
+}
+.study-stage canvas:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: -3px;
+}
+.study-stage button,
+.study-play button {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  flex: none;
+  padding: 0;
+}
+.study-stage button {
+  position: absolute;
+  color: #cdd5cd;
+}
+.study-reset {
+  top: 4px;
+  right: 4px;
+}
+.study-tag {
+  font-size: 11px;
+  font-weight: 650;
+  color: #bbc2bc;
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  pointer-events: none;
+}
+.study-turn {
+  top: calc(73% - 20px);
+  background: #12161299;
+  border: 1px solid #ffffff17;
+}
+.study-turn.left {
+  left: 8px;
+}
+.study-turn.right {
+  right: 8px;
+}
+.study-stage button:hover,
+.study-speed:hover {
+  background: #ffffff19;
+  color: #fff;
+}
+.study-message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  padding: 20px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 14px;
+  text-align: center;
+  color: #d8ded5;
+}
+.study-message button {
+  position: static;
+  color: var(--green);
+  width: auto;
+}
+.study-play {
+  display: flex;
+  padding: 5px 9px;
+  align-items: center;
+  gap: 13px;
+  background: #1c211d;
+  border-block: 1px solid #ffffff0e;
+}
+.study-play-btn {
+  background: var(--green);
+  color: #1a2114;
+}
+.study-speed {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.study-speed[aria-pressed="true"] {
+  color: var(--green);
+}
+.study-play input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  width: 0;
+  appearance: none;
+  padding: 0;
+  background-position: center;
+  background-size: 100% 3px;
+  background-repeat: no-repeat;
+  background-color: transparent;
+  border: none;
+  height: 42px;
+  cursor: pointer;
+  margin: 0;
+}
+.study-play input::-webkit-slider-thumb {
+  appearance: none;
+  border-radius: 50%;
+  height: 13px;
+  width: 13px;
+  background: #f7fff4;
+}
+.study-play input::-moz-range-thumb {
+  border: 0;
+  border-radius: 50%;
+  height: 13px;
+  width: 13px;
+  background: #f7fff4;
+}
+.study-lessons {
+  padding: 12px;
+}
+.study-compare {
+  display: grid;
+  grid-template-columns: 0.84fr 1.16fr;
+  gap: 5px;
+}
+.study-compare button {
+  border: 1px solid #ffffff1e;
+  color: #c0c7bd;
+  border-radius: 10px;
+  font-size: 13px;
+  padding: 4px;
+  min-height: 40px;
+}
+.study-compare button:hover {
+  border-color: #ffffff55;
+}
+.study-compare button[aria-pressed="true"] {
+  background: #d3fa5814;
+  color: var(--green);
+  border-color: #d3fa5866;
+}
+.study-compare button:last-child[aria-pressed="true"] {
+  background: #ff986418;
+  color: #ffac7d;
+  border-color: #ff986462;
+}
+.study-tip {
+  font-size: 13px;
+  color: #d9e0d5;
+  line-height: 1.5;
+  margin: 5px 2px 1px;
+}
+.study-tip > div:last-child {
+  min-height: 3em;
+}
+.study-muscles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 12px;
+  color: #e5ebe2;
+  font-weight: 750;
+  margin-bottom: 2px;
+}
+.study-muscles :is(span, button) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  min-height: 36px;
+  border-radius: 8px;
+}
+.study-muscles button {
+  padding-inline: 7px;
+  box-shadow: 0 0 0 1px #ffffff19 inset;
+}
+.study-muscles button:hover,
+.study-muscles button[aria-pressed="true"] {
+  background: #ffffff15;
+  box-shadow: 0 0 0 1px #ffffff50 inset;
+}
+.study-muscles button:first-child {
+  margin-left: -5px;
+}
+.study-muscles :is(span, button)::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--green);
+}
+.study-muscles button + button::before {
+  background: #51c5a4;
+}
+.study-muscles .study-marker::before {
+  background: #ff9864;
+}
+@container (max-width:320px) {
+  .study-compare button {
+    font-size: 12px;
+  }
+  .study-tag {
+    font-size: 10px;
+    top: 10px;
+    left: 10px;
+  }
+  .study-lessons {
+    padding: 9px;
+  }
+  .study-turn.left {
+    left: 3px;
+  }
+  .study-turn.right {
+    right: 3px;
+  }
+}

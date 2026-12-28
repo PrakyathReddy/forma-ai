@@ -1,4 +1,5 @@
 import { moves, type Lang } from "./domain.ts";
+import { pullCues } from "./pullCopy.ts";
 
 export const cues: Record<Lang, string[]> = {
   "en-IN": moves.map((x) => x.name + ". " + x.tip),
@@ -83,6 +84,9 @@ export const cues: Record<Lang, string[]> = {
     "ଦୁଇ ହାତ ପାର୍ଶ୍ୱରୁ କାନ୍ଧ ଉଚ୍ଚତା ପର୍ଯ୍ୟନ୍ତ ଉଠାନ୍ତୁ।",
   ],
 };
+for (const lang of Object.keys(cues) as Lang[]) {
+  if (lang !== "en-IN") cues[lang].push(...pullCues(lang));
+}
 export const feedback = {
   "en-IN": {
     fast: "Try a slower, controlled pace.",

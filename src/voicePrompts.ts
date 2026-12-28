@@ -1,4 +1,5 @@
 import { handTestId, type Lang } from "./domain.ts";
+import { pullNames } from "./pullCopy.ts";
 import { exercise, totalReps, type Workout } from "./workout.ts";
 
 export type CheckInReason =
@@ -312,7 +313,7 @@ const copy = {
 } satisfies Record<Lang, unknown>;
 
 export function prompts(lang: Lang) {
-  const c = copy[lang];
+  const c = { ...copy[lang], moves: [...copy[lang].moves, ...pullNames(lang)] };
   const handName = {
     "en-IN": "hand squeezes",
     "te-IN": "చేతి వ్యాయామాలు",

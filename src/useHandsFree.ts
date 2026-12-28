@@ -62,18 +62,22 @@ export function useRepSound(enabled: boolean) {
       // Optional feedback. Keep the counter usable without an audio device.
     }
   }, [enabled]);
-  return () => {
+  return (kind: "count" | "changed" | "unclear" = "count") => {
     const audio = context.current;
     if (audio?.state !== "running") return;
-    const tick = audio.createOscillator();
-    const volume = audio.createGain();
-    tick.connect(volume).connect(audio.destination);
-    const t = audio.currentTime;
-    tick.frequency.value = 880;
-    volume.gain.setValueAtTime(0, t);
-    volume.gain.linearRampToValueAtTime(0.08, t + 0.006);
-    volume.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
-    tick.start(t);
-    tick.stop(t + 0.1);
+    // Same pitch on the double tick. A short, distinct signal avoids
+    // competing with the next voice instruction or starting a mic window.
+    for (const delay of kind === "changed" ? [0, 0.125] : [0]) {
+      const tick = audio.createOscillator();
+      const volume = audio.createGain();
+      tick.connect(volume).connect(audio.destination);
+      const t = audio.currentTime + delay;
+      tick.frequency.value = kind === "unclear" ? 392 : 880;
+      volume.gain.setValueAtTime(0, t);
+      volume.gain.linearRampToValueAtTime(0.08, t + 0.006);
+      volume.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+      tick.start(t);
+      tick.stop(t + 0.1);
+    }
   };
 }

@@ -1,4 +1,4 @@
-import { moves, validPlan, type Plan } from "./domain.ts";
+import { moves, standingMove, validPlan, type Plan } from "./domain.ts";
 
 export type Limits = {
   seconds: number;
@@ -35,7 +35,7 @@ export function buildBackup(base: Plan, limits: Limits): Plan | null {
   const allowed = (id: number) =>
     !avoid.includes(id) &&
     !(quiet && (id === 2 || id === 3)) &&
-    !(standing && id === 1);
+    (!standing || standingMove(id));
 
   const items = base.items.filter(({ id }) => allowed(id));
   if (items.length === base.items.length && durationSeconds(base) <= seconds)

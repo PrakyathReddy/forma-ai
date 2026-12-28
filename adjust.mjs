@@ -1,4 +1,11 @@
-import { handTestId, handTestName, languages, moves } from "./src/domain.ts";
+import {
+  handTestId,
+  handTestName,
+  languages,
+  moves,
+  rowId,
+  pulldownId,
+} from "./src/domain.ts";
 import { validLimits } from "./src/backup.ts";
 import { voiceCommand } from "./src/voiceIntent.ts";
 import {
@@ -109,7 +116,7 @@ function prompt(handsFree, currentId) {
 In order:
 - Pain, illness, dizziness, injury, or ending the workout: stop. Never propose exercise in this case.
 - ${handsFree ? voiceRules : "A pause, rest or break: rest. Never propose exercise in this case."}
-- Changes to the remaining workout: adjust. Include ONLY explicit changes in limits. Convert a NEW time budget to integer "seconds" (15-900); omit seconds if no duration was given. "quiet":true for silence, sleeping household or no noise. "standing":true for no floor or standing only. "avoid":[ids] for excluded movements. Use currentId for "skip this one". No jumping means avoid [2] and does not imply quiet. Example: "ఇంకా 90 seconds మాత్రమే, jumping వద్దు" -> {"kind":"adjust","limits":{"seconds":90,"avoid":[2]}}.
+- Changes to the remaining workout: adjust. Include ONLY explicit changes in limits. Convert a NEW time budget to integer "seconds" (15-900); omit seconds if no duration was given. "quiet":true for silence, sleeping household or no noise. "standing":true for no floor or standing only. "avoid":[ids] for excluded movements. Use currentId for "skip this one". No jumping means avoid [2] and does not imply quiet. No equipment means avoid [7,8]. Example: "ఇంకా 90 seconds మాత్రమే, jumping వద్దు" -> {"kind":"adjust","limits":{"seconds":90,"avoid":[2]}}.
 - Unclear, incompatible, unsupported or unrelated requests: clarify. Exercise IDs: ${JSON.stringify(catalog)}`;
 }
 
@@ -160,7 +167,7 @@ const pauseQuestions = {
 
 // Keep edits on the existing 105B path so a pause can't swallow a constraint.
 const edit =
-  /\p{N}|\b(?:skip|avoid|exclude|remove|swap|replace|change|adjust|instead|without|less|fewer|shorter|longer|easier|harder|reps?|rounds?|standing|floor|jump\w*|squats?|push[ -]?ups?|lunges?|knees?|arm raises?|hours?|no|not|never|don['’]?t)\b|వద్దు|వొద్దు|नहीं|मत करो|வேண்டாம்|ಬೇಡ|চাই না|नको|નહીં|ਨਹੀਂ|വേണ്ട|ନାହିଁ/iu;
+  /\p{N}|\b(?:skip|avoid|exclude|remove|swap|replace|change|adjust|instead|without|less|fewer|shorter|longer|easier|harder|reps?|rounds?|standing|floor|jump\w*|squats?|push[ -]?ups?|lunges?|knees?|arm raises?|rows?|curls?|pull[ -]?downs?|hours?|no|not|never|don['’]?t)\b|వద్దు|వొద్దు|नहीं|मत करो|வேண்டாம்|ಬೇಡ|চাই না|नको|નહીં|ਨਹੀਂ|വേണ്ട|ନାହିଁ/iu;
 const ending =
   /\b(?:end|done|enough|finish|quit|wrap|call it (?:a day|a night|quits|here)|pack it in|sign off|leave it (?:there|here)|chaalu|chalu|bas|khatam)\b|చాలు|ఇంతే|ముగించి|बस|ख़?त्म|போதும்|ಸಾಕು|যথেষ্ট|শেষ|पुरे|संपव|પૂરું|બੱਸ|ਮതി|ଯଥେଷ୍ଟ/iu;
 const temporary =
@@ -211,7 +218,7 @@ function interpret({ text, lang, currentId, prior, handsFree }, content) {
   } catch {
     return null;
   }
-  const { noJump, quiet, standing } = explicitConstraints(text);
+  const { noJump, quiet, standing, noEquipment } = explicitConstraints(text);
   const paused = quiet ? { ...prior, quiet: true } : prior;
   // An unverified model-generated timer must never resume an indefinite
   // pause. A standalone timed break is recognized before calling the model.
@@ -238,6 +245,8 @@ function interpret({ text, lang, currentId, prior, handsFree }, content) {
     return fallback();
   if (changes.avoid != null && !Array.isArray(changes.avoid)) return fallback();
 
+  if (noEquipment)
+    changes.avoid = [...new Set([...(changes.avoid ?? []), rowId, pulldownId])];
   if (noJump) changes.avoid = [...new Set([...(changes.avoid ?? []), 2])];
   if (standing) changes.standing = true;
   if (quiet) changes.quiet = true;

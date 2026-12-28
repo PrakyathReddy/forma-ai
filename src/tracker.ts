@@ -1,10 +1,61 @@
+import { curlId, moves, pulldownId, rowId, tracksElbow } from "./domain.ts";
+
 export type Point = { x: number; y: number; visibility?: number };
 export type Phase = "ready" | "effort" | "middle" | "missing";
 export const stableMs = 65;
 export const maxFrameGapMs = 450;
 export function bendPhase(id: number, bend: number): Phase {
   if (bend > 154) return "ready";
-  return bend < (id === 1 ? 108 : 118) ? "effort" : "middle";
+  return bend < (tracksElbow(id) ? 108 : 118) ? "effort" : "middle";
+}
+// Angle alone cannot distinguish a curl, a row and a pulldown. Check postures
+// from the same side as the arm. Missing landmarks break a partial rep.
+export function jointPhase(
+  id: number,
+  p: Point[],
+  first: number,
+  degrees: number,
+): Phase {
+  const stage = bendPhase(id, degrees);
+  if (id !== curlId && id !== rowId && id !== pulldownId) return stage;
+  const shoulder = p[first],
+    elbow = p[first + 2],
+    wrist = p[first + 4];
+  const dx = elbow.x - shoulder.x,
+    dy = elbow.y - shoulder.y;
+  const down = dy > Math.abs(dx);
+  if (id === curlId) return down ? stage : "missing";
+  const seen = (point: Point) =>
+    point &&
+    (point.visibility ?? 0) >= 0.7 &&
+    (point.visibility ?? 0) <= 1 &&
+    Number.isFinite(point.x + point.y);
+  const hip = p[first + 12];
+  if (!seen(hip)) return "missing";
+  const hx = hip.x - shoulder.x,
+    hy = hip.y - shoulder.y;
+  if (Math.hypot(hx, hy) < 10) return "missing";
+  if (id === rowId) {
+    if (hy <= 0 || Math.abs(hx) <= 0.5 * hy) return "missing";
+    if (stage === "ready" && (!down || wrist.y <= elbow.y)) return "middle";
+    // In a row the elbow travels back toward the hip. Wrist flexion alone
+    // with the elbow hanging below the shoulder must not count.
+    if (stage === "effort" && Math.sign(hx) * dx <= 0.2 * Math.hypot(dx, dy))
+      return "middle";
+  } else {
+    const knee = p[first + 14];
+    if (
+      !seen(knee) ||
+      Math.hypot(knee.x - hip.x, knee.y - hip.y) < 10 ||
+      hy <= Math.abs(hx) ||
+      Math.abs(knee.x - hip.x) <= Math.abs(knee.y - hip.y)
+    )
+      return "missing";
+    if (stage === "ready" && (-dy <= Math.abs(dx) || wrist.y >= elbow.y))
+      return "middle";
+    if (stage === "effort" && (dy <= 0 || wrist.y >= elbow.y)) return "middle";
+  }
+  return stage;
 }
 export function angle(a: Point, b: Point, c: Point) {
   const z =
@@ -16,6 +67,7 @@ export function angle(a: Point, b: Point, c: Point) {
   return Math.min(z, 360 - z);
 }
 export function phase(id: number, p: Point[]): Phase {
+  if (!moves[id]) return "missing";
   const seen = (...ids: number[]) =>
     ids.every(
       (i) =>
@@ -48,11 +100,24 @@ export function phase(id: number, p: Point[]): Phase {
     );
     return classify(Math.min(...knees) > 0.43, Math.min(...knees) < 0.24);
   }
-  const joint = id === 1 ? 11 : 23;
+  const joint = tracksElbow(id) ? 11 : 23;
   const sides = [0, 1].filter((s) =>
     seen(joint + s, joint + 2 + s, joint + 4 + s),
   );
   if (!sides.length) return "missing";
+  if (id === curlId || id === rowId || id === pulldownId) {
+    const stages = sides.map((s) =>
+      jointPhase(
+        id,
+        p,
+        joint + s,
+        angle(p[joint + s], p[joint + s + 2], p[joint + s + 4]),
+      ),
+    );
+    return stages.includes("effort")
+      ? "effort"
+      : (stages.find((s) => s !== "missing") ?? "missing");
+  }
   const bends = sides.map((s) =>
     angle(p[joint + s], p[joint + 2 + s], p[joint + 4 + s]),
   );

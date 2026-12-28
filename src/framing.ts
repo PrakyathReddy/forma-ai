@@ -1,3 +1,4 @@
+import { moves, pulldownId, rowId, tracksElbow } from "./domain.ts";
 import type { Point } from "./tracker.ts";
 
 export type FrameIssue =
@@ -24,7 +25,7 @@ export function framingIssue(
   if (
     !Number.isInteger(id) ||
     id < 0 ||
-    id > 5 ||
+    id >= moves.length ||
     !Array.isArray(points) ||
     !Number.isFinite(width + height) ||
     width <= 0 ||
@@ -36,7 +37,7 @@ export function framingIssue(
     const p = points[i];
     if (!p || !(p.x >= 0 && p.y >= 0 && p.x <= width && p.y <= height))
       return 0;
-    const v = p.visibility ?? (id <= 1 ? 0 : 1);
+    const v = p.visibility ?? (id === 0 || tracksElbow(id) ? 0 : 1);
     return Number.isFinite(v) && v <= 1 ? v : 0;
   }
   if (!points.some((_, i) => confidence(i) > 0.55)) return "empty";
@@ -44,7 +45,7 @@ export function framingIssue(
     Math.hypot(points[a].x - points[b].x, points[a].y - points[b].y);
   const torso = [11, 12, 23, 24];
   const seen = (i: number) => confidence(i) > 0.55;
-  const side = id === 0 || id === 1 || id === 4;
+  const side = moves[id].view === "Side";
 
   // Shoulder and hip spans both shrink in a profile view. Leave oblique
   // views alone and avoid guessing orientation from a single visible side.
@@ -77,14 +78,22 @@ export function framingIssue(
   }
 
   if (side) {
-    // Squats and presses use the stricter visibility and link length
+    // Squats, presses and curls use the stricter visibility and link length
     // requirements of motionTracker. Lunges use phase() directly.
-    const first = id === 1 ? 11 : 23;
+    const first = tracksElbow(id) ? 11 : 23;
     const usable = id === 4 ? seen : (i: number) => confidence(i) >= 0.7;
-    let problem: FrameIssue = id === 1 ? "arms" : "legs";
+    let problem: FrameIssue = tracksElbow(id) ? "arms" : "legs";
     for (const a of [first, first + 1]) {
       const chain = [a, a + 2, a + 4];
       if (!chain.every(usable)) continue;
+      if (id === rowId || id === pulldownId) {
+        chain.push(a + 12);
+        if (id === pulldownId) chain.push(a + 14);
+        if (!chain.every(usable)) {
+          problem = id === rowId ? "upper" : "knees";
+          continue;
+        }
+      }
       const near = distance(a, a + 2),
         far = distance(a + 2, a + 4);
       if (Math.min(near, far) < 10 || near + far < short * 0.11) {

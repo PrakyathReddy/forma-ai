@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { framingIssue } from "../src/framing.ts";
+import { handTestId } from "../src/domain.ts";
 
 const point = (x, y, visibility = 1) => ({ x, y, visibility });
 const issue = (id, points) => framingIssue(id, points, 640, 480);
@@ -56,7 +57,7 @@ test("visibility follows the exercise's counter and rejects invalid samples", ()
   assert.equal(issue(0, p), "legs");
   assert.equal(issue(2, []), "empty");
   assert.equal(issue(3, null), "empty");
-  assert.equal(issue(6, standing()), "empty");
+  assert.equal(issue(handTestId, standing()), "empty");
   for (const n of [NaN, Infinity, -1, 0]) {
     assert.equal(framingIssue(2, standing(), n, 480), "empty");
     assert.equal(framingIssue(2, standing(), 640, n), "empty");
@@ -98,7 +99,7 @@ test("only clear mismatches trigger view guidance", () => {
     assert.equal(issue(id, standing(0.1)), "front");
     assert.equal(issue(id, standing(0.55)), null);
   }
-  for (const id of [0, 4]) {
+  for (const id of [0, 4, 6, 7, 8]) {
     assert.equal(issue(id, standing()), "side");
     assert.equal(issue(id, standing(0.55)), null);
     const p = standing();

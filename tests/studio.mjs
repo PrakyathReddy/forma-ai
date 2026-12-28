@@ -129,7 +129,7 @@ export async function checkStudio(browser, app) {
     assert.deepEqual(requests, []);
     assert.deepEqual(errors, []);
     console.log(
-      "Responsive studio, exercise filters, six interactive guides, local previews and mobile workout exit passed",
+      "Responsive studio, exercise filters, interactive guides, local previews and mobile workout exit passed",
     );
   } finally {
     await page.close();

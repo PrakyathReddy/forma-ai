@@ -1,11 +1,12 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { Pause, Play } from "lucide-react";
-import { moves } from "./domain";
+import { moves, rowId, pulldownId } from "./domain";
 import {
   along,
   cycleSeconds,
   direction,
   jointArc,
+  rowPivot,
   dist,
   studyPose,
   type Chain,
@@ -294,8 +295,17 @@ function Marker({ pose }: { pose: Study }) {
   );
 }
 
-function Illustration({ id, pose }: { id: number; pose: Study }) {
+export function Illustration({
+  id,
+  pose,
+  thumbnail = false,
+}: {
+  id: number;
+  pose: Study;
+  thumbnail?: boolean;
+}) {
   const uid = useId();
+  const [x, y] = pose.trace;
 
   const path = useMemo(
     () =>
@@ -306,7 +316,20 @@ function Illustration({ id, pose }: { id: number; pose: Study }) {
   );
 
   return (
-    <svg className="mg-diagram" aria-hidden="true" viewBox="0 0 460 320">
+    <svg
+      className="mg-diagram"
+      aria-hidden="true"
+      viewBox={
+        !thumbnail
+          ? "0 0 460 320"
+          : id === rowId
+            ? "117 65 210 210"
+            : id === pulldownId
+              ? "105 36 220 220"
+              : "130 15 175 175"
+      }
+      style={thumbnail ? { display: "block" } : undefined}
+    >
       <defs>
         <linearGradient id={uid + "limb"}>
           <stop stopColor="#708076" />
@@ -356,8 +379,38 @@ function Illustration({ id, pose }: { id: number; pose: Study }) {
           <polyline points={path} transform="translate(408 0) scale(-1 1)" />
         )}
       </g>
+      {id === pulldownId && (
+        <g stroke="#84908a" strokeWidth="5" strokeLinecap="round" fill="none">
+          <path d="M295 285V28H227" />
+          <path d="M225 283V231M192 231H248" strokeWidth="10" />
+          <path d={`M${x} 30V${y}`} strokeWidth="2" />
+          <circle cx={x} cy="30" r="7" fill="#142110" />
+          <circle cx={x} cy={y} r="7" fill="#142110" />
+        </g>
+      )}
+      {id === rowId && (
+        <g
+          stroke="#84908a"
+          strokeWidth="6"
+          strokeLinecap="round"
+          fill="#243029"
+        >
+          <line x1={rowPivot[0]} y1={rowPivot[1]} x2={x} y2={y} />
+          <circle cx={x} cy={y} r="23" strokeWidth="3" />
+          <circle cx={x} cy={y} r="7" strokeWidth="2" />
+        </g>
+      )}
       <Figure pose={pose} paint={"url(#" + uid + "limb)"} />
-      <Marker pose={pose} />
+      {thumbnail ? (
+        <polyline
+          points={pose.highlight.join(" ")}
+          stroke={lime}
+          strokeWidth={2.5}
+          fill="none"
+        />
+      ) : (
+        <Marker pose={pose} />
+      )}
     </svg>
   );
 }

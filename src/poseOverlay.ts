@@ -1,3 +1,5 @@
+import { moves, tracksElbow } from "./domain.ts";
+import { movingJoint } from "./repInsights.ts";
 import type { Point } from "./tracker.ts";
 import type { CameraReading } from "./calibration.ts";
 
@@ -59,7 +61,7 @@ export function poseOverlay() {
       !points.length ||
       !Number.isInteger(id) ||
       id < 0 ||
-      id > 5
+      id >= moves.length
     ) {
       previous = [];
       history = [];
@@ -95,27 +97,28 @@ export function poseOverlay() {
         old && mix < 1
           ? { x: old.x + (p.x - old.x) * mix, y: old.y + (p.y - old.y) * mix }
           : { x: p.x, y: p.y };
-      if (joint != null && i === joint + 2 && jump > 0.14) {
+      if (joint != null && i === movingJoint(id, joint) && jump > 0.14) {
         history = [];
         direction = labelSide = 0;
       }
     }
     previous = now;
+    const raised = id === 5;
     const measured =
       live &&
       joint != null &&
       ((id === 0 && (joint === 23 || joint === 24)) ||
-        (id === 1 && (joint === 11 || joint === 12))) &&
+        ((raised || tracksElbow(id)) && (joint === 11 || joint === 12))) &&
       angleDeg != null &&
       Number.isFinite(angleDeg) &&
       angleDeg >= 0 &&
       angleDeg <= 180 &&
-      [joint, joint + 2, joint + 4].every(
+      [joint, joint + 2, joint + (raised ? 12 : 4)].every(
         (i) => now[i] && (points[i].visibility ?? 0) >= 0.7,
       );
     function active(a: number, b: number) {
       if (!live || b !== a + 2) return false;
-      if (id === 0 || id === 1)
+      if (id === 0 || tracksElbow(id))
         return measured && (a === joint || a === joint + 2);
       if (id === 3) return a === 23 || a === 24;
       return id === 2 || (id === 4 ? a >= 23 : a < 23);
@@ -150,9 +153,9 @@ export function poseOverlay() {
 
     // Only label the exact side and reading the tracker supplied.
     if (measured) {
-      const a = now[joint],
-        center = now[joint + 2],
-        b = now[joint + 4];
+      const a = now[raised ? joint + 12 : joint],
+        center = now[raised ? joint : joint + 2],
+        b = now[raised ? joint + 2 : joint + 4];
       const radius = Math.min(
         29 * u,
         0.4 * distance(a, center),
@@ -160,17 +163,33 @@ export function poseOverlay() {
       );
       if (radius >= 5 * u) {
         const { x, y } = center;
-        if (reduced?.matches) history = [];
+        const mark = movingJoint(id, joint);
+        // Trace the joint used for vertical travel. Never bridge a hidden
+        // wrist, a gesture or a completed rep, even on a fast camera.
+        if (
+          reduced?.matches ||
+          reading.rep ||
+          !now[mark] ||
+          (points[mark]?.visibility ?? 0) < 0.7
+        )
+          history = [];
         else {
-          history = history.filter((h) => t - h.time < 350).slice(-8);
-          history.push({ point: center, time: t });
+          history = history.filter((h) => t - h.time < 1450).slice(-32);
+          if (!history.length || t - history.at(-1)!.time >= 40)
+            history.push({ point: now[mark], time: t });
           for (let i = 1; i < history.length; i++) {
             const { point, time } = history[i - 1];
-            const strength = 1 - (t - time) / 350;
+            const strength = 1 - (t - time) / 1450;
             ctx.beginPath();
             ctx.moveTo(point.x, point.y);
             ctx.lineTo(history[i].point.x, history[i].point.y);
-            stroke(`rgba(211,250,88,${0.56 * strength})`, 2.3 * strength);
+            stroke(`rgba(211,250,88,${0.74 * strength})`, 1.8 * strength);
+            if (i % 4 === 1 && distance(point, now[mark]) > 5 * u) {
+              ctx.beginPath();
+              ctx.arc(point.x, point.y, 1.6 * u * strength, 0, circle);
+              ctx.fillStyle = `rgba(247,255,218,${strength})`;
+              ctx.fill();
+            }
           }
         }
         const from = Math.atan2(a.y - y, a.x - x);
