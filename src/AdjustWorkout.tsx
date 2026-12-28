@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
   Check,
-  Clock3,
   Mic,
   Moon,
   Square,
@@ -136,6 +135,13 @@ export function AdjustWorkout({
   }
   async function request(text: string, start: number) {
     if (!text.trim() || thinking) return;
+    // Keep explicit, standalone durations available offline. Compound
+    // requests still need the coach to interpret all of their constraints.
+    const duration = /^(\d{1,3})\s*(?:sec|seconds?)$/i.exec(text.trim());
+    if (duration && +duration[1] >= 15 && +duration[1] <= 900) {
+      shortcut({ seconds: Number(duration[1]) });
+      return;
+    }
     quiet();
     setThinking(true);
     setError("");
@@ -219,7 +225,7 @@ export function AdjustWorkout({
           disabled={pending}
           onChange={(e) => setQuestion(e.target.value)}
           aria-label="Change my workout"
-          placeholder="90 seconds left, no jumping…"
+          placeholder="Skip this exercise…"
         />
         <button
           disabled={pending || !question.trim()}
@@ -230,10 +236,6 @@ export function AdjustWorkout({
       </form>
       {!pending && kind !== "stop" && (
         <div className="quick-edits">
-          <button onClick={() => shortcut({ seconds: 90 })}>
-            <Clock3 size={14} />
-            90 sec
-          </button>
           <button
             aria-pressed={prior.quiet}
             onClick={() => shortcut({ quiet: true })}

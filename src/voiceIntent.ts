@@ -1,4 +1,19 @@
-import { moves } from "./domain.ts";
+import { moves, type Lang } from "./domain.ts";
+
+// A missed reply carries no information about the user's schedule.
+export const retryQuestion: Record<Lang, string> = {
+  "en-IN": "I didn’t catch that. Could you say it again?",
+  "te-IN": "సరిగ్గా వినిపించలేదు. మళ్లీ చెబుతారా?",
+  "hi-IN": "मुझे ठीक से सुनाई नहीं दिया। फिर से कहेंगे?",
+  "ta-IN": "சரியாகக் கேட்கவில்லை. மீண்டும் சொல்ல முடியுமா?",
+  "kn-IN": "ಸರಿಯಾಗಿ ಕೇಳಿಸಲಿಲ್ಲ. ಮತ್ತೊಮ್ಮೆ ಹೇಳುತ್ತೀರಾ?",
+  "bn-IN": "ঠিক শুনতে পাইনি। আরেকবার বলবেন?",
+  "mr-IN": "नीट ऐकू आलं नाही. पुन्हा सांगाल का?",
+  "gu-IN": "બરાબર સંભળાયું નહીં. ફરી કહેશો?",
+  "pa-IN": "ਠੀਕ ਤਰ੍ਹਾਂ ਸੁਣਿਆ ਨਹੀਂ। ਦੁਬਾਰਾ ਦੱਸੋਗੇ?",
+  "ml-IN": "ശരിക്ക് കേട്ടില്ല. ഒന്നുകൂടി പറയാമോ?",
+  "od-IN": "ଭଲ ଭାବେ ଶୁଣିପାରିଲି ନାହିଁ। ଆଉ ଥରେ କହିବେ କି?",
+};
 
 // Used on both sides of /api/adjust. A model may suggest changes, but only
 // these exact, local replies can authorize the proposal that was just spoken.

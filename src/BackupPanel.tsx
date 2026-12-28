@@ -262,9 +262,9 @@ export function BackupEditor({
       </label>
       <div className="row limit-row">
         <label>
-          Time available
+          Workout length
           <select
-            aria-label="Time available"
+            aria-label="Workout length"
             value={limits.seconds}
             onChange={(e) => change({ seconds: Number(e.target.value) })}
           >

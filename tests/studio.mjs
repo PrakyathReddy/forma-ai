@@ -211,7 +211,8 @@ export async function checkStudio(browser, app) {
     await button("Begin set").click();
     await button("1 rep").click();
     await button("Adjust workout").click();
-    await button("90 sec").click();
+    await page.getByLabel("Change my workout").fill("90 seconds");
+    await page.getByRole("button", { name: "Send adjustment" }).click();
     await button("Use this finish").click();
     await button("End workout").click();
     await expect(button("Go back")).toBeFocused();

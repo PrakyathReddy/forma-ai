@@ -132,7 +132,7 @@ export function completion({ text, lang, ...data }) {
 Use these rules in order:
 1. completedSession present: normal recap using ONLY recorded facts. Respect partial effort. Never infer form or change the plan.
 2. Stop, rest today, injury, pain or illness: rest. Support stopping. For symptoms suggest professional guidance. Never suggest another exercise.
-3. If time or restrictions are unclear, contradictory or unsupported, clarify with one specific question. Never guess an unsafe alternative. Keep off-topic conversation brief.
+3. Never ask how much time the person has. A duration is optional. Only discuss a time limit if the user supplies one. If restrictions are unclear, contradictory or unsupported, ask about the specific restriction. Never guess an unsafe alternative. Keep off-topic conversation brief.
 4. backup for setbacks, disrupted plans, short alternatives, returning after a gap or changing a backup. In mode backup or comeback, any workout request is backup. Acknowledge the actual obstacle briefly. Offer a gentle return on a comeback. Mention previous success ONLY when wins > 0 for this backup. daysAway means calendar days since the last effort, never missed sessions. No invented history. When a backup already exists and a user requests a change to it, use backup.
 5. normal for general questions and technique. In studio, requests for a new routine, including a simple "5 minutes, no jumping", are normal unless there is an obstacle or fallback intent.
 

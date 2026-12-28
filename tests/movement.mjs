@@ -138,7 +138,8 @@ export async function checkMovement(browser, app, viewport) {
       "4 camera · 0 manual",
     );
     await click("Adjust workout");
-    await click("90 sec");
+    await page.getByLabel("Change my workout").fill("90 seconds");
+    await page.getByRole("button", { name: "Send adjustment" }).click();
     await click("Use this finish");
     const adjusted = await storage("inProgress");
     assert.equal(adjusted.banked, 4);

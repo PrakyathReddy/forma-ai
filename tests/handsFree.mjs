@@ -513,7 +513,8 @@ export async function checkVoiceDecisions(
       await click("1 rep");
       if (expected === "extended") {
         await click("Adjust workout");
-        await click("90 sec");
+        await page.getByLabel("Change my workout").fill("90 seconds");
+        await page.getByRole("button", { name: "Send adjustment" }).click();
         await click("Use this finish");
         // Move inside the last ten seconds of the first approved finish.
         await page.evaluate(() => {

@@ -1,3 +1,4 @@
+import { retryQuestion } from "./voiceIntent.ts";
 import { moves, handTestId, type Lang } from "./domain.ts";
 import { pullNames } from "./pullCopy.ts";
 import { exercise, totalReps, type Workout } from "./workout.ts";
@@ -48,8 +49,7 @@ const copy = {
     range: "There was less movement in the last two reps.",
     pace: "Your last two reps took longer.",
     rest: "Want a 30-second break?",
-    clarify:
-      "I didn’t catch that. Tell me how much time you have, or say stop.",
+    clarify: retryQuestion["en-IN"],
     proposal: (total: number, rest: number, move: string, n: number) =>
       `${total ? "You’ve logged " + total + (total === 1 ? " rep." : " reps.") + " " : ""}Shall we ${rest ? "rest for " + rest + (rest === 1 ? " second" : " seconds") + " and " : ""}finish with ${quantity(move, n)}?`,
     resting: (n: number) => `Okay. Rest for ${n} seconds.`,
@@ -73,7 +73,7 @@ const copy = {
     range: "చివరి రెండు సార్లు కదలిక తగ్గింది.",
     pace: "చివరి రెండు సార్లు ఎక్కువ సమయం పట్టింది.",
     rest: "ముప్పై సెకన్లు విశ్రాంతి తీసుకుందామా?",
-    clarify: "సరిగ్గా వినిపించలేదు. ఎంత సమయం ఉందో చెప్పండి లేదా ఆపండి అనండి.",
+    clarify: retryQuestion["te-IN"],
     proposal: (total: number, rest: number, move: string, n: number) =>
       `${total ? total + " రెప్స్ పూర్తయ్యాయి. " : ""}${rest ? rest + " సెకన్లు విశ్రాంతి తీసుకుందాం. " : ""}ఇంకా ${n} ${move} చేసి ముగిద్దామా?`,
     resting: (n: number) => `సరే. ${n} సెకన్లు విశ్రాంతి తీసుకోండి.`,
@@ -96,7 +96,7 @@ const copy = {
     range: "पिछली दो बार हरकत थोड़ी कम हुई।",
     pace: "पिछली दो बार ज़्यादा समय लगा।",
     rest: "तीस सेकंड आराम करें?",
-    clarify: "समझ नहीं आया। बताएं कितना समय है या रुकिए कहें।",
+    clarify: retryQuestion["hi-IN"],
     proposal: (total: number, rest: number, move: string, n: number) =>
       `${total ? total + " रेप पूरे हुए। " : ""}${rest ? rest + " सेकंड आराम करें। " : ""}फिर ${n} ${move} करके खत्म करें?`,
     resting: (n: number) => `ठीक है। ${n} सेकंड आराम करें।`,
@@ -126,7 +126,7 @@ const copy = {
     range: "கடைசி இரண்டு முறையும் அசைவு குறைந்தது.",
     pace: "கடைசி இரண்டு முறையும் அதிக நேரம் எடுத்தது.",
     rest: "முப்பது வினாடிகள் ஓய்வு எடுக்கலாமா?",
-    clarify: "புரியவில்லை. எவ்வளவு நேரம் உள்ளது அல்லது நிறுத்து என்று சொல்லுங்கள்.",
+    clarify: retryQuestion["ta-IN"],
     proposal: (total: number, rest: number, move: string, n: number) =>
       `${total ? total + " முறை முடித்தீர்கள். " : ""}${rest ? rest + " வினாடிகள் ஓய்வெடுங்கள். " : ""}இன்னும் ${n} ${move} செய்து முடிக்கலாமா?`,
     resting: (n: number) => `சரி. ${n} வினாடிகள் ஓய்வெடுங்கள்.`,
@@ -156,7 +156,7 @@ const copy = {
     range: "ಕೊನೆಯ ಎರಡು ಬಾರಿ ಚಲನೆ ಕಡಿಮೆಯಾಗಿದೆ.",
     pace: "ಕೊನೆಯ ಎರಡು ಬಾರಿ ಹೆಚ್ಚು ಸಮಯ ಹಿಡಿಯಿತು.",
     rest: "ಮೂವತ್ತು ಸೆಕೆಂಡು ವಿಶ್ರಾಂತಿ ಬೇಕೇ?",
-    clarify: "ಅರ್ಥವಾಗಲಿಲ್ಲ. ಎಷ್ಟು ಸಮಯ ಇದೆ ಅಥವಾ ನಿಲ್ಲಿಸಿ ಎಂದು ಹೇಳಿ.",
+    clarify: retryQuestion["kn-IN"],
     proposal: (total: number, rest: number, move: string, n: number) =>
       `${total ? total + " ಬಾರಿ ಮುಗಿಸಿದ್ದೀರಿ. " : ""}${rest ? rest + " ಸೆಕೆಂಡು ವಿಶ್ರಾಂತಿ ತೆಗೆದುಕೊಳ್ಳಿ. " : ""}ಇನ್ನೂ ${n} ${move} ಮಾಡಿ ಮುಗಿಸೋಣವೇ?`,
     resting: (n: number) => `ಸರಿ. ${n} ಸೆಕೆಂಡು ವಿಶ್ರಾಂತಿ ತೆಗೆದುಕೊಳ್ಳಿ.`,
@@ -186,7 +186,7 @@ const copy = {
     range: "শেষ দুবার নড়াচড়া একটু কম ছিল।",
     pace: "শেষ দুবার একটু বেশি সময় লেগেছে।",
     rest: "তিরিশ সেকেন্ড বিশ্রাম নেবেন?",
-    clarify: "ঠিক বুঝিনি। কতটা সময় আছে বলুন, বা থামুন বলুন।",
+    clarify: retryQuestion["bn-IN"],
     proposal: (total: number, rest: number, move: string, n: number) =>
       `${total ? total + " বার হয়েছে। " : ""}${rest ? rest + " সেকেন্ড বিশ্রাম নিয়ে " : ""}আর ${n} বার ${move} করে শেষ করব?`,
     resting: (n: number) => `ঠিক আছে। ${n} সেকেন্ড বিশ্রাম নিন।`,
@@ -209,7 +209,7 @@ const copy = {
     range: "शेवटच्या दोन वेळा हालचाल कमी झाली.",
     pace: "शेवटच्या दोन वेळा जास्त वेळ लागला.",
     rest: "तीस सेकंद विश्रांती घेऊया?",
-    clarify: "नीट समजलं नाही. किती वेळ आहे ते सांगा किंवा थांबा म्हणा.",
+    clarify: retryQuestion["mr-IN"],
     proposal: (total: number, rest: number, move: string, n: number) =>
       `${total ? total + " रेप झाले. " : ""}${rest ? rest + " सेकंद विश्रांती घेऊन " : ""}आणखी ${n} ${move} करून संपवूया?`,
     resting: (n: number) => `ठीक आहे. ${n} सेकंद विश्रांती घ्या.`,
@@ -232,7 +232,7 @@ const copy = {
     range: "છેલ્લી બે વાર હલનચલન ઓછું થયું.",
     pace: "છેલ્લી બે વાર વધારે સમય લાગ્યો.",
     rest: "ત્રીસ સેકન્ડ આરામ કરીએ?",
-    clarify: "બરાબર સમજાયું નહીં. કેટલો સમય છે તે કહો અથવા રોકો કહો.",
+    clarify: retryQuestion["gu-IN"],
     proposal: (total: number, rest: number, move: string, n: number) =>
       `${total ? total + " રેપ થઈ ગયા. " : ""}${rest ? rest + " સેકન્ડ આરામ કરીને " : ""}હજુ ${n} ${move} કરીને પૂરું કરીએ?`,
     resting: (n: number) => `ઠીક છે. ${n} સેકન્ડ આરામ કરો.`,
@@ -262,8 +262,7 @@ const copy = {
     range: "അവസാനത്തെ രണ്ടു തവണ ചലനം കുറവായിരുന്നു.",
     pace: "അവസാനത്തെ രണ്ടു തവണ കൂടുതൽ സമയമെടുത്തു.",
     rest: "മുപ്പത് സെക്കൻഡ് വിശ്രമിക്കണോ?",
-    clarify:
-      "ശരിക്ക് മനസ്സിലായില്ല. എത്ര സമയം ബാക്കിയുണ്ടെന്ന് പറയൂ, അല്ലെങ്കിൽ നിർത്തൂ എന്ന് പറയൂ.",
+    clarify: retryQuestion["ml-IN"],
     proposal: (total: number, rest: number, move: string, n: number) =>
       `${total ? total + " തവണ ചെയ്തു. " : ""}${rest ? rest + " സെക്കൻഡ് വിശ്രമിച്ചിട്ട് " : ""}ഇനി ${n} ${move} കൂടി ചെയ്ത് അവസാനിപ്പിക്കാം?`,
     resting: (n: number) => `ശരി. ${n} സെക്കൻഡ് വിശ്രമിക്കൂ.`,
@@ -286,7 +285,7 @@ const copy = {
     range: "ਆਖ਼ਰੀ ਦੋ ਵਾਰ ਹਿਲਜੁਲ ਘੱਟ ਸੀ।",
     pace: "ਆਖ਼ਰੀ ਦੋ ਵਾਰ ਜ਼ਿਆਦਾ ਸਮਾਂ ਲੱਗਿਆ।",
     rest: "ਤੀਹ ਸਕਿੰਟ ਆਰਾਮ ਕਰੀਏ?",
-    clarify: "ਠੀਕ ਤਰ੍ਹਾਂ ਸਮਝ ਨਹੀਂ ਆਇਆ। ਕਿੰਨਾ ਸਮਾਂ ਹੈ ਦੱਸੋ ਜਾਂ ਰੁਕੋ ਕਹੋ।",
+    clarify: retryQuestion["pa-IN"],
     proposal: (total: number, rest: number, move: string, n: number) =>
       `${total ? total + " ਰੈਪ ਹੋ ਗਏ। " : ""}${rest ? rest + " ਸਕਿੰਟ ਆਰਾਮ ਕਰਕੇ " : ""}ਹੋਰ ${n} ${move} ਕਰਕੇ ਮੁਕਾਈਏ?`,
     resting: (n: number) => `ਠੀਕ ਹੈ। ${n} ਸਕਿੰਟ ਆਰਾਮ ਕਰੋ।`,
@@ -309,7 +308,7 @@ const copy = {
     range: "ଶେଷ ଦୁଇ ଥର ଚଳନ ଟିକିଏ କମ୍ ଥିଲା।",
     pace: "ଶେଷ ଦୁଇ ଥର ଅଧିକ ସମୟ ଲାଗିଲା।",
     rest: "ତିରିଶ ସେକେଣ୍ଡ ବିଶ୍ରାମ ନେବା?",
-    clarify: "ଠିକ୍ ବୁଝିପାରିଲି ନାହିଁ। କେତେ ସମୟ ଅଛି ଜଣାନ୍ତୁ କିମ୍ବା ରୁହନ୍ତୁ କୁହନ୍ତୁ।",
+    clarify: retryQuestion["od-IN"],
     proposal: (total: number, rest: number, move: string, n: number) =>
       `${total ? total + " ଥର ହେଲା। " : ""}${rest ? rest + " ସେକେଣ୍ଡ ବିଶ୍ରାମ ନେଇ " : ""}ଆଉ ${n} ଥର ${move} କରି ଶେଷ କରିବା?`,
     resting: (n: number) => `ଠିକ୍ ଅଛି। ${n} ସେକେଣ୍ଡ ବିଶ୍ରାମ ନିଅନ୍ତୁ।`,

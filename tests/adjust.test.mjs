@@ -481,3 +481,18 @@ test("conversation keeps context short, answers cannot approve changes or rewrit
   assert.equal(stop.data.kind, "stop");
   assert.equal(stop.calls.length, 0);
 });
+
+test("unclear speech asks for a repeat in every language without imposing a time limit", async () => {
+  const { languages } = await import("../src/domain.ts");
+  const { prompts } = await import("../src/voicePrompts.ts");
+  for (const lang of Object.keys(languages)) {
+    const { data, calls } = await run("Can you ...", { kind: "clarify" }, {
+      lang, handsFree: true, dialogue: [], currentId: handTestId,
+    });
+    assert.equal(data.kind, "clarify");
+    assert.equal(data.timed, false);
+    assert.equal(data.reply, prompts(lang).clarify);
+    assert.doesNotMatch(data.reply, /time|minutes|సమయం|समय|நேரம்|ಸಮಯ|সময়|वेळ|સમય|ਸਮਾਂ|സമയം|ସମୟ/iu);
+    assert.match(calls.at(-1).messages[0].content, /Never ask how much time/);
+  }
+});

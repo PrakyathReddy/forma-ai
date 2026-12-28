@@ -24,7 +24,7 @@ Choose **Start hands-free workout** and grant camera and microphone access. Once
 
 ## Try Forma without signing in
 
-**No camera or microphone needed.** [Open Studio](https://forma.beyondmatter.ai/), choose **తెలుగు** (Telugu) in the top bar and select **Plan a backup**. Set **Time available** to **1 min 30 sec** and turn on **Quiet** and **Standing only**. With the default workout, expect seven squats, a 30-second rest and seven reverse lunges. That totals 86 seconds at four seconds per rep. Choose **Preview in తెలుగు** to check the instructions and tap the speaker to hear them.
+**No camera or microphone needed.** [Open Studio](https://forma.beyondmatter.ai/), choose **తెలుగు** (Telugu) in the top bar and select **Plan a backup**. Set **Workout length** to **1 min 30 sec** and turn on **Quiet** and **Standing only**. With the default workout, expect seven squats, a 30-second rest and seven reverse lunges. That totals 86 seconds at four seconds per rep. Choose **Preview in తెలుగు** to check the instructions and tap the speaker to hear them.
 
 **Try the camera from your chair.** Open the [hand test](https://forma.beyondmatter.ai/?test=hand) and choose **Start hands-free**. For silent counting, switch off **Voice coach** and select **Start camera**. Show an open palm, make a loose fist and reopen your hand. Repeat for three reps. The silent option keeps the microphone off. Neither option changes your activity history.
 
@@ -118,7 +118,7 @@ Mute voice to keep the mic off. Leaving the active set or hiding the tab closes 
 ## Change a workout mid-set
 
 1. Start a workout, begin the set and log four reps. Try reloading. The same session reopens paused with the camera, microphone and voice guidance off. Choose **Resume** or end the workout to save a partial session. If you go home and start another workout, Forma offers to resume or save the earlier reps first.
-2. Select **Adjust workout**. Choose **Speak to Forma** and tap again to send, or type “ఇంకా 90 seconds మాత్రమే, jumping వద్దు.” Try “Standing only” next. With no network, use **90 sec**, **Quiet** or **Rest 30 sec**.
+2. Select **Adjust workout**. Choose **Speak to Forma** and tap again to send, or type “ఇంకా 90 seconds మాత్రమే, jumping వద్దు.” Try “Standing only” next. With no network, type “90 seconds” or choose **Quiet** or **Rest 30 sec**.
 3. Review the proposed finish. It uses only unfinished exercises from this round. A new time limit starts at recording or text submission. Speech processing, review and scheduled rests all use that budget. If the proposal expires, recalculate it or end here. A correction without a new time keeps the original deadline.
 4. Choose **Use this finish**. The set counter now shows the remaining work. The total still includes the earlier reps. Forma pauses when the limit runs out. You can end, adjust or rest without completing the original plan.
 5. **Activity** distinguishes camera counts, manual entries, adjusted sessions and partial stops. After completing an adjustment, **Remember this finish** lets you save just the final routine as a backup. The original workout stays intact.
@@ -134,7 +134,7 @@ For push-ups, a clearly visible straight supporting arm helps Forma distinguish 
 ## Try the backup and comeback flow
 
 1. **Tell Forma what changed.** Choose a coaching language. Tap the microphone to start and again to send, or type “I got home late. Everyone is asleep. I have five minutes and need a standing workout.” Try “Actually, just 90 seconds” as a follow-up. Check the limits and movements before starting.
-2. **Review the proposed backup.** Choose **Review backup**. Edit the occasion, time available, quiet setting, standing preference and excluded exercises. Preview the instructions in your selected language and optionally play them. Quiet mode starts with spoken cues off and removes jumping jacks and high knees.
+2. **Review the proposed backup.** Choose **Review backup**. Edit the occasion, workout length, quiet setting, standing preference and excluded exercises. Preview the instructions in your selected language and optionally play them. Quiet mode starts with spoken cues off and removes jumping jacks and high knees.
 3. **Choose what to remember.** **Use once** leaves the saved backup alone. **Save backup** keeps one routine and its note in this browser. **Plan a backup** also works without a key. You can save an eligible completed session with **Remember what worked**. No note is required.
 4. **Come back on your terms.** Use **Start backup** or start your normal workout. Activity distinguishes partial, regular and backup sessions. Only completed sessions linked to the saved routine and occasion count as successes. From the next calendar day **Coach me back** offers a return option. After a gap of at least two calendar days, the studio also shows a welcome with your last effort. No API calls happen just because you returned. **Rest today** pauses studio prompts until the next local day. You can undo it.
 5. **Review your data.** Use the pencil beside the backup or **Settings** to edit or forget it. Forgetting removes its note and completion links while keeping workout totals. **Clear activity** removes the history separately.

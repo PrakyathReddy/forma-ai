@@ -312,7 +312,7 @@ export function Coach({
               : busy
                 ? question
                 : draft
-                  ? "Adjust your backup · Try “Just 90 seconds”"
+                  ? "What would you like to change?"
                   : "Or type a request"}
           </p>
         </div>
@@ -339,7 +339,7 @@ export function Coach({
             aria-label="Coach suggestions"
           >
             {[
-              ["5 minutes", "I have five minutes. Make a shorter workout."],
+              ["Form tips", "What should I focus on in my first exercise?"],
               ["No jumping", "Keep it quiet today. No jumping, please."],
               ["Standing only", "I only have space for standing exercises."],
             ].map(([name, example]) => (
