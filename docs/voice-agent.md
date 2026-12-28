@@ -1,6 +1,6 @@
 # Interruptible live coaching
 
-Choose **Start hands-free** with voice on. After the camera is ready, the web app streams mono 16 kHz audio in 16 ms frames to Sarvam. Speak naturally to interrupt playback. The mic remains open while the set is active. Stop, mute, leave the set or switch tabs to close the stream. The service may retain audio and transcripts. The camera stop gesture and on-screen controls remain available.
+Choose **Start hands-free** with voice on. After the camera is ready, the web app streams mono 16 kHz audio in 8 ms frames to Sarvam. Speak naturally to interrupt playback. The mic remains open while the set is active. Stop, mute, leave the set or switch tabs to close the stream. The service may retain audio and transcripts. The camera stop gesture and on-screen controls remain available.
 
 The browser suppresses the agent’s initial greeting. It waits for a user turn and the corresponding bot transcript before playing speech. It handles counts, movement questions and stop commands separately. A short interruption can trigger a second transcription to check for stop, pause or mute. For longer sets the browser can renew a three-minute connection between turns. If the stream fails, the clip-based coach takes over.
 
@@ -32,3 +32,17 @@ The browser shares the current exercise name and language. Video, movement measu
 Run `node --test tests/liveSetStream.test.mjs tests/voice-agent.test.mjs` for synthetic packets, signing, privacy, interruption and command checks. With the local server running, `node tests/open-coach.mjs --live --stream` tests hand practice. Add `--workout` to exercise the workout path. Both use paid Sarvam calls and simulated microphone and camera input. Without either flag the script checks offline fallback with mocked APIs.
 
 The browser measures from the last synthetic speech sample above the sound threshold to the first scheduled audible sample, including reported Web Audio latency. Count replies use a separate playback event. This excludes physical device measurements. A short test cannot establish a latency guarantee, real gym noise performance or command accuracy across languages.
+
+## Repeating the latency check
+
+Use a running local Forma server on port 5180 to generate synthetic English prompts. Use the same private temporary fixture directory for both builds. Each invocation uses live Sarvam credits. Set FORMA_URL to the site root with a trailing slash, or use the local default.
+
+```sh
+export VOICE_FIXTURES="$(mktemp -d)"
+node tests/voice-latency.mjs --live
+ROUNDS=1 node tests/voice-latency.mjs --live --counts
+```
+
+Three sessions each ask eight questions in rotated order and two split questions. Each split question gets 450, 750 and 1,000 ms of inserted silence across the sessions. The count check asks four phrasings twice while the simulated hand is still open. It uses the current tally and a matching Bulbul recording when available. The browser warms one stock clip when the stream connects and checks the remaining count again before speaking. Unavailable clips fall back to the speech API.
+
+Rows report milliseconds relative to the last scheduled synthetic sample above 2% amplitude. For streamed replies, use `first` (estimated scheduled output including browser-reported output latency). For counts, use `html` (the browser playing event). These endpoints differ. Keep the two groups separate. A negative result flags early playback. A missing result means no measured start within 4.5 seconds. Keep both in the denominator. Report the median, nearest-rank p95 and proportion strictly below 700 ms. Inspect failed and paused turns separately. This measures timing, not answer correctness, physical speaker latency or performance with human voices.

@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 import gzip
 import hashlib
+import json
 from pathlib import Path
 import re
 
@@ -11,7 +12,7 @@ from stack import REGION, STACK
 
 DIST = Path(__file__).resolve().parent.parent / "dist"
 TYPES = {
-    ".mp3": "audio/mpeg", ".mp4": "video/mp4", ".json": "application/json; charset=utf-8",
+    ".wav": "audio/wav", ".mp3": "audio/mpeg", ".mp4": "video/mp4", ".json": "application/json; charset=utf-8",
     ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
     ".js": "application/javascript", ".woff2": "font/woff2", ".wasm": "application/wasm",
     ".bin": "application/octet-stream", ".txt": "text/plain; charset=utf-8",
@@ -22,6 +23,7 @@ STATIC = {"index.html","privacy.html","pose.task","gesture.task","moves.jpg","st
 
 def artifacts():
     names = set()
+    prompts = set(json.loads((DIST.parent / "hosting/speech/index.json").read_text()).values())
     for path in DIST.rglob("*"):
         if path.is_dir():
             continue
@@ -30,9 +32,14 @@ def artifacts():
             name in STATIC or name in {"study3d/LICENSE.txt", "library/LICENSE.txt"}
             or re.fullmatch(r"coaching/(squat|pushup|curl|hinge|press)(\.json|-(en|te|hi)-IN\.mp3)",name)
             or re.fullmatch(r"(study3d|library)/[a-z0-9-]+\.bin", name)
+            or re.fullmatch(r"assets/[a-f0-9]{64}-[\w-]+\.wav", name)
             or re.fullmatch(r"assets/[\w-]+\.(js|css|woff2)|wasm/vision_[\w]+\.(wasm|js)", name)
         ):
             raise ValueError("Unexpected static asset " + name)
+        if path.suffix == ".wav":
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            if digest + ".wav" not in prompts or not path.name.startswith(digest + "-"):
+                raise ValueError("Unrecognized speech asset")
         names.add(name)
     if not STATIC <= names:
         raise ValueError("Missing Forma files. Prepare assets and run npm run build.")

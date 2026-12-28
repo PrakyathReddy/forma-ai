@@ -1,3 +1,4 @@
+import { prepareCount } from "./countAudio";
 import { useLayoutEffect, useRef, useState } from "react";
 import { handWelcome } from "./handWelcome";
 import { liveSetStream } from "./liveSetStream";
@@ -59,6 +60,33 @@ export function useOpenCoach(options: Options) {
     let request: AbortController | undefined;
     let live: ReturnType<typeof liveSetStream> | undefined;
     const recent: [string, string][] = [];
+    // Overlap fetching a stock count clip with the quiet window. Keep at
+    // most one and recheck the actual tally when the turn is committed.
+    let preparedCount:
+      { line: string; audio: Promise<Blob | undefined> } | undefined;
+    function anticipate(text?: string) {
+      if (
+        closed ||
+        document.hidden ||
+        (text !== undefined && trainerQuestion(text, lang) !== "count")
+      )
+        return;
+      const { work } = latest.current;
+      const left = exercise(work).reps - work.count;
+      if (left < 1 || left > 12 || (lang !== "en-IN" && lang !== "te-IN"))
+        return;
+      const line = trainerCopy(lang).remaining(left);
+      if (preparedCount?.line === line) return;
+      const audio = prepareCount(
+        line,
+        lang,
+        AbortSignal.any([lifetime.signal, AbortSignal.timeout(650)]),
+      ).catch(() => {
+        if (preparedCount?.line === line) preparedCount = undefined;
+        return undefined;
+      });
+      preparedCount = { line, audio };
+    }
     function close() {
       if (closed) return;
       closed = true;
@@ -203,7 +231,7 @@ export function useOpenCoach(options: Options) {
         const c = trainerCopy(lang);
         const question = trainerQuestion(text, lang);
         let line: string | undefined;
-        let audioReply: string | undefined;
+        let audioReply: string | Blob | undefined;
         if (
           command === "rest" ||
           replayRequested(text) ||
@@ -217,9 +245,20 @@ export function useOpenCoach(options: Options) {
           set("Listening");
           return;
         }
-        if (question === "count")
+        if (question === "count") {
           line = c.remaining(exercise(work).reps - work.count);
-        else if (
+          if (transcript) anticipate(text);
+          if (preparedCount?.line === line) {
+            audioReply = await preparedCount.audio;
+            const current = latest.current.work;
+            const updated = c.remaining(exercise(current).reps - current.count);
+            if (updated !== line) {
+              line = updated;
+              audioReply = undefined;
+            }
+            if (closed || ac.signal.aborted || document.hidden) return;
+          }
+        } else if (
           question === "form" ||
           (move === handTestId && handTimingQuestion(text))
         )
@@ -384,8 +423,10 @@ export function useOpenCoach(options: Options) {
           recent.push([text, line]);
           if (recent.length > 3) recent.shift();
         },
+        anticipate,
+        () => anticipate(),
       );
-      // Send 16 ms frames directly. The local fallback detector still uses 40 ms.
+      // Send 8 ms frames directly. The local fallback detector still uses 40 ms.
       const packet = new Uint8Array(1280);
       let filled = 0;
       node.port.onmessage = ({ data }) => {

@@ -304,6 +304,12 @@ try {
       if (!streaming)
         await expect.poll(() => spoken.length, { timeout: 12000 }).toBe(i + 1);
       await p.waitForFunction((n) => window.plays > n, plays);
+      if (streaming)
+        await expect(
+          p
+            .getByRole("status")
+            .filter({ hasText: workout ? /11 left/ : /3 left/ }),
+        ).toBeVisible();
       if (live)
         console.log(
           "End of input to playback",
@@ -328,7 +334,7 @@ try {
         window.sockets.length &&
         window.sockets.every((s) => s.readyState === 3),
     );
-    assert.match(spoken.at(-1), workout ? /11 left/ : /3 left/);
+
     assert.equal(history.length, 0);
     assert.ok(await p.evaluate(() => window.transcripts >= 2));
   } else {

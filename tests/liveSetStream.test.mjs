@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { liveSetStream } from "../src/liveSetStream.ts";
 import { handTestId, handTestName } from "../src/domain.ts";
 
-async function fixture(t) {
+async function fixture(t, anticipate) {
   let socket;
   const ac = new AbortController(),
     sent = [],
@@ -75,6 +75,7 @@ async function fixture(t) {
     (...args) => retries.push(args),
     () => {},
     (...args) => history.push(args),
+    anticipate,
   );
   await new Promise((resolve) => setImmediate(resolve));
   socket.onopen();
@@ -111,8 +112,8 @@ async function fixture(t) {
 test("continuous PCM uses a signed session, suppresses greeting and schedules consecutive audio immediately", async (t) => {
   const f = await fixture(t);
   assert.deepEqual(f.sent[0].agent_variables, { exercise_name: handTestName });
-  f.stream.push(new ArrayBuffer(512));
-  assert.equal(Buffer.from(f.sent[1].audio_base64, "base64").length, 512);
+  f.stream.push(new ArrayBuffer(256));
+  assert.equal(Buffer.from(f.sent[1].audio_base64, "base64").length, 256);
   f.line("bot", "Your set is paused.");
   f.chunk();
   assert.equal(f.played.length, 0);
@@ -163,7 +164,7 @@ test("dropped stream reuses the unanswered clip once and hidden tabs release the
 test("hidden set never sends a microphone frame", async (t) => {
   const f = await fixture(t);
   document.hidden = true;
-  f.stream.push(new ArrayBuffer(512));
+  f.stream.push(new ArrayBuffer(256));
   assert.equal(f.socket.readyState, 3);
   assert.equal(f.sent.length, 1);
 });
@@ -216,4 +217,39 @@ test("missing speech recovers just that turn, then the next question can still s
   f.chunk();
   assert.equal(f.played.length, 1);
   assert.equal(f.socket.readyState, 1);
+});
+
+test("a late unfinished transcript extends the pause without playing the early answer", async (t) => {
+  const f = await fixture(t);
+  f.stream.begin();
+  f.quiet();
+  assert.equal(f.stream.thinking(), true);
+  f.line("user", "How should I...");
+  f.line("bot", "Start.");
+  f.chunk();
+  f.quiet();
+  assert.equal(f.stream.thinking(), true);
+  assert.deepEqual(f.handled, []);
+  assert.deepEqual(f.played, []);
+  f.stream.observe(new Int16Array(640).fill(2500).buffer);
+  f.line("user", "How should I breathe?");
+  f.line("bot", "Breathe naturally.");
+  f.chunk();
+  f.quiet();
+  assert.deepEqual(f.history, [
+    ["How should I breathe?", "Breathe naturally."],
+  ]);
+});
+
+test("warming a count never confirms it and stop wins during the quiet window", async (t) => {
+  const warm = [];
+  const f = await fixture(t, (text) => warm.push(text));
+  f.stream.begin();
+  f.line("user", "How many left?");
+  assert.deepEqual(warm, ["How many left?"]);
+  assert.deepEqual(f.handled, []);
+  f.line("user", "Stop.");
+  f.quiet();
+  assert.deepEqual(f.handled, ["Stop."]);
+  assert.deepEqual(f.played, []);
 });

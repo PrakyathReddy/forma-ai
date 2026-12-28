@@ -118,7 +118,7 @@ function playSpeech(
   lang: Lang,
   turn?: AbortSignal,
   maxStartMs?: number,
-  audioReply?: string,
+  audioReply?: string | Blob,
 ) {
   turn?.throwIfAborted();
   quiet();
@@ -156,12 +156,15 @@ function playSpeech(
     ac.signal.onabort = () => finish(turn ? ac.signal.reason : undefined);
     turn?.addEventListener("abort", cancel, { once: true });
     async function play() {
-      const blob = audioReply
-        ? new Blob(
-            [Uint8Array.from(atob(audioReply), (c) => c.charCodeAt(0))],
-            { type: "audio/wav" },
-          )
-        : await (await send("speak", { text, lang }, ac.signal)).blob();
+      const blob =
+        audioReply instanceof Blob
+          ? audioReply
+          : audioReply
+            ? new Blob(
+                [Uint8Array.from(atob(audioReply), (c) => c.charCodeAt(0))],
+                { type: "audio/wav" },
+              )
+            : await (await send("speak", { text, lang }, ac.signal)).blob();
       if (ac.signal.aborted) return;
       const audio = (player = new Audio());
       audio.onended = () => finish();
@@ -189,7 +192,7 @@ export async function speakAndWait(
   lang: Lang,
   signal: AbortSignal,
   maxStartMs?: number,
-  audioReply?: string,
+  audioReply?: string | Blob,
 ): Promise<void> {
   return playSpeech(text, lang, signal, maxStartMs, audioReply);
 }

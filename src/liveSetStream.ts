@@ -10,7 +10,7 @@ export function needsMoreSpeech(text: string) {
     .toLowerCase()
     .replace(/[.?!,।…]+$/u, "")
     .trim();
-  return /(?:^|\s)(?:and|or|but|because|if|when|while|the|a|an|my|to|with|about|for|uh|um|like|i was|can you|could you|how do i|what if i|what muscles do|i want|i need|అంటే|ఇంకా|మరి|और|अगर|लेकिन|मतलब|तो|और फिर|ஆனால்|மற்றும்|ಆದರೆ|ಮತ್ತು|কিন্তু|আর|पण|आणि|પણ|અને|ਪਰ|ਅਤੇ|പക്ഷേ|എന്നാൽ|କିନ୍ତୁ|ଏବଂ)$/iu.test(
+  return /(?:^|\s)(?:and|or|but|because|if|when|while|the|a|an|my|to|with|about|for|uh|um|like|i was|can you|could you|how do i|what if i|what muscles do|i want|i need|how should i|what is the|do you think|could i|tell me|can i|what are|what is|is it|let me think|give me a second|అంటే|ఇంకా|మరి|और|अगर|लेकिन|मतलब|तो|और फिर|ஆனால்|மற்றும்|ಆದರೆ|ಮತ್ತು|কিন্তু|আর|पण|आणि|પણ|અને|ਪਰ|ਅਤੇ|പക്ഷേ|എന്നാൽ|କିନ୍ତୁ|ଏବଂ)$/iu.test(
     tail,
   );
 }
@@ -27,6 +27,8 @@ export function liveSetStream(
   fallback: (frames: ArrayBuffer[], text?: string) => void,
   status: (line: string) => void,
   remember: (text: string, reply: string) => void,
+  anticipate?: (text: string) => void,
+  connected?: () => void,
 ) {
   let socket: WebSocket | undefined;
   let ready = false,
@@ -211,6 +213,7 @@ export function liveSetStream(
         return fail();
       if (m.type === "server.action.interaction_connected") {
         ready = true;
+        connected?.();
         clearTimeout(connectTimer);
         return;
       }
@@ -248,6 +251,7 @@ export function liveSetStream(
             reply = question = "";
             received = false;
             draft = text;
+            if (quietPackets < 10) anticipate?.(text);
           }
           commit();
         } else if (m.role === "bot" && draft && !started) {
@@ -361,7 +365,12 @@ export function liveSetStream(
       route(text);
     },
     active: () => claimed,
-    thinking: () => claimed && needsMoreSpeech(draft),
+    // Keep collecting frames while a late transcript could still reveal a
+    // thinking pause. A complete transcript can commit immediately as usual.
+    thinking: () =>
+      claimed &&
+      !received &&
+      (draft ? needsMoreSpeech(draft) : quietPackets < 20),
     finish(clip: ArrayBuffer[] | null) {
       if (!claimed) return false;
       if (!clip) {
@@ -370,7 +379,11 @@ export function liveSetStream(
       }
       frames = clip;
       commit();
-      if (!received) deadline = window.setTimeout(recoverTurn, 450);
+      if (!received) {
+        // Include time already spent waiting on recognition in this budget.
+        const wait = quietPackets >= 20 && !draft ? 220 : 450;
+        deadline = window.setTimeout(recoverTurn, wait);
+      }
       return true;
     },
   };
