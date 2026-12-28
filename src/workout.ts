@@ -9,7 +9,6 @@ import { validExerciseReps, type Backup, type Log } from "./memory.ts";
 
 // Only the approved plan and progress go to storage. Camera samples, audio,
 // transcripts, pending suggestions and device permissions stay out of it.
-export const draftKey = "forma.inProgress";
 export type Workout = {
   id: string;
   plan: Plan;

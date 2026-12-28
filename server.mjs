@@ -1,5 +1,6 @@
 import express from "express";
 import { SarvamAIClient } from "sarvamai";
+import { createAuth, localSessions } from "./auth.mjs";
 import { addApi } from "./api.mjs";
 
 const app = express();
@@ -16,6 +17,26 @@ app.use((req, res, next) => {
     return res.sendStatus(403);
   next();
 });
+app.disable("x-powered-by");
+app.use((req, res, next) => {
+  res.set({
+    "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+  });
+  next();
+});
+// Auth works offline from the coach and consumes no Sarvam credits.
+app.use(
+  "/api/auth",
+  createAuth({
+    clientId: process.env.GOOGLE_CLIENT_ID?.trim(),
+    origin: ["http://127.0.0.1:" + port, "http://localhost:" + port],
+    secure: false,
+    store: localSessions(),
+  }),
+);
 let budget = 60;
 setInterval(() => (budget = 60), 60000).unref();
 app.use("/api", (req, res, next) => {
@@ -48,5 +69,5 @@ else {
   app.use(vite.middlewares);
 }
 app.listen(port, "127.0.0.1", () =>
-  console.log("Forma AI · http://127.0.0.1:" + port),
+  console.log("Forma AI · http://localhost:" + port),
 );

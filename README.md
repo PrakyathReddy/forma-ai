@@ -129,7 +129,15 @@ npm ci
 cp .env.example .env
 ```
 
-Set `SARVAM_API_KEY` in `.env` using your own [Indus key](https://indus.sarvam.ai/key-management). Keep it on the server. Never commit it or prefix it with `VITE_`. Start the studio with `npm run dev` and open [localhost](http://127.0.0.1:5180). Without a key the plan editor, timer, camera and activity history still work. Voice and AI requests use your Sarvam credits.
+Set `SARVAM_API_KEY` in `.env` using your own [Indus key](https://indus.sarvam.ai/key-management). Keep it on the server. Never commit it or prefix it with `VITE_`. Start the studio with `npm run dev` and open [localhost](http://localhost:5180). Without a key the plan editor, timer, camera and activity history still work. Voice and AI requests use your Sarvam credits.
+
+### Optional Google sign-in
+
+You can use Forma as a guest. To enable sign-in locally, register [a Google Web client](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid) in a development project with the origins `http://localhost` and `http://localhost:5180`. Set `GOOGLE_CLIENT_ID` to its public client ID and `VITE_GOOGLE_SIGN_IN=1` in your ignored `.env`, then restart the server. Use [localhost](http://localhost:5180/) for sign-in. The IP address `127.0.0.1` has separate browser storage. No client secret is needed.
+
+Choose **Sign in** to load Google Identity Services. The server verifies the Google ID token and a single-use challenge, then issues an HttpOnly, same-site session cookie. Sessions last up to eight hours and end on sign-out. Restarting the local server also ends all local sessions. Select your initials to sign out.
+
+Guest and signed-in profiles have separate plans, workout history and paused sessions in this browser. There is no account sync or migration. Anyone with direct access to this browser’s local storage can read saved workouts. Use separate browser profiles on a shared device.
 
 ## Try a session
 
@@ -164,6 +172,8 @@ The development server listens only on the local computer. On the hosted site, C
 
 ## Update the hosted site
 
+For a hosted build with sign-in, use a separate Google Web client for `https://forma.beyondmatter.ai`. Set `VITE_GOOGLE_SIGN_IN=1` when building and supply `GOOGLE_WEB_CLIENT_ID` in the release environment. This enables the hosted auth routes, secure host-only cookies and a DynamoDB session table with automatic cleanup. The table stores expiring challenges, sign-in counters and session records with a profile identifier, display name and email. Credentials and raw session tokens are never stored in the table. For a guest-only deployment, build with `VITE_GOOGLE_SIGN_IN=0` and leave the website client ID unset.
+
 With the deployment account configured and Python 3 with boto3 available, run the local checks and build a fresh production bundle. Run `python3 -B hosting/release.py` to update the existing Forma stack and refresh changed files. This publishes the local build. The release excludes project secrets and serves only the browser files under the private bucket’s `site/` prefix. Verify the homepage, camera model loading and an API response over HTTPS after each update.
 
 ## Verification
@@ -174,6 +184,7 @@ With the deployment account configured and Python 3 with boto3 available, run th
 - With `npm run dev` running, `npm run test:video -- pushup /path/to/clip.mp4 3 12 5` checks for five reps between 3 and 12 seconds in a local video. See [replay results and limitations](docs/validation.md#movement-replays).
 - **Optional paid test** — `npm run test:live-languages` checks synthetic speech, time and movement constraints and translated instructions in all ten Indian languages through the local server.
 - `npm run build && npm start` runs the production bundle locally.
+- `VITE_GOOGLE_SIGN_IN=1 npm run build && node tests/auth-browser.mjs` checks the sign-in UI with isolated test identities and a real local session server. It does not use a Google account.
 - With the server running and Google Chrome installed, run `npm run test:browser` in a second terminal. It checks desktop and mobile flows, simulated camera startup, synthetic squat and push-up landmarks, reload recovery, consent, corrections, time limits, microphone cancellation, quiet sessions and a simulated return using isolated browser profiles and local fixtures. The hands-free tests exercise real browser playback and recording with synthetic input, including silence, refusal of microphone access, stale replies and immediate stop handling.
 - **Optional paid test** — `npm run test:live-hands-free` runs a Telugu conversation with live Bulbul, Saaras and Sarvam 105B. Synthetic microphone audio and eight simulated camera reps trigger the check-in. The test checks the time budget, spoken approval, remaining reps and a single saved session. It does not measure physical camera accuracy or recognition in a noisy gym.
 - **Optional paid test** — `npm run test:sarvam` uses your configured Sarvam key through the running server. It synthesizes a Telugu request, injects it into a test microphone, checks a spoken request and a typed correction, requests a translated preview, logs manual reps and advances the test date. Model outputs can vary. This does not test physical camera accuracy or long-term user retention.

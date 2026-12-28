@@ -16,7 +16,7 @@ TYPES = {
     ".bin": "application/octet-stream", ".txt": "text/plain; charset=utf-8",
     ".task": "application/octet-stream", ".jpg": "image/jpeg", ".svg": "image/svg+xml",
 }
-STATIC = {"index.html","pose.task","gesture.task","moves.jpg","strength.jpg","forma.svg"}
+STATIC = {"index.html","privacy.html","pose.task","gesture.task","moves.jpg","strength.jpg","forma.svg"}
 
 
 def artifacts():
@@ -56,7 +56,7 @@ def upload(bucket):
         if existing.get(key) == hashlib.md5(body, usedforsecurity=False).hexdigest():
             return
         cache = "public,max-age=31536000,immutable" if name.startswith("assets/") else (
-            "no-cache,max-age=0,must-revalidate" if name=="index.html" else "public,max-age=3600")
+            "no-cache,max-age=0,must-revalidate" if name.endswith(".html") else "public,max-age=3600")
         s3.put_object(Bucket=bucket, Key=key, Body=body, ContentType=TYPES[file.suffix],
                       CacheControl=cache, ChecksumAlgorithm="SHA256", **encoding)
         print("Uploaded", name, flush=True)

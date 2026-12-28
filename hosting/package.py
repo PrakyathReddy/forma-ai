@@ -8,11 +8,12 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCES = (
-    "hosting/access.mjs", "hosting/handler.mjs", "api.mjs", "adjust.mjs",
+    "hosting/access.mjs", "hosting/handler.mjs", "hosting/sessions.mjs",
+    "api.mjs", "adjust.mjs", "auth.mjs",
     "coach.mjs", "preview.mjs", "src/domain.ts", "src/backup.ts", "src/voiceIntent.ts",
 )
 # Lambda supplies the AWS SDK. Frontend and build dependencies stay local.
-RUNTIME = ("express", "sarvamai", "serverless-http")
+RUNTIME = ("express", "jose", "sarvamai", "serverless-http")
 
 
 def dependencies():

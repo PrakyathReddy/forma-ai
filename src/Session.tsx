@@ -46,7 +46,6 @@ import { estimatePace } from "./voicePlan";
 import { summarizeMotion, type MotionRep } from "./motion";
 import { durationSeconds } from "./backup";
 import {
-  draftKey,
   exercise,
   finished,
   logWorkout,
@@ -118,6 +117,7 @@ type Stage =
   | "check"
   | "done";
 export function Session({
+  draftKey,
   initial,
   previewCamera = false,
   restored,
@@ -131,6 +131,7 @@ export function Session({
   snapshot,
   remember,
 }: {
+  draftKey: string;
   initial: Workout;
   previewCamera?: boolean;
   restored: boolean;
@@ -292,7 +293,7 @@ export function Session({
     } catch {
       setStorageError(true);
     }
-  }, [stage, work, unsaved, snapshot]);
+  }, [stage, work, unsaved, snapshot, draftKey]);
   useEffect(() => {
     if (!storageError || (stage === "done" && !unsaved)) return;
     function warnBeforeLeaving(event: BeforeUnloadEvent) {

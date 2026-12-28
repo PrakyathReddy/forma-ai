@@ -42,12 +42,13 @@ import {
   type Plan,
 } from "./domain";
 import { Session } from "./Session";
+import { Account } from "./Account";
+import { useAccount } from "./auth";
 import { measuresForm } from "./formMetrics";
 import { repExample } from "./repExample";
 import { ReplayReview } from "./ReplayReview";
 import { HandPractice } from "./HandPractice";
 import {
-  draftKey,
   logWorkout,
   recover,
   startWorkout,
@@ -100,9 +101,7 @@ const Study3D = lazy(() =>
 
 const read = <T,>(key: string, defaultValue: T): T => {
   try {
-    return (
-      JSON.parse(localStorage.getItem("forma." + key) ?? "null") ?? defaultValue
-    );
+    return JSON.parse(localStorage.getItem(key) ?? "null") ?? defaultValue;
   } catch {
     return defaultValue;
   }
@@ -111,7 +110,7 @@ function useLocal<T>(key: string, fallback: T) {
   const [v, set] = useState<T>(() => read(key, fallback));
   useEffect(() => {
     try {
-      localStorage.setItem("forma." + key, JSON.stringify(v));
+      localStorage.setItem(key, JSON.stringify(v));
     } catch {
       console.warn("Device storage unavailable");
     }
@@ -370,7 +369,25 @@ function FormSetup({
     </div>
   );
 }
-function App() {
+function Root() {
+  const account = useAccount();
+  if (!account.ready)
+    return (
+      <main className="wrap" role="status">
+        Checking your session…
+      </main>
+    );
+  return <App key={account.user?.id ?? "guest"} account={account} />;
+}
+
+function App({ account }: { account: ReturnType<typeof useAccount> }) {
+  // Keep the original guest keys. A change of identity remounts the entire
+  // workout tree, including active media streams and any unsaved UI state.
+  const prefix = account.user
+    ? "forma.user." + account.user.id + "."
+    : "forma.";
+  const draftKey = prefix + "inProgress";
+  const [accountOpen, setAccountOpen] = useState(false);
   const [in3D, changeView] = useState(false);
   const [example, changeExample] = useState(false);
   const [group, filter] = useState("All");
@@ -401,12 +418,12 @@ function App() {
       window.removeEventListener("focus", refresh);
     };
   }, []);
-  const [plan, setPlan] = useLocal<Plan>("plan", initial),
-    [storedLang, setLang] = useLocal<Lang>("lang", "en-IN"),
-    [voice, setVoice] = useLocal("voice", true),
-    [logs, setLogs] = useState<Log[]>(() => read("activity", [])),
-    [stored, memorize] = useLocal<Memory | null>("memory", null),
-    [restDay, setRestDay] = useLocal<number | null>("restDay", null);
+  const [plan, setPlan] = useLocal<Plan>(prefix + "plan", initial),
+    [storedLang, setLang] = useLocal<Lang>(prefix + "lang", "en-IN"),
+    [voice, setVoice] = useLocal(prefix + "voice", true),
+    [logs, setLogs] = useState<Log[]>(() => read(prefix + "activity", [])),
+    [stored, memorize] = useLocal<Memory | null>(prefix + "memory", null),
+    [restDay, setRestDay] = useLocal<number | null>(prefix + "restDay", null);
   const lang =
     typeof storedLang === "string" && Object.hasOwn(languages, storedLang)
       ? storedLang
@@ -421,7 +438,7 @@ function App() {
     previewCamera?: boolean;
     cue?: string;
   } | null>(() => {
-    const initial = recover(read("inProgress", null), logs);
+    const initial = recover(read(draftKey, null), logs);
     return initial ? { initial, restored: true } : null;
   });
   const [practice, setPractice] = useState(
@@ -439,7 +456,7 @@ function App() {
   // Finish the write before allowing the session to delete its recovery copy.
   function save(next: Log[]) {
     try {
-      localStorage.setItem("forma.activity", JSON.stringify(next));
+      localStorage.setItem(prefix + "activity", JSON.stringify(next));
     } catch {
       setWriteFailed(true);
       return false;
@@ -697,6 +714,14 @@ function App() {
             >
               <Settings2 size={20} />
             </button>
+            {!running && account.enabled && (
+              <Account
+                user={account.user}
+                signIn={account.signIn}
+                signOut={account.signOut}
+                onOpenChange={setAccountOpen}
+              />
+            )}
           </div>
         </div>
       </header>
@@ -709,6 +734,7 @@ function App() {
           />
         ) : session ? (
           <Session
+            draftKey={draftKey}
             initial={session.initial}
             restored={session.restored}
             startHandsFree={session.handsFree}
@@ -905,7 +931,7 @@ function App() {
                     {week}
                     <Coach
                       ref={coach}
-                      blocked={modal !== null}
+                      blocked={modal !== null || accountOpen}
                       plan={plan}
                       lang={lang}
                       voice={voice}
@@ -1072,7 +1098,12 @@ function App() {
           </>
         )}
         <footer>
-          <ScanLine size={16} /> Camera tracking runs on your device
+          <span>
+            <ScanLine size={16} /> Camera tracking runs on your device
+          </span>
+          <a href="/privacy.html" target="_blank" rel="noopener noreferrer">
+            Privacy policy
+          </a>
         </footer>
       </div>
       <dialog
@@ -1252,7 +1283,11 @@ function App() {
                 <button
                   className="link"
                   onClick={() => {
-                    if (confirm("Delete all saved workouts on this device?"))
+                    if (
+                      confirm(
+                        "Delete the saved workouts for this profile in this browser?",
+                      )
+                    )
                       save([]);
                   }}
                 >
@@ -1343,4 +1378,4 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(<Root />);

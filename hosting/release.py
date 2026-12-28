@@ -43,11 +43,13 @@ def release(publish):
 
     archive = bundle()
     key = "private/" + hashlib.sha256(archive).hexdigest() + ".zip"
-    if not s3.list_objects_v2(Bucket=bucket, Prefix=key)["KeyCount"]:
-        s3.put_object(Bucket=bucket, Key=key, Body=archive, ContentType="application/zip")
     proposed = template(zone, key, publish or online)
+    if "Sessions" in old and "Sessions" not in proposed["Resources"]:
+        raise SystemExit("Set GOOGLE_WEB_CLIENT_ID to preserve the deployed session table.")
     if publish and not online and old["Worker"]["Properties"]["Code"]["S3Key"] != key:
         raise SystemExit("Deploy and test the changed API before publishing DNS.")
+    if not s3.list_objects_v2(Bucket=bucket, Prefix=key)["KeyCount"]:
+        s3.put_object(Bucket=bucket, Key=key, Body=archive, ContentType="application/zip")
     if not online:
         upload(bucket)
     try:

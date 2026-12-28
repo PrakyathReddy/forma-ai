@@ -10,6 +10,13 @@ const routes = new Set([
   "/api/listen",
   "/api/adjust",
 ]);
+const authRoutes = new Set([
+  "/api/auth/challenge",
+  "/api/auth/google",
+  "/api/auth/session",
+  "/api/auth/logout",
+]);
+const origin = "https://forma.beyondmatter.ai";
 
 function reject(statusCode, error) {
   return {
@@ -24,15 +31,16 @@ function reject(statusCode, error) {
 
 // CloudFront signs the Lambda URL request. The URL's Host belongs to AWS,
 // so check the browser origin against the public site independently.
-export function createHandler(getClient) {
+export function createHandler(getClient, getAuth) {
   return async (event, context) => {
     const { headers, rawPath, body, isBase64Encoded } = event;
+    const auth = getAuth && authRoutes.has(rawPath);
     if (
       event.version !== "2.0" ||
       event.requestContext?.http?.method !== "POST" ||
-      !routes.has(rawPath) ||
+      (!auth && !routes.has(rawPath)) ||
       event.rawQueryString ||
-      headers?.origin !== "https://forma.beyondmatter.ai" ||
+      headers?.origin !== origin ||
       headers["x-forma"] !== "1"
     )
       return reject(403, "Request not allowed.");
@@ -51,25 +59,57 @@ export function createHandler(getClient) {
       return reject(413, "Request too large.");
 
     try {
-      const client = await getClient(event);
       const app = express();
-      addApi(app, client);
+      if (auth) {
+        const { createAuth } = await import("../auth.mjs");
+        const { clientId, store } = await getAuth(event);
+        app.disable("x-powered-by");
+        app.use(
+          "/api/auth",
+          createAuth({ clientId, store, origin, secure: true }),
+        );
+      } else {
+        addApi(app, await getClient(event));
+      }
       const dispatch = serverless(app, { binary: ["audio/wav"] });
       const response = await dispatch(event, context);
       response.headers["cache-control"] = "no-store";
+      // Function URLs expect all Set-Cookie values in the v2 cookies array.
+      if (response.headers["set-cookie"]) {
+        response.cookies.push(response.headers["set-cookie"]);
+        delete response.headers["set-cookie"];
+      }
       return response;
     } catch (err) {
       if (err?.statusCode === 429)
         return reject(429, "Usage limit reached. Please try again later.");
       if (err?.statusCode === 403) return reject(403, "Request not allowed.");
-      return reject(503, "Coach temporarily unavailable.");
+      return reject(
+        503,
+        auth ? "Sign-in unavailable." : "Coach temporarily unavailable.",
+      );
     }
   };
 }
 
-export const handler = createHandler(async (event) => {
+async function getClient(event) {
   const { authorize } = await import("./access.mjs");
   const apiSubscriptionKey = await authorize(event);
   if (!apiSubscriptionKey) throw new Error("Coach unavailable.");
   return new SarvamAIClient({ apiSubscriptionKey });
-});
+}
+
+async function getAuth(event) {
+  const { authStore } = await import("./sessions.mjs");
+  return {
+    clientId: process.env.GOOGLE_WEB_CLIENT_ID,
+    store: await authStore(event),
+  };
+}
+
+export const handler = createHandler(
+  getClient,
+  process.env.GOOGLE_WEB_CLIENT_ID && process.env.SESSIONS
+    ? getAuth
+    : undefined,
+);

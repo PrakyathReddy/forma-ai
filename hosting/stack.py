@@ -1,4 +1,7 @@
 """CloudFormation for the standalone Forma site in the Beyond Matter account."""
+import os
+import re
+
 HOST = "forma.beyondmatter.ai"
 STACK = "BeyondMatterForma"
 REGION = "us-east-1"
@@ -22,6 +25,16 @@ def resource(name, **props):
     return {"Type": "AWS::" + name, "Properties": props}
 
 
+def expiring_table():
+    return resource(
+        "DynamoDB::Table",
+        BillingMode="PAY_PER_REQUEST",
+        AttributeDefinitions=[dict(AttributeName="bucket", AttributeType="S")],
+        KeySchema=[dict(AttributeName="bucket", KeyType="HASH")],
+        TimeToLiveSpecification=dict(AttributeName="expires", Enabled=True),
+    )
+
+
 def template(zone, code_key=None, publish=False):
     resources = {
         "Files": resource(
@@ -37,13 +50,7 @@ def template(zone, code_key=None, publish=False):
             DomainName=HOST, ValidationMethod="DNS",
             DomainValidationOptions=[dict(DomainName=HOST, HostedZoneId=zone)],
         ),
-        "Usage": resource(
-            "DynamoDB::Table",
-            BillingMode="PAY_PER_REQUEST",
-            AttributeDefinitions=[dict(AttributeName="bucket", AttributeType="S")],
-            KeySchema=[dict(AttributeName="bucket", KeyType="HASH")],
-            TimeToLiveSpecification=dict(AttributeName="expires", Enabled=True),
-        ),
+        "Usage": expiring_table(),
     }
     outputs = {"Bucket": {"Value": ref("Files")}}
     if code_key:
@@ -71,6 +78,17 @@ def add_delivery(r, outputs, code_key):
              Resource=sub("arn:aws:cloudfront::${AWS::AccountId}:function/" + GATE)),
         dict(Effect="Allow", Action="dynamodb:UpdateItem", Resource=attr("Usage", "Arn")),
     ]
+    variables = dict(KEY_PATH=PARAMETER, GATE=GATE, USAGE=ref("Usage"))
+    client = os.environ.get("GOOGLE_WEB_CLIENT_ID", "").strip()
+    if client:
+        if not re.fullmatch(r"[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com", client):
+            raise ValueError("Invalid GOOGLE_WEB_CLIENT_ID")
+        r["Sessions"] = expiring_table()
+        variables.update(GOOGLE_WEB_CLIENT_ID=client, SESSIONS=ref("Sessions"))
+        statements.append(dict(
+            Effect="Allow", Resource=attr("Sessions", "Arn"),
+            Action=["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:UpdateItem"],
+        ))
     r["Role"] = resource(
         "IAM::Role", AssumeRolePolicyDocument=dict(Version="2012-10-17", Statement=[
             dict(Effect="Allow", Principal={"Service": "lambda.amazonaws.com"}, Action="sts:AssumeRole")]),
@@ -80,7 +98,7 @@ def add_delivery(r, outputs, code_key):
         "Lambda::Function", FunctionName=fn, Handler="hosting/handler.handler", Runtime="nodejs24.x",
         MemorySize=512, Timeout=32, Role=attr("Role", "Arn"),
         Code=dict(S3Bucket=ref("Files"), S3Key=code_key),
-        Environment=dict(Variables=dict(KEY_PATH=PARAMETER, GATE=GATE, USAGE=ref("Usage"))),
+        Environment=dict(Variables=variables),
     )
     r["ApiUrl"] = resource("Lambda::Url", TargetFunctionArn=attr("Worker", "Arn"), AuthType="AWS_IAM")
     for action, condition in (("InvokeFunctionUrl", dict(FunctionUrlAuthType="AWS_IAM")),
@@ -93,8 +111,22 @@ def add_delivery(r, outputs, code_key):
         r[name] = resource("CloudFront::OriginAccessControl", OriginAccessControlConfig=dict(
             Name=STACK + name, SigningBehavior="always", SigningProtocol="sigv4",
             OriginAccessControlOriginType=kind))
+    cookies = dict(CookieBehavior="none")
+    paths = "speak|listen|coach|preview|adjust"
+    custom_headers = [dict(Header="Permissions-Policy",
+        Value="camera=(self), microphone=(self), geolocation=()", Override=True)]
+    script = style = connect = frame = ""
+    if client:
+        cookies = dict(CookieBehavior="whitelist",
+                       Cookies=["__Host-forma-session", "__Host-forma-challenge"])
+        paths += "|auth[/](challenge|google|session|logout)"
+        custom_headers.append(dict(Header="Cross-Origin-Opener-Policy",
+                                   Value="same-origin-allow-popups", Override=True))
+        gis = "https://accounts.google.com/gsi/"
+        script, style = " " + gis + "client", " " + gis + "style"
+        connect, frame = " " + gis, "frame-src " + gis + "; "
     r["Forward"] = resource("CloudFront::OriginRequestPolicy", OriginRequestPolicyConfig=dict(
-        Name=STACK + "Api", CookiesConfig={"CookieBehavior": "none"},
+        Name=STACK + "Api", CookiesConfig=cookies,
         QueryStringsConfig={"QueryStringBehavior": "none"},
         HeadersConfig={"HeaderBehavior": "whitelist", "Headers": [
             # The payload hash is handled by CloudFront signing itself.
@@ -102,10 +134,10 @@ def add_delivery(r, outputs, code_key):
         ]},
     ))
     r["Gate"] = resource("CloudFront::Function", Name=STACK + "Gate", AutoPublish=True,
-        FunctionConfig=dict(Comment="Allow only the five Forma API requests", Runtime="cloudfront-js-2.0"),
+        FunctionConfig=dict(Comment="Allow only approved Forma API requests", Runtime="cloudfront-js-2.0"),
         FunctionCode="""function handler(event) {
   var req = event.request, h = req.headers;
-  if (req.method !== 'POST' || !/^[/]api[/](speak|listen|coach|preview|adjust)$/.test(req.uri)
+  if (req.method !== 'POST' || !/^[/]api[/](%s)$/.test(req.uri)
       || h.host.value !== 'forma.beyondmatter.ai'
       || !h.origin || h.origin.value !== 'https://forma.beyondmatter.ai'
       || !h['x-forma'] || h['x-forma'].value !== '1'
@@ -114,21 +146,22 @@ def add_delivery(r, outputs, code_key):
     return {statusCode:403,statusDescription:'Forbidden'};
   }
   h['x-forma-ip'] = {value: event.viewer.ip};
+  if (req.uri.indexOf('/api/auth/') !== 0) req.cookies = {};
   return req;
-}""")
+}""" % paths)
     r["Headers"] = resource("CloudFront::ResponseHeadersPolicy", ResponseHeadersPolicyConfig=dict(
         Name=STACK + "Headers",
         SecurityHeadersConfig=dict(
             ContentTypeOptions={"Override": True}, FrameOptions={"FrameOption":"DENY","Override":True},
-            ReferrerPolicy={"ReferrerPolicy":"same-origin","Override":True},
+            ReferrerPolicy={"ReferrerPolicy":"strict-origin-when-cross-origin" if client else "same-origin","Override":True},
             StrictTransportSecurity={"AccessControlMaxAgeSec":31536000, "Override":True},
             ContentSecurityPolicy={"ContentSecurityPolicy":
-                "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; "
-                "font-src 'self' data:; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob:; "
+                f"default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:{script}; "
+                f"style-src 'self' 'unsafe-inline'{style}; font-src 'self' data:; img-src 'self' data: blob:; "
+                f"media-src 'self' blob:; connect-src 'self' blob:{connect}; {frame}"
                 "object-src 'none'; base-uri 'none'; frame-ancestors 'none'", "Override":True},
         ),
-        CustomHeadersConfig={"Items":[{"Header":"Permissions-Policy",
-            "Value":"camera=(self), microphone=(self), geolocation=()", "Override":True}]},
+        CustomHeadersConfig={"Items":custom_headers},
     ))
     origins = [
         dict(Id="Static", DomainName=attr("Files","RegionalDomainName"), OriginPath="/site",
