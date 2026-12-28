@@ -1,3 +1,4 @@
+import { documentTypes } from "../document.mjs";
 import express from "express";
 import serverless from "serverless-http";
 import { SarvamAIClient } from "sarvamai";
@@ -10,6 +11,12 @@ const routes = new Set([
   "/api/speak",
   "/api/listen",
   "/api/adjust",
+  "/api/prepare",
+  "/api/explain",
+  "/api/dictate",
+  "/api/voice-agent",
+  "/api/document",
+  "/api/document/status",
 ]);
 const authRoutes = new Set([
   "/api/auth/challenge",
@@ -48,10 +55,15 @@ export function createHandler(getClient, getAuth) {
       return reject(403, "Request not allowed.");
 
     const type = headers["content-type"]?.split(";")[0].trim();
-    const audio = rawPath === "/api/listen";
+    const audio = rawPath === "/api/listen" || rawPath === "/api/dictate";
+    const document = rawPath === "/api/document";
     if (
       headers["content-encoding"] ||
-      (audio ? !audioTypes.includes(type) : type !== "application/json")
+      (audio
+        ? !audioTypes.includes(type)
+        : document
+          ? !documentTypes.includes(type)
+          : type !== "application/json")
     )
       return reject(415, "Unsupported content type.");
     if (typeof body !== "string" || !body)
@@ -60,7 +72,7 @@ export function createHandler(getClient, getAuth) {
     const limit =
       rawPath === "/api/auth/sync"
         ? syncBodyLimit
-        : audio
+        : audio || document
           ? 3 * 1024 * 1024
           : 12 * 1024;
     if (size > limit) return reject(413, "Request too large.");
@@ -76,7 +88,13 @@ export function createHandler(getClient, getAuth) {
           createAuth({ clientId, store, workouts, origin, secure: true }),
         );
       } else {
-        addApi(app, await getClient(event));
+        const service = await getClient(event);
+        if (service.client && service.apiSubscriptionKey) {
+          const services = process.env.VOICE_KEY_PATH
+            ? { voiceAgentKey: (await import("./access.mjs")).voiceAgentKey }
+            : {};
+          addApi(app, service.client, service.apiSubscriptionKey, services);
+        } else addApi(app, service);
       }
       const dispatch = serverless(app, { binary: ["audio/wav"] });
       const response = await dispatch(event, context);
@@ -103,7 +121,10 @@ async function getClient(event) {
   const { authorize } = await import("./access.mjs");
   const apiSubscriptionKey = await authorize(event);
   if (!apiSubscriptionKey) throw new Error("Coach unavailable.");
-  return new SarvamAIClient({ apiSubscriptionKey });
+  return {
+    client: new SarvamAIClient({ apiSubscriptionKey }),
+    apiSubscriptionKey,
+  };
 }
 
 async function getAuth(event) {

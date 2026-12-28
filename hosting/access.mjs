@@ -61,10 +61,10 @@ async function services() {
       );
       return result.FunctionSummary?.FunctionConfig?.Comment;
     },
-    key: async () => {
+    key: async (path = process.env.KEY_PATH) => {
       const result = await parameters.send(
         new ssm.GetParameterCommand({
-          Name: process.env.KEY_PATH,
+          Name: path,
           WithDecryption: true,
         }),
       );
@@ -104,4 +104,11 @@ export async function authorize(event) {
       statusCode: limited ? 429 : 503,
     });
   }
+}
+
+// Separate from the Models key and loaded only for an authorized connect.
+export async function voiceAgentKey() {
+  if (!process.env.VOICE_KEY_PATH) return;
+  const aws = await (clients ??= services());
+  return aws.key(process.env.VOICE_KEY_PATH);
 }

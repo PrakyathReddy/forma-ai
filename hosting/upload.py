@@ -11,6 +11,7 @@ from stack import REGION, STACK
 
 DIST = Path(__file__).resolve().parent.parent / "dist"
 TYPES = {
+    ".mp3": "audio/mpeg", ".json": "application/json; charset=utf-8",
     ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
     ".js": "application/javascript", ".woff2": "font/woff2", ".wasm": "application/wasm",
     ".bin": "application/octet-stream", ".txt": "text/plain; charset=utf-8",
@@ -27,6 +28,7 @@ def artifacts():
         name = path.relative_to(DIST).as_posix()
         if path.resolve() != path or not (
             name in STATIC or name in {"study3d/LICENSE.txt", "library/LICENSE.txt"}
+            or re.fullmatch(r"coaching/(squat|pushup|curl|hinge|press)(\.json|-(en|te|hi)-IN\.mp3)",name)
             or re.fullmatch(r"(study3d|library)/[a-z0-9-]+\.bin", name)
             or re.fullmatch(r"assets/[\w-]+\.(js|css|woff2)|wasm/vision_[\w]+\.(wasm|js)", name)
         ):

@@ -21,11 +21,13 @@ export async function checkTrainer(browser, app) {
   const replies = [
     "start",
     "Coach, how was that rep?",
+    "Why does that matter?",
     "How many left?",
     "Yes",
     "How was that rep?",
     "Stop",
   ];
+  const expectedWindows = replies.length;
   page.on("pageerror", (e) => errors.push(e.message));
   try {
     await setupCamera(
@@ -45,7 +47,7 @@ export async function checkTrainer(browser, app) {
       (route) => route.fulfill({ json: { text: replies.shift() } }),
     );
     await page.route(
-      /\/(?:@mediapipe_tasks-vision|vision_bundle-[\w-]+)\.js$/,
+      /\/(?:@mediapipe_tasks-vision|vision_bundle-[\w-]+)\.js(?:\?.*)?$/,
       (route) =>
         route.fulfill({
           contentType: "text/javascript",
@@ -59,6 +61,15 @@ export async function checkTrainer(browser, app) {
       }`,
         }),
     );
+    let intentCalls = 0;
+    await page.route("**/api/explain", (r) => {
+      assert.deepEqual(r.request().postDataJSON(), {
+        lang: "en-IN",
+        text: "Why does that matter?",
+      });
+      ++intentCalls;
+      return r.fulfill({ json: { topic: "why" } });
+    });
     await page.addInitScript((cycle) => {
       window.cycle = cycle.map((row) =>
         row.map((p) => ({ ...p, x: p.x / 640, y: p.y / 480 })),
@@ -135,6 +146,12 @@ export async function checkTrainer(browser, app) {
     await expect
       .poll(() => lines.includes(copy.remaining(2) + " " + copy.resume))
       .toBe(true);
+    assert.equal(intentCalls, 1);
+    assert.ok(
+      lines.some((line) =>
+        line.includes("I compare your shoulder, hip and ankle."),
+      ),
+    );
     await expect(tally).toHaveText("3");
     await page.evaluate(() => (window.missing = true));
     await page.locator('.camera[data-alignment="empty"]').waitFor();
@@ -152,9 +169,10 @@ export async function checkTrainer(browser, app) {
     assert.deepEqual(errors, []);
     assert.ok(
       await page.evaluate(
-        () =>
-          window.openMics.length === 6 &&
+        (n) =>
+          window.openMics.length === n &&
           window.openMics.every((t) => t.readyState === "ended"),
+        expectedWindows,
       ),
     );
     console.log(

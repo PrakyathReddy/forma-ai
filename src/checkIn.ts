@@ -1,6 +1,12 @@
 import { validLimits } from "./backup.ts";
 import { handTestId, type Lang } from "./domain.ts";
-import { adjust, listen, speakAndWait } from "./voice.ts";
+import {
+  answerCue,
+  isCueQuestion,
+  isTopic,
+  type CueContext,
+} from "./cueQuestion.ts";
+import { apiPost, adjust, listen, speakAndWait } from "./voice.ts";
 import { trainerQuestion } from "./trainer.ts";
 import { trainerCopy } from "./trainerCopy.ts";
 import { voiceCommand } from "./voiceIntent.ts";
@@ -16,9 +22,17 @@ export type CheckIn = {
   // A movement question can finish while the rep counter is still live.
   spokenQuestion?: string;
   repAnswer?: string;
+  mechanics?: CueContext;
+  initialQuestion?: string;
 };
 export type Turn = {
-  phase: "speaking" | "opening" | "listening" | "transcribing" | "planning";
+  phase:
+    | "speaking"
+    | "opening"
+    | "listening"
+    | "transcribing"
+    | "planning"
+    | "explaining";
   line: string;
   heard: string;
   opened?: number;
@@ -55,7 +69,15 @@ const timedSignal = (signal: AbortSignal) =>
 // draft leaves this conversation except the current request for interpretation.
 export async function runCheckIn(
   work: Workout,
-  { reason, lang, pace, spokenQuestion, repAnswer }: CheckIn,
+  {
+    reason,
+    lang,
+    pace,
+    spokenQuestion,
+    repAnswer,
+    mechanics,
+    initialQuestion,
+  }: CheckIn,
   signal: AbortSignal,
   show: (turn: Turn) => void,
 ): Promise<Decision> {
@@ -113,25 +135,29 @@ export async function runCheckIn(
         "Voice playback failed. Check your sound or use the controls below.";
       // Only the exact movement question that finished playing may hand
       // over directly to listening. A request to repeat still plays it.
-      if (turn !== 0 || action !== "rest" || spokenQuestion !== line) {
-        show({ ...view, phase: "speaking" });
-        await speakAndWait(line, lang, signal);
-      }
-      ensureActive();
-      if (outOfTime()) return pause(noTime);
-      failure =
-        "Microphone unavailable. Check permissions or use the controls below.";
-      show({ ...view, phase: "opening" });
       let started = Date.now();
-      const clip = await captureReply(signal, () => {
+      let text = turn === 0 ? initialQuestion?.trim() : undefined;
+      if (!text) {
+        if (turn !== 0 || action !== "rest" || spokenQuestion !== line) {
+          show({ ...view, phase: "speaking" });
+          await speakAndWait(line, lang, signal);
+        }
+        ensureActive();
+        if (outOfTime()) return pause(noTime);
+        failure =
+          "Microphone unavailable. Check permissions or use the controls below.";
+        show({ ...view, phase: "opening" });
         started = Date.now();
-        show({ ...view, phase: "listening", opened: started });
-      });
-      ensureActive();
-      if (!clip) return pause(missed);
-      failure = "Couldn’t hear your reply. Your workout is paused.";
-      show({ ...view, phase: "transcribing" });
-      const text = (await listen(clip, timedSignal(signal))).trim();
+        const clip = await captureReply(signal, () => {
+          started = Date.now();
+          show({ ...view, phase: "listening", opened: started });
+        });
+        ensureActive();
+        if (!clip) return pause(missed);
+        failure = "Couldn’t hear your reply. Your workout is paused.";
+        show({ ...view, phase: "transcribing" });
+        text = (await listen(clip, timedSignal(signal))).trim();
+      }
       ensureActive();
       const command = voiceCommand(text);
       if (command === "stop") return { kind: "stop" };
@@ -162,14 +188,41 @@ export async function runCheckIn(
         return { kind: "pause", message: unchanged, checkBack: true };
       if (command === "decline") return pause(unchanged);
       if (outOfTime()) return pause(noTime);
-      const question =
-        command === null && repAnswer ? trainerQuestion(text, lang) : undefined;
-      if (question && repAnswer) {
-        const c = trainerCopy(lang);
-        const answer =
-          question === "form"
-            ? repAnswer
-            : c.remaining(exercise(work).reps - work.count);
+      // The rep counter is authoritative even on exercises without a
+      // biomechanics profile. Only form answers require an observation.
+      const local = command === null ? trainerQuestion(text, lang) : undefined;
+      let answer: string | undefined;
+      const c = trainerCopy(lang);
+      const remaining = () => c.remaining(exercise(work).reps - work.count);
+      const explanation = /^(?:(?:hey )?(?:coach|forma)[, ]+)?why\b/i.test(
+        text,
+      );
+      if (local && !explanation)
+        answer = local === "form" ? repAnswer : remaining();
+      else if (command === null && repAnswer && isCueQuestion(text)) {
+        show({ ...view, heard: text, phase: "explaining" });
+        // Never revive a proposal or advance the workout on a model response.
+        try {
+          const post = await apiPost({ text, lang });
+          ensureActive();
+          const response = await fetch("/api/explain", {
+            ...post,
+            signal: AbortSignal.any([signal, AbortSignal.timeout(4800)]),
+          });
+          const topic = response.ok ? (await response.json()).topic : undefined;
+          if (isTopic(topic) && topic !== "other")
+            answer =
+              topic === "count"
+                ? remaining()
+                : answerCue(topic, lang, repAnswer, mechanics);
+        } catch {
+          /* Exact local questions remain available when offline. */
+        }
+        ensureActive();
+        if (outOfTime()) return pause(noTime);
+        if (!answer && local) answer = repAnswer;
+      }
+      if (answer) {
         heard = text;
         // An answer doesn't grant consent. Restate the pending choice
         // (including any proposed edit) before opening a fresh window.

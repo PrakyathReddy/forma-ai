@@ -1,3 +1,8 @@
+import { addCowork } from "./cowork.mjs";
+import { addDictate } from "./dictate.mjs";
+import { addVoiceAgent } from "./voice-agent.mjs";
+import { addDocument } from "./document.mjs";
+import { addExplain } from "./explain.mjs";
 import express from "express";
 import { languages } from "./src/domain.ts";
 import { addPreview } from "./preview.mjs";
@@ -8,7 +13,7 @@ import { weeklyReview } from "./weekly.mjs";
 const opts = { timeoutInSeconds: 24, maxRetries: 0 };
 export const audioTypes = ["audio/mp4", "audio/webm", "audio/ogg", "audio/wav"];
 
-export function addApi(app, client) {
+export function addApi(app, client, apiKey, services = {}) {
   app.disable("x-powered-by");
   app.use("/api", express.json({ limit: "12kb" }));
   app.post(
@@ -49,6 +54,11 @@ export function addApi(app, client) {
     );
     res.type("audio/wav").send(Buffer.from(result.audios[0], "base64"));
   });
+  addCowork(app, apiKey);
+  addExplain(app, client, opts);
+  addDictate(app, client, opts);
+  addVoiceAgent(app, client, { ...opts, ...services });
+  addDocument(app, client, opts, apiKey);
   addPreview(app, client, opts);
   addAdjustment(app, client, opts);
   app.post("/api/coach", async (req, res) => {

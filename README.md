@@ -12,6 +12,17 @@ Built from scratch for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/yea
 
 **“I only have a minute left.”** In the [71-second Day 3 demo](https://cdn.jsdelivr.net/gh/PrakyathReddy/forma-ai@6b896a9/docs/forma-day-3.mp4), Forma hears a Telugu-English request, offers ten seconds of rest and two more reps, and saves the shorter finish. MediaPipe counts all five reps locally from prerecorded video at 0.75× speed. The microphone input is synthetic and the Sarvam responses are live. [Recording details and credits](docs/visuals.md#day-3-screen-recording).
 
+## Try the conversational coach
+
+Choose **Settings → Live conversation** and **Log sets by voice** for this visit. Leave voice guidance on. Use **Start hands-free workout** once. You can use either option independently.
+
+1. During a set, hold up a V and release it. Counting pauses. When the live mic indicator appears, you can interrupt the coach. Ask “How was that rep?” When Forma has observed a pattern, ask “Why does that matter?” or “How do I change it?” Say “resume” to continue. Questions that need movement evidence return to short check-ins, so wait for **Listening** after the reply.
+2. After completing the workout, try “Twelve and a half kilos, effort eight.” Confirm the readback with “yes” or correct both values. Say “bodyweight, effort six” for an unweighted set. Silence or a stop leaves unconfirmed entries untouched.
+3. To prepare a workout without a camera, try **Workout plan → Import plan** with a single-page workout sheet. Use **Prepare setup** to compare view or equipment changes. Both actions show the proposed routine for your approval.
+4. Open the exercise guide for a bodyweight squat, push-up, standing curl, barbell Romanian deadlift or barbell overhead press. **Listen to guide** plays the narration in English, Telugu or Hindi alongside the movement animation.
+
+See [integration setup, checks and limits](docs/coaching-products.md). Availability depends on the selected browser and server configuration.
+
 ## Try Forma without signing in
 
 **No camera or microphone needed.** [Open Studio](https://forma.beyondmatter.ai/), choose **తెలుగు** (Telugu) in the top bar and select **Plan a backup**. Set **Time available** to **1 min 30 sec** and turn on **Quiet** and **Standing only**. With the default workout, expect seven squats, a 30-second rest and seven reverse lunges. That totals 86 seconds at four seconds per rep. Choose **Preview in తెలుగు** to check the instructions and tap the speaker to hear them.
@@ -110,7 +121,7 @@ Only your hand needs to be in frame. [MediaPipe Gesture Recognizer](https://ai.g
 
 **Voice and gesture controls** are available when starting hands-free with voice guidance on. Hold one clear gesture for about a second. A V sign starts a check-in, thumbs up resumes a paused set or skips rest, and a clear thumbs down with the thumb extending below your curled fingers stops locally, even during playback or recording. Release between commands. Gestures never approve proposed workout changes. Detection depends on framing and lighting. You can stop moving at any time.
 
-**Listening** lasts up to eight seconds after each spoken question and closes early after a pause in speech. The mic is off while counting and during playback. Voice commands only work during a reply window and require transcription. Detected sound, including background noise, goes to Saaras. Silence sends nothing and leaves counting paused. For 45 seconds you can resume using camera shortcuts, then the camera turns off. Forma requests a screen wake lock when supported. **Turn off hands-free**, muting, switching apps, opening Settings or reloading cancels the active conversation. Camera or microphone permissions granted later cannot restart it.
+**Standard check-ins.** Listening lasts up to eight seconds after each spoken question and closes early after a pause in speech. The mic is off while counting and during playback. Voice commands only work during a reply window and require transcription. Detected sound, including background noise, goes to Saaras. Silence sends nothing and leaves counting paused. For 45 seconds you can resume using camera shortcuts, then the camera turns off. Forma requests a screen wake lock when supported. **Turn off hands-free**, muting, switching apps, opening Settings or reloading cancels the active conversation. Camera or microphone permissions granted later cannot restart it.
 
 The [voice planner](src/voicePlan.ts) considers the first eligible unfinished exercise in the current round. It uses the median of the last three uninterrupted camera rep intervals for that exercise, rounded up with a four-second minimum. Other movements use four seconds. It budgets up to 60 seconds of active work and includes requested rest. A spoken time limit starts when recording starts. Forma reserves 15 seconds for review and checks the real clock again on approval. An expired offer requires a new decision. **Adjust workout** still supports a longer, multi-exercise finish.
 
@@ -184,6 +195,12 @@ For local development, two independent browser profiles on [localhost](http://lo
 
 | Capability | Implementation |
 | --- | --- |
+| Cue follow-ups | [Token Factory](https://docs.sarvam.ai/api/token-factory/models/gemma-4-31b) uses Gemma 4 to recognize the question. [Forma selects the explanation locally](src/cueQuestion.ts) from the latest eligible camera observation. |
+| Post-workout set logging | [Dictate](dictate.mjs) extracts explicit total kg and effort into structured fields. An independent spoken confirmation commits the values. |
+| Interruptible pauses | [Voice Agents](src/VoiceAgentStream.ts) uses a signed web session for an opt-in conversation. Gesture stops remain local. |
+| Import | [Document AI](document.mjs) extracts an exercise table from a JPEG, PNG or simple PDF into an editable preview. |
+| Narrated guides | [Content Studio dubbing](scripts/dub-guides.mjs) produces Telugu and Hindi speech and captions from English guides using a preset voice. |
+| Session preparation | [Cowork managed agent](cowork.mjs) suggests a setup order. Forma checks every exercise ID and keeps the original weights, rounds and reps. |
 | Mixed-language speech | [Saaras v4](https://docs.sarvam.ai/api/getting-started/building-for-india) in `codemix` mode transcribes short voice clips with automatic language detection. |
 | Break or finish | [Sarvam Prism](https://docs.sarvam.ai/api/token-factory/models/sarvam-prism) helps distinguish “I’d like a breather before the next set” from “ఈ రోజుకి ఇంతే చాలు” (enough for today). Direct stop commands take priority locally. [Try both replies](docs/validation.md#break-or-finish). |
 | Dialogue and planning | [Sarvam 105B Conversations](https://docs.sarvam.ai/api/getting-started/welcome) interprets obstacles and changes, extracts time and movement constraints, and handles workout planning, questions and optional recaps. |
@@ -195,6 +212,10 @@ For local development, two independent browser profiles on [localhost](http://lo
 Regular plans assume four seconds per rep and 30 seconds of rest between sets. Hands-free finishes can budget more time per rep using recent camera measurements. Actual pace, setup and pauses can change the duration. The camera cannot assess exercise safety. Counts depend on framing, visibility and pace. Stop if a movement hurts.
 
 ## Privacy and deployment
+
+The two voice options are off by default, scoped to this visit and excluded from sync. An explicit live check-in can stream audio to Sarvam Voice Agents while the coach speaks, for up to 60 seconds. The exercise name is provided to the agent. The platform may retain call logs. If a transcript is missing, Saaras can recheck up to three short clips per conversation for stop, mute or pause commands. Automatic prompts and inactivity checks use the standard short reply windows. Dictate receives set details only in the voice logging flow. Selecting a file does not upload it until you agree to send it for review. Only submit workout pages you have permission to share.
+
+Cowork receives exercise identifiers, names, camera views, equipment categories and your setup priority in a fresh conversation. It receives no weight amounts, rep targets, account data or history. Sarvam may retain the conversation. The exercise guide uses prerecorded speech from fixed scripts.
 
 Video stays on the device. Plans, the optional backup and note, preferences, rest day and activity history live in this browser. Anyone using the same browser profile can see them. Avoid sensitive details in the note.
 

@@ -57,6 +57,12 @@ import {
   totalReps,
   type Workout,
 } from "./workout";
+import { voiceAgentReady } from "./VoiceAgent";
+import "./coachingTools.css";
+import { PreparePlan } from "./PreparePlan";
+import { GuideAudio } from "./GuideAudio";
+import { mechanicsKey } from "./biomechanics";
+import { DocumentPlan } from "./DocumentPlan";
 import { Coach, type CoachActions } from "./Coach";
 import {
   BackupBar,
@@ -576,6 +582,8 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
   const [page, go] = useState(0),
     [modal, show] = useState<
       | number
+      | "prepare"
+      | "import"
       | "settings"
       | "edit"
       | "backup"
@@ -588,6 +596,35 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
     [draft, setDraft] = useState<Draft>(),
     [today, setToday] = useState(() => dayOf(Date.now()));
   const coach = useRef<CoachActions>(null);
+  // Consent is scoped to this visit and is never copied through account sync.
+  const [liveQuestions, setLiveQuestions] = useState(false);
+  const [voiceLogging, setVoiceLogging] = useState(false);
+  const [connection, setConnection] = useState<
+    "idle" | "checking" | "unavailable"
+  >("idle");
+  const checkingAgent = useRef<AbortController | null>(null);
+  useEffect(() => {
+    setConnection("idle");
+    return () => checkingAgent.current?.abort();
+  }, [modal, prefix]);
+  async function optIntoLive(checked: boolean) {
+    checkingAgent.current?.abort();
+    setLiveQuestions(false);
+    if (!checked) {
+      setConnection("idle");
+      return;
+    }
+    const ac = (checkingAgent.current = new AbortController());
+    setConnection("checking");
+    const ok = await voiceAgentReady(ac.signal);
+    if (ac.signal.aborted) return;
+    setConnection(ok ? "idle" : "unavailable");
+    setLiveQuestions(ok);
+  }
+  useEffect(() => {
+    setLiveQuestions(false);
+    setVoiceLogging(false);
+  }, [prefix]);
 
   useEffect(() => {
     function refresh() {
@@ -1038,6 +1075,8 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
             initial={session.initial}
             restored={session.restored}
             startHandsFree={session.handsFree}
+            liveQuestions={liveQuestions}
+            voiceLogging={voiceLogging}
             previewCamera={session.previewCamera}
             blocked={modal !== null}
             remember={rememberCompleted}
@@ -1210,7 +1249,13 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
                       <small id="studio-consent">
                         Video stays on this device.{" "}
                         {voice
-                          ? "After each prompt, Sarvam processes up to 8 seconds of your voice reply."
+                          ? "After prompts, Sarvam processes short voice replies." +
+                            (liveQuestions
+                              ? " A V sign starts a live mic conversation for up to 60 seconds."
+                              : " Each reply lasts up to 8 seconds.") +
+                            (voiceLogging
+                              ? " Voice logging is on after workouts."
+                              : "")
                           : "Camera counting starts when you’re in position. Voice and mic stay off."}
                       </small>
                     </section>
@@ -1250,6 +1295,14 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
                     <button className="link" onClick={() => show("edit")}>
                       <SlidersHorizontal size={16} />
                       Edit plan
+                    </button>
+                  </div>
+                  <div className="plan-tools">
+                    <button className="link" onClick={() => show("import")}>
+                      Import plan
+                    </button>
+                    <button className="link" onClick={() => show("prepare")}>
+                      Prepare setup
                     </button>
                   </div>
                   {plan.items.map(({ id, reps, kg }, i) => (
@@ -1509,11 +1562,15 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
               ? "Backup workout"
               : modal === "settings"
                 ? "Settings"
-                : modal === "edit"
-                  ? "Edit workout"
-                  : formOpen
-                    ? "Live form coach"
-                    : "Exercise instructions"
+                : modal === "prepare"
+                  ? "Prepare setup"
+                  : modal === "import"
+                    ? "Import plan"
+                    : modal === "edit"
+                      ? "Edit workout"
+                      : formOpen
+                        ? "Live form coach"
+                        : "Exercise instructions"
         }
         onCancel={() => show(null)}
         onClick={(e) => {
@@ -1588,6 +1645,10 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
               }}
             />
           )}
+          {modal === "prepare" && (
+            <PreparePlan key={JSON.stringify(plan)} plan={plan} apply={apply} />
+          )}
+          {modal === "import" && <DocumentPlan lang={lang} apply={apply} />}
           {modal === "edit" && <Editor plan={plan} apply={apply} />}
           {formOpen && (
             <FormSetup
@@ -1625,6 +1686,44 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
                   </button>
                 </div>
               )}
+              <fieldset className="coaching-options">
+                <legend>Hands-free options</legend>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={liveQuestions}
+                    disabled={connection === "checking"}
+                    onChange={(e) => void optIntoLive(e.target.checked)}
+                  />
+                  <span>
+                    Live conversation
+                    <small role="status">
+                      {connection === "checking"
+                        ? "Checking availability…"
+                        : connection === "idle"
+                          ? "Hold a V during a set to talk for up to 60 seconds. Sarvam receives microphone audio and the exercise name and may store call logs. Missed speech can be rechecked by Saaras for stop commands. Say stop or resume."
+                          : "Live agent unavailable. You can still ask questions in short voice check-ins."}
+                    </small>
+                  </span>
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={voiceLogging}
+                    onChange={(e) => setVoiceLogging(e.target.checked)}
+                  />
+                  <span>
+                    Log sets by voice
+                    <small>
+                      After a hands-free workout, say your weight and effort.
+                      Sarvam processes short audio clips. Confirm before saving.
+                    </small>
+                  </span>
+                </label>
+                <small>
+                  These options reset when you reload or switch accounts.
+                </small>
+              </fieldset>
               <h3>Personal memory</h3>
               <p>
                 {memory ? memory.cue || "Saved backup" : "No backup saved."}{" "}
@@ -1729,6 +1828,13 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
                 </Suspense>
               ) : (
                 <MovementGuide key={modal} id={modal} />
+              )}
+              {mechanicsKey(modal) && (
+                <GuideAudio
+                  key={modal + "-guide"}
+                  movement={mechanicsKey(modal)!}
+                  lang={lang}
+                />
               )}
               <ProfileInfo id={modal} />
               {hasStudy3D(modal) && <p>{moves[modal].tip}</p>}

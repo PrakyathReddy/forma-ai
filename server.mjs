@@ -62,7 +62,7 @@ app.use("/api", (req, res, next) => {
   next();
 });
 
-addApi(app, client);
+addApi(app, client, process.env.SARVAM_API_KEY?.trim());
 if (production) app.use(express.static("dist"));
 else {
   const { createServer } = await import("vite");

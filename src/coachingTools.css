@@ -1,0 +1,109 @@
+.coaching-options {
+  margin: 1.25rem 0;
+  border: 1px solid #ffffff24;
+  border-radius: 16px;
+  padding: 1rem;
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.coaching-options legend {
+  font-weight: 750;
+  padding: 0 6px;
+}
+.coaching-options label {
+  display: flex;
+  gap: 12px;
+  align-items: start;
+  font-weight: 700;
+  cursor: pointer;
+}
+.coaching-options input {
+  width: 19px;
+  height: 19px;
+  min-height: 0;
+  flex: none;
+  margin: 2px 0;
+  accent-color: var(--lime, #daff55);
+}
+.coaching-options small {
+  display: block;
+  font-weight: 500;
+  line-height: 1.5;
+  margin-top: 4px;
+}
+.plan-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+.plan-tools .link {
+  font-size: 0.86rem;
+  min-height: 40px;
+}
+.guide-audio,
+.prep-stats {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 12px 14px;
+  margin: 16px 0;
+  background: #ffffff04;
+}
+.guide-audio .row,
+.prep-stats,
+.prep-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+}
+.guide-audio select {
+  width: auto;
+  min-height: 40px;
+  max-width: 100%;
+  padding: 4px 10px;
+}
+.guide-audio p {
+  margin: 0.5rem 0 0.25rem;
+  line-height: 1.6;
+  font-size: 0.95rem;
+}
+.prep-tabs button {
+  flex: 1 1 100px;
+  min-height: 44px;
+  padding: 8px;
+  color: var(--text);
+  border-radius: 12px;
+  background: transparent;
+  border: 1px solid var(--line);
+}
+.prep-tabs button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.prep-stats b {
+  display: block;
+  color: var(--accent);
+  font-size: 1.35rem;
+  font-variant-numeric: tabular-nums;
+}
+.prep-stats span {
+  font-size: 0.84rem;
+}
+.station-plan ol {
+  padding-inline-start: 1.6rem;
+}
+.station-plan li {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.station-plan small {
+  display: block;
+  line-height: 1.5;
+}
+.station-plan .primary {
+  margin-top: 16px;
+  width: 100%;
+}

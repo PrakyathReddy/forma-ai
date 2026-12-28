@@ -1,0 +1,30 @@
+.dictate-panel {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  background: #101617;
+  text-align: center;
+}
+.dictate-panel .secondary {
+  min-height: 44px;
+  max-width: 100%;
+  font-size: 14px;
+  margin: 0;
+}
+.dictate-panel small {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #b1bbbf;
+}
+.dictate-panel strong {
+  color: var(--accent);
+}
+.dictate-panel[data-phase="listening"] {
+  border-color: #ff996a;
+}
+.dictate-panel[data-phase="listening"] strong {
+  color: #ff996a;
+}

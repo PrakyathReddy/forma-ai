@@ -79,6 +79,24 @@ def add_delivery(r, outputs, code_key):
         dict(Effect="Allow", Action="dynamodb:UpdateItem", Resource=attr("Usage", "Arn")),
     ]
     variables = dict(KEY_PATH=PARAMETER, GATE=GATE, USAGE=ref("Usage"))
+    cowork = os.environ.get("SARVAM_COWORK_AGENT_ID", "").strip()
+    if cowork:
+        if not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", cowork):
+            raise ValueError("Invalid Cowork agent ID")
+        variables["SARVAM_COWORK_AGENT_ID"] = cowork
+    voice = {name: os.environ.get(name, "").strip() for name in (
+        "SARVAM_VOICE_ORG_ID", "SARVAM_VOICE_WORKSPACE_ID", "SARVAM_VOICE_APP_ID")}
+    version = os.environ.get("SARVAM_VOICE_VERSION", "").strip()
+    if any(voice.values()) or version:
+        if not all(re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", x) for x in voice.values()):
+            raise ValueError("Configure all three Voice Agent IDs")
+        if not re.fullmatch(r"[1-9][0-9]{0,8}", version):
+            raise ValueError("Pin a committed Voice Agent version")
+        voice_path = "/beyondmatter/forma/voice-agent"
+        variables.update(voice, VOICE_KEY_PATH=voice_path, SARVAM_VOICE_VERSION=version)
+        statements.append(dict(
+            Effect="Allow", Action="ssm:GetParameter",
+            Resource=sub("arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter" + voice_path)))
     client = os.environ.get("GOOGLE_WEB_CLIENT_ID", "").strip()
     if client:
         if not re.fullmatch(r"[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com", client):
@@ -125,7 +143,7 @@ def add_delivery(r, outputs, code_key):
             Name=STACK + name, SigningBehavior="always", SigningProtocol="sigv4",
             OriginAccessControlOriginType=kind))
     cookies = dict(CookieBehavior="none")
-    paths = "speak|listen|coach|preview|adjust"
+    paths = "speak|listen|coach|preview|adjust|explain|dictate|voice-agent|document|document[/]status|prepare"
     custom_headers = [dict(Header="Permissions-Policy",
         Value="camera=(self), microphone=(self), geolocation=()", Override=True)]
     script = style = connect = frame = ""
@@ -171,7 +189,7 @@ def add_delivery(r, outputs, code_key):
             ContentSecurityPolicy={"ContentSecurityPolicy":
                 f"default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:{script}; "
                 f"style-src 'self' 'unsafe-inline'{style}; font-src 'self' data:; img-src 'self' data: blob:; "
-                f"media-src 'self' blob:; connect-src 'self' blob:{connect}; {frame}"
+                f"media-src 'self' blob:; connect-src 'self' blob: wss://apps.sarvam.ai{connect}; {frame}"
                 "object-src 'none'; base-uri 'none'; frame-ancestors 'none'", "Override":True},
         ),
         CustomHeadersConfig={"Items":custom_headers},

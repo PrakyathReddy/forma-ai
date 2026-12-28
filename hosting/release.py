@@ -44,6 +44,10 @@ def release(publish):
     archive = bundle()
     key = "private/" + hashlib.sha256(archive).hexdigest() + ".zip"
     proposed = template(zone, key, publish or online)
+    deployed_vars = old.get("Worker", {}).get("Properties", {}).get("Environment", {}).get("Variables", {})
+    new_vars = proposed["Resources"]["Worker"]["Properties"]["Environment"]["Variables"]
+    if ({"SARVAM_COWORK_AGENT_ID", "SARVAM_VOICE_APP_ID"} & deployed_vars.keys()) - new_vars.keys():
+        raise SystemExit("Set the deployed Sarvam agent IDs and version before releasing.")
     if ({"Sessions", "Workouts"} & old.keys()) - proposed["Resources"].keys():
         raise SystemExit("Set GOOGLE_WEB_CLIENT_ID to preserve the deployed account tables.")
     if publish and not online and old["Worker"]["Properties"]["Code"]["S3Key"] != key:

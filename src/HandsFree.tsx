@@ -14,6 +14,7 @@ const status = {
   listening: "Listening",
   transcribing: "Checking your reply…",
   planning: "Checking what fits…",
+  explaining: "Checking your question…",
 };
 
 export function GestureHelp({
@@ -179,6 +180,9 @@ export function HandsFree({
       {questions && !offer && (
         <small className="trainer-questions" lang={htmlLang(check.lang)}>
           “{questions.formQuestion}” · “{questions.countQuestion}”
+          {check.mechanics &&
+            check.lang === "en-IN" &&
+            " · “Why does that matter?”"}
         </small>
       )}
       <p className="voice-hint">

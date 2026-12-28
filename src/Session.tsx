@@ -1,3 +1,4 @@
+import { VoiceAgent } from "./VoiceAgent";
 import { SetEditor } from "./SetEditor";
 import { captureForm } from "./movementHistory";
 import { cues, feedback } from "./sessionCopy";
@@ -142,6 +143,8 @@ export function Session({
   previewCamera = false,
   restored,
   startHandsFree = false,
+  voiceLogging = false,
+  liveQuestions = false,
   lang,
   voice,
   setVoice,
@@ -161,6 +164,8 @@ export function Session({
   previewCamera?: boolean;
   restored: boolean;
   startHandsFree?: boolean;
+  voiceLogging?: boolean;
+  liveQuestions?: boolean;
   lang: Lang;
   voice: boolean;
   setVoice: (v: boolean) => void;
@@ -202,6 +207,10 @@ export function Session({
   }
   const [checkBack, setCheckBack] = useState(false);
   const [check, setCheck] = useState<CheckIn>();
+  const [liveCheck, setLiveCheck] = useState(false);
+  const [dictating, setDictating] = useState(false);
+  const [offerLogging, setOfferLogging] = useState(false);
+  const finalPrompt = useRef(false);
   const [notice, setNotice] = useState("");
   const acknowledgement = useRef("");
   const [recap, setRecap] = useState(""),
@@ -370,6 +379,8 @@ export function Session({
       setCheck(undefined);
       acknowledgement.current = "";
       previous.current = "pause";
+      finalPrompt.current = false;
+      setOfferLogging(false);
       stageTo((s) =>
         s === "go" ||
         s === "rest" ||
@@ -455,7 +466,18 @@ export function Session({
     if (!waiting && !expired && voice && !blocked && !document.hidden) {
       const line = acknowledgement.current;
       acknowledgement.current = "";
-      if (line) void addVoice(line);
+      if (line && stage === "done" && finalPrompt.current) {
+        finalPrompt.current = false;
+        const ac = new AbortController();
+        void speakAndWait(line, lang, ac.signal)
+          .then(() => {
+            if (!ac.signal.aborted && !document.hidden) setOfferLogging(true);
+          })
+          .catch(() => {
+            if (!ac.signal.aborted) setWarn(true);
+          });
+        return () => ac.abort();
+      } else if (line) void addVoice(line);
       else if (stage === "go" && !started.current) void addVoice(cue);
       else if (
         stage === "go" &&
@@ -549,7 +571,11 @@ export function Session({
       });
     return () => job.abort();
   }, [trial, canReply, signal, tracking, stage, lang]);
-  function openCheck(reason: CheckInReason, spokenQuestion?: string) {
+  function openCheck(
+    reason: CheckInReason,
+    spokenQuestion?: string,
+    deliberate = false,
+  ) {
     if (
       !canReply ||
       document.hidden ||
@@ -559,10 +585,15 @@ export function Session({
     quiet();
     setCheckBack(false);
     setNotice("");
+    setLiveCheck(liveQuestions && deliberate && reason === "manual");
     setCheck({
       reason,
       lang,
       spokenQuestion,
+      mechanics:
+        trial && trial === visibleTrial.current && comparison?.mechanics
+          ? { key: comparison.mechanics.key, state: comparison.mechanics.state }
+          : undefined,
       repAnswer: mechanicsKey(item.id)
         ? repAnswer(
             lang,
@@ -615,7 +646,7 @@ export function Session({
           stageTo(rest ? "rest" : "go");
         return;
       }
-      if (action === "talk") openCheck("manual");
+      if (action === "talk") openCheck("manual", undefined, true);
       else if (stage !== "go")
         decide({ kind: "continue", next: { ...work, rest: 0 } });
     }
@@ -644,6 +675,15 @@ export function Session({
         .join(" ");
     }
     const failed = entry.reps > 0 && !save(entry);
+    finalPrompt.current = !!(
+      entry.complete &&
+      entry.training?.length &&
+      handsFree &&
+      canReply &&
+      voiceLogging &&
+      !failed &&
+      !document.hidden
+    );
     setUnsaved(failed);
     update(failed ? { ...w, pendingAt: entry.date } : w);
     stageTo("done");
@@ -834,6 +874,10 @@ export function Session({
           <SetEditor
             log={edited ?? saved.current}
             synced={synced}
+            lang={lang}
+            autoDictate={offerLogging && canReply && voiceLogging}
+            dictateBlocked={blocked || recap === "Preparing recap…"}
+            onDictating={setDictating}
             save={(old, next) => {
               if (!saveWeights(old, next)) return false;
               currentEntry(next);
@@ -849,7 +893,7 @@ export function Session({
           {total > 0 && (
             <button
               className="secondary"
-              disabled={recap === "Preparing recap…"}
+              disabled={dictating || recap === "Preparing recap…"}
               onClick={summary}
             >
               Get Sarvam recap
@@ -1021,7 +1065,19 @@ export function Session({
             </button>
           </section>
         ) : checking && check ? (
-          <HandsFree work={work} check={check} decide={decide} />
+          liveCheck && liveQuestions ? (
+            <VoiceAgent
+              work={work}
+              check={check}
+              decide={decide}
+              fallback={(initialQuestion) => {
+                setLiveCheck(false);
+                setCheck({ ...check, initialQuestion });
+              }}
+            />
+          ) : (
+            <HandsFree work={work} check={check} decide={decide} />
+          )
         ) : stage === "adjust" && !blocked ? (
           <AdjustWorkout
             key={lang}
@@ -1270,7 +1326,9 @@ export function Session({
                           {stage !== "rest" && (
                             <button
                               className="speak-change"
-                              onClick={() => openCheck("manual")}
+                              onClick={() =>
+                                openCheck("manual", undefined, true)
+                              }
                             >
                               <Mic size={17} /> Check in now
                             </button>
@@ -1288,7 +1346,7 @@ export function Session({
                                 stageTo("connecting");
                                 return;
                               }
-                              openCheck("manual");
+                              openCheck("manual", undefined, true);
                             }}
                           >
                             <Mic size={17} />{" "}
