@@ -190,3 +190,43 @@ export function trainerQuestion(text: string, lang: Lang) {
   if (form.has(words) || words === normalize(c.formQuestion)) return "form";
   if (count.has(words) || words === normalize(c.countQuestion)) return "count";
 }
+
+// A direct request to see an already captured rep. It never opens the
+// camera, authorizes a proposal, or asks a model for missing movement.
+export const replayPhrases: Record<Lang, [string, string]> = {
+  "en-IN": ["Show me that rep", "Here's your last rep."],
+  "te-IN": ["ఆ రెప్ చూపించు", "ఇది మీ చివరి రెప్."],
+  "hi-IN": ["पिछला रेप दिखाओ", "ये आपका पिछला रेप है।"],
+  "ta-IN": ["கடைசி ரெப்பைக் காட்டு", "இது உங்கள் கடைசி ரெப்."],
+  "kn-IN": ["ಹಿಂದಿನ ರೆಪ್ ತೋರಿಸು", "ಇದು ನಿಮ್ಮ ಕೊನೆಯ ರೆಪ್."],
+  "bn-IN": ["শেষ রেপটা দেখাও", "এটা আপনার শেষ রেপ।"],
+  "mr-IN": ["मागचा रेप दाखव", "हा तुमचा मागचा रेप आहे."],
+  "gu-IN": ["છેલ્લો રેપ બતાવો", "આ તમારો છેલ્લો રેપ છે."],
+  "ml-IN": ["അവസാന റെപ്പ് കാണിക്കൂ", "ഇതാണ് നിങ്ങളുടെ അവസാന റെപ്പ്."],
+  "pa-IN": ["ਪਿਛਲਾ ਰੈਪ ਦਿਖਾਓ", "ਇਹ ਤੁਹਾਡਾ ਪਿਛਲਾ ਰੈਪ ਹੈ।"],
+  "od-IN": ["ଶେଷ ରେପ୍ ଦେଖାଅ", "ଏହା ଆପଣଙ୍କ ଶେଷ ରେପ୍।"],
+};
+const requests = new Set(
+  [
+    ...Object.values(replayPhrases).map((p) => p[0]),
+    "replay that rep",
+    "replay my rep",
+    "replay my last rep",
+    "show me my last rep",
+    "show that rep",
+    "show my last rep",
+    "show the last rep",
+    "play back my last rep",
+    "చివరి రెప్ చూపించు",
+    "లాస్ట్ రెప్ చూపించు",
+    "last rep చూపించు",
+    "ఆ రెప్ చూపించండి",
+    "last rep chupinchu",
+    "आखिरी रेप दिखाओ",
+    "लास्ट रेप दिखाओ",
+    "last rep dikhao",
+  ].map(normalize),
+);
+export function replayRequested(text: string) {
+  return requests.has(normalize(text));
+}

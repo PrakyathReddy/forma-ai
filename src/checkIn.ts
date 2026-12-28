@@ -7,7 +7,9 @@ import {
   type CueContext,
 } from "./cueQuestion.ts";
 import { apiPost, adjust, listen, speakAndWait } from "./voice.ts";
-import { trainerQuestion } from "./trainer.ts";
+import { trainerQuestion, replayPhrases, replayRequested } from "./trainer.ts";
+import { evidenceQuestion } from "./evidenceVoice.ts";
+import { explainEvidence, type EvidenceSummary } from "./cueEvidence.ts";
 import { trainerCopy } from "./trainerCopy.ts";
 import { voiceCommand } from "./voiceIntent.ts";
 import { proposeVoiceFinish, voiceFits } from "./voicePlan.ts";
@@ -23,9 +25,14 @@ export type CheckIn = {
   spokenQuestion?: string;
   repAnswer?: string;
   mechanics?: CueContext;
+  evidence?: EvidenceSummary;
+  latestCue?: boolean;
   initialQuestion?: string;
+  canReplay?: boolean;
 };
 export type Turn = {
+  evidence?: "why" | "progress";
+  replay?: number;
   phase:
     | "speaking"
     | "opening"
@@ -76,7 +83,9 @@ export async function runCheckIn(
     spokenQuestion,
     repAnswer,
     mechanics,
+    evidence,
     initialQuestion,
+    canReplay,
   }: CheckIn,
   signal: AbortSignal,
   show: (turn: Turn) => void,
@@ -92,6 +101,8 @@ export async function runCheckIn(
   let breakSeconds = 0;
   let offer: Workout | undefined;
   let heard = "";
+  let replay: number | undefined;
+  let focus: Turn["evidence"];
   let failure = "";
   function ensureActive() {
     signal.throwIfAborted();
@@ -130,7 +141,15 @@ export async function runCheckIn(
     for (let turn = 0; turn < 4; turn++) {
       ensureActive();
       if (outOfTime()) return pause(noTime);
-      const view = { line, heard, offer, pace: offerPace(), deadline };
+      const view = {
+        line,
+        heard,
+        offer,
+        pace: offerPace(),
+        deadline,
+        replay,
+        evidence: focus,
+      };
       failure =
         "Voice playback failed. Check your sound or use the controls below.";
       // Only the exact movement question that finished playing may hand
@@ -174,9 +193,12 @@ export async function runCheckIn(
       if (command === "repeat") {
         if (move === handTestId && action !== "review" && action !== "clarify")
           return { kind: "repeat" };
+        if (replay) replay = turn + 1;
         heard = text;
         continue;
       }
+      replay = undefined;
+      focus = undefined;
       if (command === "decline" && action === "rest") {
         // Declining a break isn't permission to start counting again.
         line = words.manual;
@@ -197,7 +219,17 @@ export async function runCheckIn(
       const explanation = /^(?:(?:hey )?(?:coach|forma)[, ]+)?why\b/i.test(
         text,
       );
-      if (local && !explanation)
+      const question =
+        command === null && (repAnswer || evidence)
+          ? evidenceQuestion(text)
+          : undefined;
+      if (question) {
+        answer = explainEvidence(question, lang, evidence);
+        if (evidence && evidence.status !== "unavailable") focus = question;
+      } else if (command === null && replayRequested(text)) {
+        replay = canReplay ? turn + 1 : undefined;
+        answer = replay ? replayPhrases[lang][1] : c.unseen;
+      } else if (local && !explanation)
         answer = local === "form" ? repAnswer : remaining();
       else if (command === null && repAnswer && isCueQuestion(text)) {
         show({ ...view, heard: text, phase: "explaining" });
@@ -210,7 +242,14 @@ export async function runCheckIn(
             signal: AbortSignal.any([signal, AbortSignal.timeout(4800)]),
           });
           const topic = response.ok ? (await response.json()).topic : undefined;
-          if (isTopic(topic) && topic !== "other")
+          if (
+            topic === "why" &&
+            evidence &&
+            evidence.status !== "unavailable"
+          ) {
+            focus = "why";
+            answer = explainEvidence(focus, lang, evidence);
+          } else if (isTopic(topic) && topic !== "other")
             answer =
               topic === "count"
                 ? remaining()
@@ -220,6 +259,16 @@ export async function runCheckIn(
         }
         ensureActive();
         if (outOfTime()) return pause(noTime);
+        if (
+          !answer &&
+          evidence &&
+          /^(?:(?:hey )?(?:coach|forma)[, ]+)?why (?:does that matter|is that important)[?.! ]*$/iu.test(
+            text,
+          )
+        ) {
+          answer = explainEvidence("why", lang, evidence);
+          if (evidence.status !== "unavailable") focus = "why";
+        }
         if (!answer && local) answer = repAnswer;
       }
       if (answer) {
@@ -228,7 +277,14 @@ export async function runCheckIn(
         // (including any proposed edit) before opening a fresh window.
         if (turn === 3) {
           failure = "Voice playback failed. Your workout is paused.";
-          show({ ...view, heard, line: answer, phase: "speaking" });
+          show({
+            ...view,
+            replay,
+            evidence: focus,
+            heard,
+            line: answer,
+            phase: "speaking",
+          });
           await speakAndWait(answer, lang, signal);
           ensureActive();
           return pause(unchanged);

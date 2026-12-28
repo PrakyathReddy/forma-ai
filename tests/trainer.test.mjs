@@ -5,6 +5,8 @@ import { trainerCopy } from "../src/trainerCopy.ts";
 import { voiceCommand } from "../src/voiceIntent.ts";
 import {
   trainerQuestion,
+  replayPhrases,
+  replayRequested,
   guidance,
   repAnswer,
   responseToCue,
@@ -181,4 +183,24 @@ test("a late speech response cannot start a stale correction or abort a newer vo
   second.abort();
   await assert.rejects(question, { name: "AbortError" });
   assert.equal(scheduled.size, 0);
+});
+
+test("replay requires a direct request, across the eleven spoken languages", () => {
+  for (const lang of Object.keys(languages)) {
+    const [q, ack] = replayPhrases[lang];
+    assert.ok(ack);
+    assert.ok(replayRequested(q));
+    assert.equal(voiceCommand(q), null);
+  }
+  for (const q of [
+    "Show me that rep and stop",
+    "Don't replay my rep",
+    "How many reps?",
+    "yes",
+    "show me that rep, but skip the rest",
+    "repeat",
+  ])
+    assert.equal(replayRequested(q), false, q);
+  assert.ok(replayRequested("Hey Forma, show me that rep please!"));
+  assert.equal(voiceCommand("Show me that rep and stop."), "stop");
 });

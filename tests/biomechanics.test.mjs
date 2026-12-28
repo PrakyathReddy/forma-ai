@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mechanicsFeedback, mechanicsKey } from "../src/biomechanics.ts";
+import {
+  measureMechanics,
+  mechanicsFeedback,
+  mechanicsKey,
+} from "../src/biomechanics.ts";
+import { cueReview, cueFrames } from "../src/cueEvidence.ts";
 import { calibratedTracker } from "../src/calibration.ts";
 import { formMeter } from "../src/formMetrics.ts";
 import { profiles } from "../src/movementProfiles.ts";
@@ -103,6 +108,13 @@ for (const { id, key, secondary } of scenarios) {
         const [a, b, c, d, e] = run(id, [clean, off, off, clean, clean]);
         assert.equal(b.metrics.biomechanics.key, key);
         assert.equal(b.metrics.biomechanics.visibility, 96);
+        const { startMs, endMs } = b.metrics.biomechanics.window;
+        assert.ok(startMs >= 0 && endMs - startMs >= 125);
+        assert.ok(endMs <= b.metrics.replay.frames.at(-1).ms);
+        assert.ok(
+          b.metrics.replay.frames.some((f) => f.ms >= startMs && f.ms <= endMs),
+        );
+        assert.deepEqual(c.metrics.biomechanics.window, { startMs, endMs });
         assert.equal(mechanicsFeedback(undefined, b), undefined);
         assert.equal(mechanicsFeedback(a, b), undefined);
         const cue = mechanicsFeedback(b, c);
@@ -112,6 +124,12 @@ for (const { id, key, secondary } of scenarios) {
         assert.ok(cue.degrees > a.metrics.biomechanics.degrees);
         if (key === "curl") assert.equal(cue.degrees, 18);
         if (key === "pushup") assert.equal(cue.degrees, 24);
+        const review = cueReview(c, d);
+        assert.equal(review.cue, c);
+        assert.equal(review.status, "improved");
+        const pair = cueFrames(review);
+        assert.ok(c.metrics.replay.frames.includes(pair.observed.frame));
+        assert.ok(d.metrics.replay.frames.includes(pair.paired));
         const result = mechanicsFeedback(c, d);
         assert.equal(result?.state, "improved");
         assert.equal(result.degrees, a.metrics.biomechanics.degrees);
@@ -145,11 +163,80 @@ test("brief spikes and slow frames cannot manufacture a sustained change", () =>
   frames[29][23].y += 32;
   const [a, b] = run(1, [frames, frames]);
   assert.equal(a.metrics.biomechanics.degrees, 0);
+  assert.equal(a.metrics.biomechanics.window, undefined);
   assert.equal(mechanicsFeedback(a, b), undefined);
   const [stall] = run(1, [changed(1)], { delay: (i) => (i === 33 ? 125 : 0) });
   assert.equal(stall.metrics.biomechanics, undefined);
   const [lost] = run(1, [changed(1)], { view: (i) => i !== 33 });
   assert.equal(lost.metrics.biomechanics, undefined);
+});
+
+// The first sample is the neutral anchor, just before the replay begins.
+function pressFixture(values, times = values.map((_, i) => i * 65)) {
+  const cycle = values.map((value, i) => ({
+    degrees: 90,
+    mechanics: {
+      t: 10000 + times[i],
+      value,
+      visibility: 0.93,
+      lengths: [120, 52, 50],
+      scale: 120,
+      baseX: 120,
+      baseY: 235,
+    },
+  }));
+  const replay = {
+    joint: 11,
+    frames: times.slice(1).map((t) => ({
+      ms: Math.round(t - times[1]),
+      degrees: 90,
+      points: {},
+    })),
+  };
+  return { cycle, replay };
+}
+
+test("sustained evidence uses departure-relative camera time, including a negative peak and a thinned replay", () => {
+  const { cycle, replay } = pressFixture(
+    [0, 0, 0, -19, -32, -20, 55, 0, 0],
+    [0, 100.25, 142, 217, 301.5, 342, 379, 430, 491],
+  );
+  // Simulate dropping the two boundary frames when sampling the replay.
+  replay.frames = replay.frames.filter((f) => ![117, 242].includes(f.ms));
+  const measured = measureMechanics("press", cycle, replay);
+  assert.equal(measured.degrees, 19);
+  assert.equal(measured.direction, -1);
+  assert.deepEqual(measured.window, { startMs: 117, endMs: 242 });
+  const { window, ...metrics } = measured;
+  assert.deepEqual(measureMechanics("press", cycle), metrics);
+  replay.frames = replay.frames.filter((f) => f.ms !== 201);
+  assert.deepEqual(measureMechanics("press", cycle, replay), metrics);
+});
+
+test("an anchor-only peak, a zero or an ambiguous direction never selects a replay interval", () => {
+  for (const [values, expected] of [
+    [[24, 24, 24, 0, 0, 0, 0, 0], 24],
+    [[0, 0, 0, 0, 0, 0, 0, 0], 0],
+    [[0, 20, 20, 20, 0, -26, -26, -26], 26],
+    [[0, 4, 4, 4, 0, -4, -4, -4], 4],
+  ]) {
+    const { cycle, replay } = pressFixture(values);
+    const observed = measureMechanics("press", cycle, replay);
+    assert.equal(observed.degrees, expected);
+    assert.equal(observed.window, undefined);
+  }
+});
+
+test("an equally strong plateau can be replayed from departure, but a truncated or missing recording cannot", () => {
+  const { cycle, replay } = pressFixture([24, 24, 24, 24, 24, 0, 0, 0]);
+  assert.deepEqual(measureMechanics("press", cycle, replay).window, {
+    startMs: 0,
+    endMs: 130,
+  });
+  replay.frames.pop();
+  assert.equal(measureMechanics("press", cycle, replay).window, undefined);
+  cycle[4].mechanics = undefined;
+  assert.equal(measureMechanics("press", cycle, replay), undefined);
 });
 
 test("camera motion, collapsed landmarks, and opposite changes suppress feedback", () => {

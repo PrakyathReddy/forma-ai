@@ -5,6 +5,9 @@ import { framingSpeech } from "./framingCopy";
 import { poseOverlay } from "./poseOverlay";
 import type { Point } from "./tracker";
 import { mechanicsKey } from "./biomechanics";
+import type { CueStatus } from "./cueEvidence";
+import { checkInView } from "./checkInView";
+import { measurementHint } from "./measurementHint";
 import { watchVideoFrames } from "./frameClock";
 import { familyOf, angleLabel } from "./movementProfiles";
 import { handTestId, moves, type Lang } from "./domain";
@@ -31,6 +34,9 @@ export function Camera({
   comparison,
   active,
   counting,
+  cueCheck = false,
+  cueStatus,
+  voiceQuestions,
   resetKey,
   onRep,
   onAlignment,
@@ -45,6 +51,9 @@ export function Camera({
   comparison?: Comparison;
   active: boolean;
   counting: boolean;
+  cueCheck?: boolean;
+  cueStatus?: CueStatus;
+  voiceQuestions?: boolean;
   resetKey: string;
   onRep: (sample?: MotionRep, metrics?: RepMetrics) => void;
   onAlignment?: (state: Alignment | null) => void;
@@ -76,7 +85,7 @@ export function Camera({
   // detector and stream alive when only the counting state changes.
   const track = useMemo(
     () => ({
-      focus: mechanicsKey(id),
+      placement: measurementHint(mechanicsKey(id)),
       pose: calibratedTracker(id, counting),
       meter: formMeter(id),
       checkHeight: createHeightCheck(),
@@ -93,6 +102,8 @@ export function Camera({
     guard,
     active,
     counting,
+    resetKey,
+    cueCheck,
     track,
     onRep,
     onAlignment,
@@ -107,7 +118,8 @@ export function Camera({
     setPlot(undefined);
     calibratable(false);
   }, [track]);
-  const [note, setNote] = useState("Opening camera…");
+  const [note, display] = useState("Opening camera…");
+  const [announcement, announce] = useState("Opening camera…");
   const [bad, setBad] = useState(false);
   const [limited, setLimited] = useState(false);
   const [alignment, setAlignment] = useState<Alignment | null>(null);
@@ -121,9 +133,25 @@ export function Camera({
       c = canvas.current!,
       ctx = c.getContext("2d")!;
     let available: Alignment | null = null;
+    // This check survives the intentional pause of the rep counter. It
+    // never joins two partial reps or transfers a score across a pause.
+    let continuity:
+      | {
+          id: number;
+          key: string;
+          segment: symbol;
+          verify: NonNullable<ReturnType<typeof checkInView>>;
+          checking: boolean;
+        }
+      | undefined;
+    function setNote(message: string, spoken = message) {
+      display(message);
+      announce(spoken);
+    }
     function report(next: Alignment | null) {
       if (next === null) {
         current.current.track.meter.reset();
+        current.current.track.placement.reset();
         calibratable(false);
         setPlot(undefined);
       }
@@ -234,6 +262,7 @@ export function Camera({
               mode,
             } = current.current;
             if (!active || document.hidden) {
+              continuity = undefined;
               report(null);
               setNote("Tracking paused");
               return;
@@ -292,6 +321,17 @@ export function Camera({
                 x: k.x * c.width,
                 y: k.y * c.height,
               })) || [];
+            const { resetKey, cueCheck } = current.current;
+            if (continuity) {
+              if (
+                move !== continuity.id ||
+                resetKey !== continuity.key ||
+                (!counting && !cueCheck) ||
+                !continuity.verify(pts, t, c.width, c.height)
+              )
+                continuity = undefined;
+              else if (cueCheck) continuity.checking = true;
+            }
             // A brief hand shape in a squat can look like a command. Keep
             // measuring the body until a hold is confirmed. A thumbs-up
             // cannot resume an already active set. Hand practice still
@@ -365,6 +405,12 @@ export function Camera({
                 setNote(ok ? "Hold still" : "Align head and floor");
                 return;
               }
+              if (
+                continuity &&
+                !continuity.checking &&
+                frame.status !== "ready"
+              )
+                continuity = undefined;
               report(frame.status);
               const ready = frame.status === "ready";
               if (ready && mode === "setup" && !track.notified) {
@@ -385,6 +431,15 @@ export function Camera({
                   status === "ok" ? scale.current : undefined,
                   scale.current === undefined || status === "ok",
                 );
+                if (continuity?.checking && ready) {
+                  if (
+                    frame.counterReady &&
+                    result.plot &&
+                    result.plot.phase === "ready"
+                  )
+                    track.meter.afterQuestion(continuity.segment);
+                  continuity = undefined;
+                }
                 const overlay =
                   familyOf(move) === "raise" && result.plot
                     ? {
@@ -405,32 +460,44 @@ export function Camera({
                   track.lastAngle = result.plot?.degrees;
                 }
                 if (command) {
+                  track.placement.reset();
                   // Never advance a set during a possible stop or pause.
                   // Discard any completion that coincides with the command.
-                  if (frame.rep) report(null);
+                  if (frame.rep) {
+                    continuity = undefined;
+                    report(null);
+                  }
                   setNote(
                     "Hold to " + (command.action === "stop" ? "stop" : "pause"),
                   );
                   return;
                 }
-                if (frame.rep) onRep(frame.sample, result.metrics);
+                if (frame.rep) {
+                  const m = result.metrics;
+                  const verify =
+                    m?.biomechanics &&
+                    checkInView(move, m, t, c.width, c.height);
+                  continuity =
+                    verify && m?.segment
+                      ? {
+                          id: move,
+                          key: resetKey,
+                          segment: m.segment,
+                          verify,
+                          checking: false,
+                        }
+                      : undefined;
+                  onRep(frame.sample, m);
+                }
               }
-              // These secondary landmarks enable coaching but aren't
-              // required to count the primary joint. Give a placement hint
-              // without erasing a valid squat, curl or push-up.
-              const j = frame.joint;
-              const obscured = (k: number) => (pts[k]?.visibility ?? 0) < 0.8;
-              const extra =
-                j === undefined
-                  ? undefined
-                  : track.focus === "squat" && obscured(j - 12)
-                    ? "Show your near shoulder to check torso tilt"
-                    : track.focus === "pushup" &&
-                        (obscured(j + 12) || obscured(j + 16))
-                      ? "Show your near hip and ankle to check your body line"
-                      : track.focus === "curl" && obscured(j + 12)
-                        ? "Show your near hip to check your upper arm"
-                        : undefined;
+              const extra = track.placement.read(
+                frame,
+                pts,
+                c.width,
+                c.height,
+                t,
+              );
+              const status = counting ? "Tracking movement" : "Camera ready";
               const hint =
                 frame.status === "steady"
                   ? "Hold still for a moment"
@@ -442,7 +509,7 @@ export function Camera({
                     : hint
                   : extra
                     ? (counting ? "Tracking movement · " : "") + extra
-                    : (counting ? "Tracking movement" : "Camera ready") +
+                    : status +
                       (frame.angleDeg == null
                         ? ""
                         : " · " +
@@ -450,6 +517,8 @@ export function Camera({
                           " ~" +
                           frame.angleDeg +
                           "°"),
+                // Announce placement changes without reading a changing angle.
+                ready && !extra ? status : undefined,
               );
               if (!ready || !counting) drawGuide(ctx, frame.progress);
             }
@@ -480,6 +549,7 @@ export function Camera({
           }
         };
         cancelFrames = watchVideoFrames(v, loop, () => {
+          continuity = undefined;
           held = undefined;
           reference.current = [];
           // Hand practice and height guides can draw without an alignment.
@@ -515,11 +585,7 @@ export function Camera({
           {limited && onControl && !bad && " · Hand controls unavailable"}
         </span>
         <div className="spoken-status" role="status">
-          {alignment === "ready"
-            ? counting
-              ? "Tracking movement"
-              : "Camera ready"
-            : note}
+          {announcement}
           {limited && onControl && !bad && " · Hand controls unavailable"}
         </div>
       </div>
@@ -547,6 +613,8 @@ export function Camera({
           id={id}
           trial={trial}
           comparison={comparison}
+          cueStatus={cueStatus}
+          voiceQuestions={voiceQuestions && !limited}
           plot={plot}
           lang={lang}
           scaleStatus={scale.current === undefined ? "off" : scaleStatus}

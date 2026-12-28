@@ -1,7 +1,8 @@
 import { interruptGuard } from "./interruptGuard.ts";
 import { moves, type Lang } from "./domain.ts";
 import { apiPost } from "./voice.ts";
-import { trainerQuestion } from "./trainer.ts";
+import { trainerQuestion, replayRequested } from "./trainer.ts";
+import { evidenceQuestion } from "./evidenceVoice.ts";
 import { isCueQuestion } from "./cueQuestion.ts";
 import { voiceCommand } from "./voiceIntent.ts";
 import { exercise, type Workout } from "./workout.ts";
@@ -66,7 +67,7 @@ export async function voiceAgentReady(signal?: AbortSignal) {
 // need rep evidence and changes that need approval back to the normal loop.
 export function voiceTurn(
   text: string,
-  { lang, repAnswer }: CheckIn,
+  { lang, repAnswer, evidence }: CheckIn,
   work: Workout,
 ): Decision | "handoff" | undefined {
   const command = voiceCommand(text);
@@ -88,7 +89,9 @@ export function voiceTurn(
   if (
     command === "rest" ||
     (command === null &&
-      (question === "count" ||
+      (replayRequested(text) ||
+        question === "count" ||
+        ((repAnswer || evidence) && evidenceQuestion(text)) ||
         (repAnswer && (question === "form" || isCueQuestion(text))) ||
         /\b(?:skip|instead|shorter|time left|seconds?|minutes?|more time|change (?:the|my) (?:plan|workout|exercise)|break|no jumping|adjust my workout)\b|నిమిష|విరామ|मिनट|सेकंड/iu.test(
           text,

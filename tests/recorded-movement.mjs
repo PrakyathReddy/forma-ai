@@ -173,6 +173,16 @@ if (benchmark && !file) {
           const evidence = profile
             ? await import("/src/biomechanics.ts")
             : undefined;
+          const alignment = profile
+            ? await import("/src/replayAlignment.ts")
+            : undefined;
+          const review = profile
+            ? await import("/src/cueEvidence.ts")
+            : undefined;
+          let cueFrames = 0,
+            nextFrames = 0;
+          let evidenceWindows = 0,
+            phasePairs = 0;
           let trials = [];
           let withMechanics = 0,
             repeated = 0,
@@ -242,7 +252,53 @@ if (benchmark && !file) {
                   trials.at(-1),
                 )?.state;
                 if (metrics?.biomechanics) withMechanics++;
-                if (state === "repeated") repeated++;
+                const prior = trials.at(-2);
+                if (metrics && alignment.evidenceFor(exerciseId, metrics))
+                  evidenceWindows++;
+                if (
+                  coach.compareReps(prior, trials.at(-1)) &&
+                  alignment.reliableClock(prior.metrics) &&
+                  alignment.reliableClock(metrics)
+                ) {
+                  const sample = alignment.matchedSample(
+                    exerciseId,
+                    metrics,
+                    prior.metrics,
+                    coach.firstPhase(exerciseId, metrics),
+                    true,
+                  );
+                  if (sample) {
+                    if (!prior.metrics.replay.frames.includes(sample))
+                      throw new Error("Comparison must use an observed frame");
+                    phasePairs++;
+                  }
+                }
+                // Prove that each displayed snapshot came from the rep it
+                // names. Never export body coordinates from the test page.
+                const last = trials.at(-1);
+                const report = review.cueReview(prior, last);
+                if (report?.next) {
+                  const pair = review.cueFrames(report);
+                  if (pair?.paired) {
+                    if (
+                      report.status === "unavailable" ||
+                      !last.metrics?.replay?.frames.includes(pair.paired)
+                    )
+                      throw new Error("Unexpected follow-up frame");
+                    nextFrames++;
+                  }
+                }
+                if (state === "repeated") {
+                  repeated++;
+                  const proof = review.cueFrames(
+                    review.cueReview(undefined, last),
+                  );
+                  if (proof) {
+                    if (!metrics.replay.frames.includes(proof.observed.frame))
+                      throw new Error("Unexpected cue frame");
+                    cueFrames++;
+                  }
+                }
                 if (state === "improved") improved++;
               }
               if (metrics) {
@@ -281,6 +337,10 @@ if (benchmark && !file) {
                   profile,
                   formScored,
                   withMechanics,
+                  evidenceWindows,
+                  phasePairs,
+                  cueFrames,
+                  nextFrames,
                   repeated,
                   improved,
                   blockedFrames,
@@ -349,6 +409,10 @@ if (benchmark && !file) {
             reps,
             formScored,
             withMechanics,
+            evidenceWindows,
+            phasePairs,
+            cueFrames,
+            nextFrames,
             repeated,
             improved,
           }) => ({
@@ -357,6 +421,10 @@ if (benchmark && !file) {
             reps,
             formScored,
             withMechanics,
+            evidenceWindows,
+            phasePairs,
+            cueFrames,
+            nextFrames,
             repeated,
             improved,
           }),

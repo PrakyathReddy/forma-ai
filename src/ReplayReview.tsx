@@ -1,6 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { Layers2, Pause, Play, ScanLine, StepForward } from "lucide-react";
-import { moves } from "./domain";
+import { moves, htmlLang, type Lang } from "./domain";
+import {
+  cueFrames,
+  reviewAt,
+  pathDetails,
+  type PathReview,
+  type CueReview,
+} from "./cueEvidence";
+import { pathExplanation } from "./pathExplanation";
+import { liftCue } from "./liftCues";
+import { trainerComparison } from "./trainer";
+import { trainerCopy } from "./trainerCopy";
+import { localizedExplanation } from "./cueExplanations";
 import {
   angleLabel,
   markerLabel,
@@ -8,6 +20,13 @@ import {
   lowerFirst,
   links as measuredLinks,
 } from "./movementProfiles";
+import {
+  evidenceFor,
+  phaseBounds,
+  phaseTime,
+  reliableClock,
+  matchedSample,
+} from "./replayAlignment";
 import { anchorJoint } from "./repReplay";
 import type { Trial, RepMetrics } from "./formMetrics";
 import {
@@ -36,28 +55,15 @@ const links = [
   [26, 28],
 ];
 // Use the last actual sample at the playhead. No generated positions, no
-// filling gaps with a predicted skeleton and no stretching time to fit a rep.
+// filling gaps with a predicted skeleton.
 function at(clip: Replay, t: number) {
   return clip.frames.findLast((p) => p.ms <= t) ?? clip.frames[0];
-}
-function focusTime(id: number, metrics: RepMetrics, other?: Replay) {
-  const clip = metrics.replay!;
-  if (!other) return firstPhase(id, metrics);
-  // Start paused where the traces visibly differ, even on reduced motion.
-  const most = clip.frames.reduce(
-    (top, p) => {
-      if (p.ms > other.frames.at(-1)!.ms) return top;
-      const delta = Math.abs(p.degrees - at(other, p.ms).degrees);
-      return delta > top.delta ? { ms: p.ms, delta } : top;
-    },
-    { ms: firstPhase(id, metrics), delta: 4 },
-  );
-  return most.ms;
 }
 function phase(id: number, r: RepMetrics, ms: number) {
   const down = lowerFirst(id);
   const start = firstPhase(id, r);
   if (ms >= duration(r)) return "Finish";
+  if (ms === start) return "Turn";
   if (ms < start)
     return down ? "Lower" : familyOf(id) === "pulldown" ? "Pull" : "Lift";
   if (ms < start + r.holdMs) return "Hold";
@@ -111,12 +117,18 @@ function Pose({
   id,
   frame,
   ghost = false,
+  compact = false,
+  comparisonMark = false,
+  highlight,
 }: {
   clip: Replay;
   project: ReturnType<typeof scene>;
   id: number;
   frame: ReplayFrame;
   ghost?: boolean;
+  compact?: boolean;
+  comparisonMark?: boolean;
+  highlight?: [number, number][];
 }) {
   const joint = clip.joint;
   const active = measuredLinks(id, joint);
@@ -161,15 +173,17 @@ function Pose({
       strokeLinejoin="round"
       strokeLinecap="round"
     >
-      <path
-        d={line}
-        stroke="currentColor"
-        fill="none"
-        strokeDasharray={ghost ? "2 6" : "1 4"}
-        strokeWidth="1.8"
-        opacity=".65"
-      />
-      {!ghost && (
+      {!compact && (
+        <path
+          d={line}
+          stroke="currentColor"
+          fill="none"
+          strokeDasharray={ghost ? "2 6" : "1 4"}
+          strokeWidth="1.8"
+          opacity=".65"
+        />
+      )}
+      {!ghost && !compact && (
         <path
           d={`M${center.x} ${center.y}L${polar(a)} A${radius} ${radius} 0 0 ${turn} ${polar(b)}Z`}
           stroke="currentColor"
@@ -195,6 +209,33 @@ function Pose({
           />
         );
       })}
+      {highlight?.map(
+        ([a, b]) =>
+          points[a] &&
+          points[b] && (
+            <line
+              className={
+                compact
+                  ? "cue-segment"
+                  : comparisonMark
+                    ? "cue-reference"
+                    : "rep-evidence-line"
+              }
+              key={a + "to" + b}
+              x1={points[a].x}
+              y1={points[a].y}
+              x2={points[b].x}
+              y2={points[b].y}
+              stroke={
+                comparisonMark && !ghost
+                  ? "var(--accent)"
+                  : "var(--observation)"
+              }
+              strokeDasharray={ghost ? "5 6" : undefined}
+              strokeWidth={compact ? "9" : "6"}
+            />
+          ),
+      )}
       {Object.entries(points).map(([key, p]) => (
         <circle
           key={key}
@@ -206,7 +247,7 @@ function Pose({
           strokeWidth="1.2"
         />
       ))}
-      {center && !ghost && (
+      {center && !ghost && !compact && (
         <>
           <circle
             cx={center.x}
@@ -232,40 +273,76 @@ function Pose({
 }
 
 function Graph({
-  clip,
-  prior,
+  id,
+  current,
+  previous,
+  aligned,
+  sample,
   limit,
   elapsed,
+  evidence,
 }: {
-  clip: Replay;
-  prior?: Replay;
+  id: number;
+  current: RepMetrics;
+  previous?: RepMetrics;
+  aligned: boolean;
+  sample?: ReplayFrame;
   limit: number;
   elapsed: number;
+  evidence: ReturnType<typeof evidenceFor>;
 }) {
   const x = (ms: number) => 4 + (392 * ms) / limit,
     y = (f: ReplayFrame) => 56 - (f.degrees * 52) / 180;
-  function series(c: Replay, ghost = false) {
-    const f = at(c, elapsed);
+  const [, turn, exit] = phaseBounds(id, current);
+  function series(r: RepMetrics, ghost = false) {
+    const f = ghost
+      ? sample
+      : elapsed <= duration(r)
+        ? at(r.replay!, elapsed)
+        : undefined;
+    const clock = (t: number) =>
+      ghost && aligned ? phaseTime(id, r, current, t) : t;
+    const position = f && clock(f.ms);
+    let path = "",
+      last: number | undefined;
+    const [, a, b] = phaseBounds(id, r);
+    for (const point of r.replay!.frames) {
+      const ms = clock(point.ms);
+      if (ms === undefined) {
+        last = undefined;
+        continue;
+      }
+      // Break the line instead of stretching a missing hold into a plateau.
+      const skip =
+        last === undefined ||
+        (ghost &&
+          aligned &&
+          (a === b) !== (turn === exit) &&
+          last <= a &&
+          point.ms > a);
+      path += (skip ? "M" : "L") + x(ms).toFixed(2) + "," + y(point).toFixed(2);
+      last = point.ms;
+    }
     return (
       <g className={ghost ? "earlier-pose" : "current-pose"}>
-        <polyline
-          points={c.frames
-            .map((p) => x(p.ms).toFixed(2) + "," + y(p).toFixed(2))
-            .join(" ")}
+        <path
+          d={path}
           stroke="currentColor"
           fill="none"
           strokeWidth="2"
           vectorEffect="non-scaling-stroke"
           strokeDasharray={ghost ? "4 4" : undefined}
         />
-        <circle
-          cx={x(f.ms)}
-          cy={y(f)}
-          r="4"
-          stroke="#101310"
-          strokeWidth="1.4"
-          fill="currentColor"
-        />
+        {f && position !== undefined && (
+          <circle
+            cx={x(position)}
+            cy={y(f)}
+            r="4"
+            stroke="#101310"
+            strokeWidth="1.4"
+            fill="currentColor"
+          />
+        )}
       </g>
     );
   }
@@ -281,18 +358,40 @@ function Graph({
         stroke="#f5fff52b"
         strokeDasharray="3 4"
       />
+      {evidence && (
+        <rect
+          className="rep-evidence-window"
+          x={x(evidence.startMs)}
+          y="0"
+          width={x(evidence.endMs) - x(evidence.startMs)}
+          height="60"
+          fill="var(--observation)"
+          fillOpacity=".2"
+        />
+      )}
+      {Array.from(new Set([turn, exit])).map((t) => (
+        <path
+          key={t}
+          d={"M" + x(t) + " 0V60"}
+          stroke="#f5fff550"
+          strokeDasharray="2 4"
+        />
+      ))}
       <path
         d={"M" + x(elapsed) + " 0V60"}
         stroke="#ffffff80"
         strokeWidth="1.4"
       />
-      {prior && series(prior, true)}
-      {series(clip)}
+      {previous && series(previous, true)}
+      {series(current)}
     </svg>
   );
 }
 
 function Player({
+  pathCue,
+  initialMs,
+  guide,
   trial,
   previous,
   illustration,
@@ -300,22 +399,64 @@ function Player({
   trial: Trial;
   previous?: Trial;
   illustration: boolean;
+  guide: boolean;
+  pathCue: boolean;
+  initialMs?: number;
 }) {
   const { id, number } = trial;
   const current = trial.metrics!,
     clip = current.replay!;
-  const change = compareReps(previous, trial);
+  const change = guide
+    ? compareReps(previous, trial)
+    : (trainerComparison(previous, trial) ?? compareReps(previous, trial));
   const [show, toggle] = useState(!!change);
   const prior = change && show ? previous!.metrics!.replay : undefined;
-  const limit = Math.max(
-    duration(current),
-    prior ? duration(previous!.metrics!) : 0,
+  const other = prior ? previous!.metrics : undefined;
+  const [byPhase, setByPhase] = useState(true);
+  const canAlign = !!other && reliableClock(current) && reliableClock(other);
+  const aligned = canAlign && byPhase;
+  const limit =
+    other && !aligned
+      ? Math.max(duration(current), duration(other))
+      : duration(current);
+  const evidence = useMemo(
+    () => (guide || pathCue ? undefined : evidenceFor(id, current)),
+    [id, current, guide, pathCue],
   );
-  const [ms, seek] = useState(() => focusTime(id, current, prior));
+  const [ms, seek] = useState(
+    () => initialMs ?? evidence?.frame.ms ?? firstPhase(id, current),
+  );
   const [playing, play] = useState(false);
   const [speed, setSpeed] = useState(0.5);
   const t = Math.min(ms, limit);
   const frame = at(clip, t);
+  const active =
+    evidence &&
+    t >= evidence.startMs &&
+    t <= evidence.endMs &&
+    frame.ms >= evidence.startMs;
+  const paired = other && matchedSample(id, current, other, t, aligned);
+  const priorEvidence = useMemo(
+    () =>
+      aligned && change?.mechanics?.state === "improved" && other
+        ? evidenceFor(id, other)
+        : undefined,
+    [change?.mechanics?.state, aligned, id, other],
+  );
+  const matchedCue =
+    priorEvidence &&
+    paired &&
+    paired.ms >= priorEvidence.startMs &&
+    paired.ms <= priorEvidence.endMs &&
+    priorEvidence.segments.every(([a, b]) => frame.points[a] && frame.points[b])
+      ? priorEvidence.segments
+      : undefined;
+  const missingHold =
+    aligned &&
+    other &&
+    !other.holdMs &&
+    t > firstPhase(id, current) &&
+    t < firstPhase(id, current) + current.holdMs;
   const project = useMemo(
     () => scene(id, clip, prior, !illustration),
     [id, clip, prior, illustration],
@@ -355,6 +496,28 @@ function Player({
   const joint = angleLabel(id);
   return (
     <>
+      {canAlign && (
+        <div role="group" aria-label="Compare reps by" className="rep-clock">
+          <button
+            aria-pressed={aligned}
+            onClick={() => {
+              stop(Math.min(t, duration(current)));
+              setByPhase(true);
+            }}
+          >
+            Match phases
+          </button>
+          <button
+            aria-pressed={!aligned}
+            onClick={() => {
+              stop(t);
+              setByPhase(false);
+            }}
+          >
+            Elapsed time
+          </button>
+        </div>
+      )}
       <div className="rep-stage">
         <svg
           viewBox="0 0 394 238"
@@ -365,34 +528,71 @@ function Player({
             " movement, rep " +
             number +
             ", " +
-            frame.degrees +
-            " degrees. " +
-            (prior ? "Dashed outline shows the previous rep." : "")
+            (t <= duration(current)
+              ? frame.degrees + " degrees. "
+              : "finished. ") +
+            (paired
+              ? "Dashed outline shows the previous rep at " +
+                timeLabel(paired.ms) +
+                "."
+              : "") +
+            (active
+              ? " Highlight shows " + evidence.label + "."
+              : matchedCue
+                ? " Amber marks the earlier cue and lime shows the same joints on this rep."
+                : "")
           }
         >
-          {prior && (
+          {prior && paired && (
             <Pose
               id={id}
               clip={prior}
-              frame={at(prior, t)}
+              frame={paired}
               project={project}
               ghost
+              highlight={matchedCue}
+              comparisonMark
             />
           )}
-          <Pose id={id} clip={clip} frame={frame} project={project} />
+          {t <= duration(current) && (
+            <Pose
+              id={id}
+              clip={clip}
+              frame={frame}
+              project={project}
+              highlight={active ? evidence.segments : matchedCue}
+              comparisonMark={!active && !!matchedCue}
+            />
+          )}
         </svg>
         <div className="rep-current">
           <span>
             Rep {number} · {phase(id, current, t)}
           </span>
-          <b>{frame.degrees}°</b>
-          <small>{joint}</small>
+          <b>{t <= duration(current) ? frame.degrees + "°" : "—"}</b>
+          <small>
+            {joint} · {timeLabel(frame.ms)}
+          </small>
         </div>
         {prior && (
           <div className="rep-prior">
             <span>Rep {previous!.number}</span>
-            <b>{at(prior, t).degrees}°</b>
-            <small>{phase(id, previous!.metrics!, t)}</small>
+            {paired ? (
+              <>
+                <b>{paired.degrees}°</b>
+                <small>
+                  {phase(id, other!, paired.ms)} · {timeLabel(paired.ms)}
+                </small>
+              </>
+            ) : (
+              <small>
+                {missingHold
+                  ? "No hold recorded"
+                  : t > duration(other!) && !aligned
+                    ? "Finished"
+                    : "No matching frame"}
+              </small>
+            )}
           </div>
         )}
         <div className="rep-cursor">
@@ -400,10 +600,24 @@ function Player({
         </div>
       </div>
       <div className="rep-graph">
-        <Graph clip={clip} prior={prior} limit={limit} elapsed={t} />
+        <Graph
+          id={id}
+          current={current}
+          previous={other}
+          aligned={aligned}
+          sample={paired}
+          limit={limit}
+          elapsed={t}
+          evidence={evidence}
+        />
         <input
           aria-label="Replay time"
-          aria-valuetext={timeLabel(t) + ", " + frame.degrees + " degrees"}
+          aria-valuetext={
+            timeLabel(t) +
+            (t <= duration(current)
+              ? ", " + frame.degrees + " degrees"
+              : ", selected rep finished")
+          }
           type="range"
           min={0}
           max={limit}
@@ -464,6 +678,30 @@ function Player({
           </button>
         )}
       </div>
+      {evidence && (
+        <button
+          className="rep-evidence"
+          data-active={!!active}
+          onClick={() => stop(evidence.frame.ms)}
+          aria-label={
+            "Show " + evidence.label + " at " + timeLabel(evidence.frame.ms)
+          }
+        >
+          <span>
+            <b>
+              {evidence.label} · {evidence.degrees}°
+            </b>
+            <small>
+              Sustained from {timeLabel(evidence.startMs)} to{" "}
+              {timeLabel(evidence.endMs)}
+            </small>
+          </span>
+          <strong>
+            <ScanLine size={15} />
+            Show
+          </strong>
+        </button>
+      )}
       {change && show ? (
         <div className="rep-compare">
           <b>{change.label}</b>
@@ -479,7 +717,9 @@ function Player({
       )}
       <div className="rep-caption">
         {prior
-          ? "Drag the graph. Dashed lines show the previous rep at the same elapsed time."
+          ? aligned
+            ? "Dashed lines match progress through each phase. Times show the original frames."
+            : "Dashed lines show the previous rep at the same elapsed time."
           : previous && !change
             ? "Single rep. The previous rep or camera view couldn’t be matched."
             : "Drag the graph to inspect the motion."}{" "}
@@ -490,21 +730,178 @@ function Player({
   );
 }
 
+// A cue identifies a sustained interval on an actual camera rep. Use one
+// shared projection for the two small views and no interpolated joints.
+export function CuePanel({
+  review,
+  lang,
+  voice = false,
+  selected,
+  inspect,
+}: {
+  review: CueReview;
+  lang: Lang;
+  voice?: boolean;
+  selected?: Trial;
+  inspect?: (trial: Trial, time: number) => void;
+}) {
+  const { cue, next, status, key } = review;
+  const frames = useMemo(() => cueFrames(review), [review]);
+  const { observed, paired } = frames ?? {};
+  const original = cue.metrics!;
+  const metric = original.biomechanics!;
+  const project = useMemo(
+    () =>
+      voice && observed
+        ? scene(
+            cue.id,
+            original.replay!,
+            paired ? next?.metrics?.replay : undefined,
+            true,
+          )
+        : undefined,
+    [voice, cue, next, observed, paired, original],
+  );
+  const result =
+    status === "improved"
+      ? "Improved"
+      : status === "unavailable"
+        ? "Can't compare"
+        : status === "inconclusive"
+          ? "No clear improvement"
+          : "Next rep pending";
+  function moment(trial: Trial, frame?: ReplayFrame) {
+    const first = trial === cue;
+    const label = (first ? "Cue" : "Next") + " · Rep " + trial.number;
+    const value = trial.metrics!.biomechanics!.degrees;
+    const body = (
+      <>
+        <span>{label}</span>
+        <strong>{value}°</strong>
+        {voice && project && frame && observed && (
+          <svg
+            viewBox="0 0 394 238"
+            aria-label={label + ", " + timeLabel(frame.ms)}
+            role="img"
+          >
+            <Pose
+              id={cue.id}
+              clip={trial.metrics!.replay!}
+              frame={frame}
+              project={project}
+              highlight={observed.segments}
+              compact
+            />
+          </svg>
+        )}
+        <small>
+          {frame
+            ? phase(cue.id, trial.metrics!, frame.ms) +
+              " · " +
+              timeLabel(frame.ms)
+            : first
+              ? "No clear frame"
+              : "No phase match"}
+        </small>
+      </>
+    );
+    return inspect && frame ? (
+      <button
+        className="cue-moment"
+        data-first={first}
+        aria-pressed={trial === selected}
+        aria-label={"Inspect " + label + " at " + timeLabel(frame.ms)}
+        onClick={() => inspect(trial, frame.ms)}
+      >
+        {body}
+      </button>
+    ) : (
+      <div className="cue-moment" data-first={first}>
+        {body}
+      </div>
+    );
+  }
+  const two = next && status !== "unavailable";
+  return (
+    <section
+      className={"cue-panel" + (voice ? " voice-replay replay-review" : "")}
+      aria-label="Coaching evidence"
+      data-outcome={status}
+    >
+      <div className="cue-title">
+        <b>{metric.label}</b>
+        <span>{result}</span>
+      </div>
+      <div className="cue-pair">
+        {moment(cue, observed?.frame)}
+        {two && moment(next, paired)}
+      </div>
+      <div className="cue-source">
+        {status === "unavailable"
+          ? "The next rep or camera view couldn’t be matched."
+          : !observed
+            ? "The measurement is available, but no clear frame supports a highlight."
+            : "Reps " +
+              (cue.number - 1) +
+              " and " +
+              cue.number +
+              " triggered the cue. Rep " +
+              cue.number +
+              " held the change from " +
+              timeLabel(observed.startMs) +
+              " to " +
+              timeLabel(observed.endMs) +
+              "."}
+        {paired && " Frames match by phase."}
+      </div>
+      {!voice && (
+        <details className="cue-why">
+          <summary>Why this cue?</summary>
+          <strong lang={htmlLang(lang)}>“{trainerCopy(lang).fix[key]}”</strong>
+          <p lang={htmlLang(lang)}>{localizedExplanation(lang, key, "why")}</p>
+          {status === "improved" && (
+            <b lang={htmlLang(lang)}>{trainerCopy(lang).better[key]}</b>
+          )}
+        </details>
+      )}
+    </section>
+  );
+}
+
 export function ReplayReview({
   attempts,
   illustration = false,
+  cueDemo = false,
+  lang = "en-IN",
 }: {
   attempts: Trial[];
   illustration?: boolean;
+  cueDemo?: boolean;
+  lang?: Lang;
 }) {
   const available = attempts.flatMap((t, i) => (t.metrics?.replay ? [i] : []));
-  const [selected, setSelected] = useState<number>();
+  const [selected, setSelected] = useState<{
+    index: number;
+    ms?: number;
+    nonce: number;
+    pinned?: number;
+  }>();
+  const pick = (index: number, ms?: number, pinned?: number) =>
+    setSelected((old) => ({ index, ms, pinned, nonce: (old?.nonce ?? 0) + 1 }));
   if (!available.length) return null;
   const index =
-    selected !== undefined && available.includes(selected)
-      ? selected
+    selected !== undefined && available.includes(selected.index)
+      ? selected.index
       : available.at(-1)!;
   const trial = attempts[index];
+  const guide = illustration && !cueDemo;
+  const review = guide
+    ? undefined
+    : reviewAt(attempts, index, selected?.pinned);
+  const path = review && "path" in review ? review : undefined;
+  const frames = review && "key" in review ? cueFrames(review) : undefined;
+  const start =
+    review && (trial === review.cue ? frames?.observed.frame : frames?.paired);
   return (
     <section
       className="replay-review"
@@ -513,13 +910,17 @@ export function ReplayReview({
       <div className="rep-head">
         <b>
           <ScanLine size={16} />
-          {illustration ? "Illustration" : "Rep replay"}
+          {cueDemo
+            ? "Cue preview"
+            : illustration
+              ? "Illustration"
+              : "Rep replay"}
         </b>
         {!illustration && available.length > 1 ? (
           <select
             aria-label="Rep to replay"
             value={index}
-            onChange={(e) => setSelected(Number(e.target.value))}
+            onChange={(e) => pick(Number(e.target.value))}
           >
             {available.map((i) => (
               <option key={i} value={i}>
@@ -530,17 +931,171 @@ export function ReplayReview({
         ) : (
           <span>
             {illustration
-              ? "No camera"
+              ? cueDemo
+                ? "Simulated · No camera"
+                : "No camera"
               : "Set " + trial.set + " · Rep " + trial.number}
           </span>
         )}
       </div>
+      {path && (
+        <section
+          className="cue-panel"
+          aria-label="Coaching evidence"
+          data-outcome={path.status}
+        >
+          <div className="cue-title">
+            <b>
+              Rep {path.cue.number} · {pathDetails(path).label}
+            </b>
+            {path.change && (
+              <span>
+                {path.change.label} · {path.change.before} → {path.change.after}
+              </span>
+            )}
+          </div>
+          <details className="cue-why">
+            <summary>Why this cue?</summary>
+            <p lang={htmlLang(lang)}>{pathExplanation(lang, path.path)}</p>
+            <strong lang={htmlLang(lang)}>{liftCue(lang, path.path)}</strong>
+          </details>
+          {path.status === "unavailable" && (
+            <div className="cue-source">
+              The next rep or camera view couldn’t be matched.
+            </div>
+          )}
+          <button
+            className="link"
+            onClick={() =>
+              pick(
+                attempts.indexOf(path.cue),
+                pathDetails(path).from,
+                attempts.indexOf(path.cue),
+              )
+            }
+          >
+            Show cue on rep {path.cue.number}
+          </button>
+        </section>
+      )}
+      {review && "key" in review && (
+        <CuePanel
+          lang={lang}
+          review={review}
+          selected={trial}
+          inspect={(row, ms) =>
+            pick(attempts.indexOf(row), ms, attempts.indexOf(review.cue))
+          }
+        />
+      )}
       <Player
-        key={index + ":" + trial.id}
+        key={index + ":" + trial.id + ":" + selected?.nonce}
+        pathCue={path?.cue === trial}
+        initialMs={
+          selected?.index === index && selected.ms !== undefined
+            ? selected.ms
+            : start?.ms
+        }
+        guide={guide}
         previous={attempts[index - 1]}
         trial={trial}
         illustration={illustration}
       />
+    </section>
+  );
+}
+
+// Voice check-ins show only the current set's latest eligible camera rep.
+// Play once, then hold on its measured interval or turn. The spoken reply
+// and listening window retain their own deadline and cancellation rules.
+export function SpokenReplay({
+  trial,
+  path,
+}: {
+  trial: Trial;
+  path?: PathReview;
+}) {
+  const { id, number } = trial;
+  const metrics = trial.metrics!,
+    clip = metrics.replay!;
+  const evidence = useMemo(
+    () => (path ? undefined : evidenceFor(id, metrics)),
+    [id, metrics, path],
+  );
+  const span = path && pathDetails(path);
+  const focus = span
+    ? Math.round((span.from + span.to) / 2)
+    : (evidence?.frame.ms ?? firstPhase(id, metrics));
+  const [time, seek] = useState(focus);
+  const project = useMemo(() => scene(id, clip, undefined, true), [id, clip]);
+  useEffect(() => {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (reduced.matches || document.hidden) return;
+    let handle = 0;
+    const start = performance.now();
+    function advance(now: number) {
+      if (
+        document.hidden ||
+        reduced.matches ||
+        now - start >= duration(metrics)
+      ) {
+        seek(focus);
+        return;
+      }
+      seek(Math.round(now - start));
+      handle = window.requestAnimationFrame(advance);
+    }
+    handle = window.requestAnimationFrame(advance);
+    return () => cancelAnimationFrame(handle);
+  }, [focus, metrics]);
+  const frame = at(clip, time);
+  const active =
+    evidence && frame.ms >= evidence.startMs && frame.ms <= evidence.endMs;
+  return (
+    <section
+      className="replay-review voice-replay"
+      aria-label={path ? "Cue replay" : "Last rep replay"}
+    >
+      <div className="rep-stage">
+        <svg
+          viewBox="0 0 394 238"
+          className="rep-vector"
+          role="img"
+          aria-label={
+            moves[id].name + " · Rep " + number + " · On-device replay"
+          }
+        >
+          <Pose
+            id={id}
+            clip={clip}
+            frame={frame}
+            project={project}
+            highlight={active ? evidence.segments : undefined}
+          />
+        </svg>
+        <div className="rep-current">
+          <span>Rep {number}</span>
+          <b>{frame.degrees}°</b>
+          <small>{angleLabel(id)}</small>
+        </div>
+        <div className="rep-cursor">{timeLabel(frame.ms)}</div>
+      </div>
+      {span && (
+        <div className="voice-observation">
+          {span.label}
+          {path?.change && (
+            <div>
+              {path.change.label} · Rep {number} → {path.next?.number} ·{" "}
+              {path.change.before} → {path.change.after}
+            </div>
+          )}
+        </div>
+      )}
+      {evidence && (
+        <div className="voice-observation">
+          {evidence.label} · {evidence.degrees}° sustained
+        </div>
+      )}
     </section>
   );
 }

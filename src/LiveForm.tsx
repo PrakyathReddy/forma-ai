@@ -13,9 +13,12 @@ import {
   type Trial,
   type RepMetrics,
 } from "./formMetrics";
+import type { CueStatus } from "./cueEvidence";
+import { evidencePrompts } from "./evidenceVoice";
 import { guidance, trainerComparison } from "./trainer";
 import { type Comparison, timeLabel as seconds } from "./repInsights";
 import { arcOf } from "./repMatch";
+import { measurementNotes } from "./measurementNotes";
 import { ReplayReview } from "./ReplayReview";
 import "./liveForm.css";
 
@@ -188,6 +191,8 @@ export function LiveForm({
   trial,
   scaleStatus,
   comparison,
+  cueStatus,
+  voiceQuestions,
   lang,
 }: {
   id: number;
@@ -195,6 +200,8 @@ export function LiveForm({
   trial?: Trial;
   scaleStatus: "off" | "ok" | "uncertain" | "moved";
   comparison?: Comparison;
+  cueStatus?: CueStatus;
+  voiceQuestions?: boolean;
   lang: Lang;
 }) {
   const r = trial?.metrics;
@@ -267,6 +274,28 @@ export function LiveForm({
           "Travel in cm needs height calibration before the set."
         )}
       </div>
+      {plot &&
+        trial &&
+        cueStatus &&
+        (cueStatus === "unavailable" ? (
+          <div className="scale-status">
+            Couldn't compare this rep with the cue. Keep the same camera view
+            and range.
+          </div>
+        ) : (
+          voiceQuestions && (
+            <div className="cue-prompt">
+              Hold up a V, then ask{" "}
+              <b lang={htmlLang(lang)}>
+                “
+                {cueStatus === "pending"
+                  ? evidencePrompts(lang).why
+                  : evidencePrompts(lang).progress}
+                ”
+              </b>
+            </div>
+          )
+        ))}
       {plot && (scaleStatus === "moved" || scaleStatus === "uncertain") && (
         <div className="scale-status" role="status">
           {scaleStatus === "moved"
@@ -389,7 +418,7 @@ export function FormReport({
         </p>
       </div>
       {r && <RepAnalysis trial={trial} />}
-      <ReplayReview attempts={attempts} />
+      <ReplayReview attempts={attempts} lang={lang} />
       <div className="meter-caption">
         <b>Camera reps reviewed</b>
         <small>
@@ -399,30 +428,28 @@ export function FormReport({
       <div className="form-table">
         {attempts.map((t, i) => (
           <details key={i}>
-            <summary>
+            <summary
+              aria-label={`${moves[t.id].name}, set ${t.set}, rep ${t.number}, ${t.metrics ? "path score " + t.metrics.score + " out of 100" : "unscored"}. Measurement details`}
+            >
               <span>
                 {moves[t.id].name} · {t.set}.{t.number}
               </span>
               <b>{t.metrics ? t.metrics.score + " / 100" : "Unscored"}</b>
             </summary>
-            {t.metrics ? (
+            {t.metrics && (
               <>
                 <Breakdown id={t.id} r={t.metrics} />
                 <RepAnalysis trial={t} />
-                <p>
-                  {jointName(t.id)} · {t.metrics.start}° → {t.metrics.turn}° →{" "}
-                  {t.metrics.finish}° · Path {t.metrics.path}°
-                  {t.metrics.drift !== undefined
-                    ? " · Drift " + t.metrics.drift + "°"
-                    : ""}
-                </p>
               </>
-            ) : (
-              <p>
-                The camera lost a joint or couldn’t separate the phases. Only
-                the rep count is included.
-              </p>
             )}
+            <dl className="measurement-notes" aria-label="Measurement details">
+              {measurementNotes(t).map(([label, detail], index) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{index === 0 ? <p>{detail}</p> : detail}</dd>
+                </div>
+              ))}
+            </dl>
           </details>
         ))}
       </div>

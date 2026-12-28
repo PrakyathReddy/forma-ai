@@ -47,7 +47,7 @@ import { Account } from "./Account";
 import { useAccount } from "./auth";
 import { syncEnabled, useWorkoutSync } from "./useWorkoutSync";
 import { measuresForm } from "./formMetrics";
-import { repExample } from "./repExample";
+import { repExample, cueExample } from "./repExample";
 import { ReplayReview } from "./ReplayReview";
 import { HandPractice } from "./HandPractice";
 import {
@@ -423,18 +423,28 @@ function FormSetup({
   start,
   voice,
   exampleOpen,
+  cueOpen,
+  lang,
 }: {
   start: (plan: Plan) => void;
   voice: boolean;
   exampleOpen: boolean;
+  cueOpen: boolean;
+  lang: Lang;
 }) {
-  const [id, select] = useState(6);
+  const [id, select] = useState(cueOpen ? 1 : 6);
   const [reps, set] = useState(8);
-  const [demo, showDemo] = useState(exampleOpen);
+  const [demo, showDemo] = useState(exampleOpen || cueOpen);
+  const [explain, setExplain] = useState(cueOpen);
   const demoAvailable = hasStudy3D(id);
   const example = useMemo(
-    () => (demo && demoAvailable ? repExample(id) : []),
-    [demo, demoAvailable, id],
+    () =>
+      demo && demoAvailable
+        ? explain && id === 1
+          ? cueExample()
+          : repExample(id)
+        : [],
+    [demo, demoAvailable, explain, id],
   );
   const move = moves[id];
   return (
@@ -451,6 +461,7 @@ function FormSetup({
           onChange={(e) => {
             const next = Number(e.target.value);
             if (!hasStudy3D(next)) showDemo(false);
+            setExplain(false);
             select(next);
           }}
         >
@@ -466,7 +477,13 @@ function FormSetup({
         </select>
       </label>
       {demo ? (
-        <ReplayReview key={id} attempts={example} illustration />
+        <ReplayReview
+          key={id + ":" + explain}
+          attempts={example}
+          illustration
+          cueDemo={explain}
+          lang={lang}
+        />
       ) : (
         <MovementGuide key={id} id={id} />
       )}
@@ -478,6 +495,12 @@ function FormSetup({
         >
           <Layers size={16} />
           {demo ? "Back to exercise guide" : "Compare two example reps"}
+        </button>
+      )}
+      {demo && id === 1 && (
+        <button className="rep-preview" onClick={() => setExplain(!explain)}>
+          <ScanLine size={15} />
+          {explain ? "Compare two example reps" : "Explore a coaching cue"}
         </button>
       )}
       {!demo && (
@@ -590,6 +613,7 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
       | "replace"
       | "form"
       | "replay"
+      | "cue"
       | null
     >(null),
     [sessionSound, setSessionSound] = useState<boolean | null>(null),
@@ -815,8 +839,11 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
       url.searchParams.delete("demo");
       url.searchParams.delete("view");
       window.history.replaceState(window.history.state, "", url);
-    } else if (!running && url.searchParams.get("demo") === "replay") {
-      show("replay");
+    } else if (
+      !running &&
+      ["replay", "cue"].includes(url.searchParams.get("demo") ?? "")
+    ) {
+      show(url.searchParams.get("demo") === "cue" ? "cue" : "replay");
       url.searchParams.delete("demo");
       window.history.replaceState(window.history.state, "", url);
     }
@@ -825,7 +852,7 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
     changeView(spatial && hasStudy3D(id));
     show(id);
   }
-  const formOpen = modal === "form" || modal === "replay";
+  const formOpen = modal === "form" || modal === "replay" || modal === "cue";
   const sound = session
     ? (sessionSound ??
       (session.restored || session.initial.limits.quiet ? false : voice))
@@ -1653,6 +1680,8 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
           {formOpen && (
             <FormSetup
               exampleOpen={modal === "replay"}
+              cueOpen={modal === "cue"}
+              lang={lang}
               voice={voice}
               start={(p) => start(undefined, false, p)}
             />

@@ -137,7 +137,12 @@ test("Voice Agent signs a fresh anonymous ticket server-side, rejects untrusted 
 
 test("voice conversation hands measured questions and adjustments to the local coach, never treating yes as permission to resume", () => {
   for (const text of [
+    "Show me my last rep.",
+    "ఆ రెప్ చూపించు",
     "Why did you say that?",
+    "ఈసారి better గా ఉందా?",
+    "Did I fix it?",
+    "इस बार better था?",
     "How was that rep?",
     "How many left?",
     "I have just 90 seconds",

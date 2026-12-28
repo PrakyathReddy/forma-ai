@@ -26,6 +26,24 @@ The first 50 strength exercises cover eight families with measurable motion from
 
 Angles and secondary observations are projections in the camera image. Movement toward the lens can shorten a segment even when the pose model reports high confidence. Measured holds are visible pauses. A phone cannot establish muscle tension, force, injury risk, or an ideal posture. Neither score establishes safe technique.
 
+## See what triggered a measurement
+
+[Try two illustrated push-ups](https://forma.beyondmatter.ai/?demo=replay) and select **Push-ups**. **Match phases** puts both reps at the same relative point within each lowering, hold and lifting phase. **Elapsed time** shows the pacing difference. Each label keeps its original sample time. The dashed line represents the other rep. The [alignment code](../src/replayAlignment.ts) selects actual frames within 90 ms of the target, skips unavailable holds, and never invents a joint or angle. It runs after the usual same-view and consecutive-rep checks. Phase matching helps inspect the path when the two reps differ in speed. It cannot establish ideal technique.
+
+On a camera rep, the amber interval marks a sustained observation supported for at least 125 ms across at least three full-rate frames. Choose **Show** to jump to a retained frame near its middle. The amber segments identify the body line or joint used in that calculation. The number on the graph remains the primary joint angle. The amber value describes the sustained observation, which may be smaller than the threshold for a spoken cue. Ambiguous direction, missing segments or a missing interval suppress the highlight.
+
+During a spoken check-in, “Show me that rep” asks for the latest eligible camera rep in the current set. A live agent hands the request back to Forma. The browser plays it once and returns to the measured moment, or the turn when no highlight is available. Reduced motion opens a still frame. The workout stays paused. No camera frame or joint positions go to the voice service. A lost view, manual count, missing measurement or exercise change can make a replay unavailable. Detailed report rows show the observed angles, time source, height-based estimates and score inputs.
+
+### Ask why and check the next rep
+
+When a repeated movement triggers a cue, [Forma links the explanation](../src/cueEvidence.ts) to the rep that confirmed it. Ask “Why did you say that?” to see the measured interval. Ask “Was that better?” after the next rep to compare both frames at the same phase. A 0° result can still have a corresponding frame even though there was no second peak. The values describe the sustained changes across the two reps. A single pictured frame can differ from that value. If a hold or landmark has no match, the panel leaves out the affected frame. Selecting a rep in the review opens its own comparison. Inspecting the next frame keeps the original pair selected.
+
+A timing cue describes the relevant phase. A return cue compares the start and finish. For extra motion and drift, the replay shows the entire path because no single frame establishes the difference. Questions and follow-ups use the selected coaching language. The [local vocabulary](../src/evidenceVoice.ts) covers all eleven languages, including common Telugu-English and Hindi-English questions. Recognition still depends on the transcription.
+
+A conversation pauses the counter and resets partial reps and the three-rep reference. For the five measured lifts, a [separate camera check](../src/checkInView.ts) can preserve the cue for one follow-up. It checks the torso, the planted ankle where needed, and both shoulders and hips for the press. It allows a hand to move for a gesture. A missing anchor, changed view, frame gap of 250 ms or more, or over 60 seconds since the rep breaks the link. Resume requires a fresh neutral position. The next full rep must still pass the same side, exercise, set, framing and range checks. A missed check produces no progress verdict.
+
+The [camera-free preview](https://forma.beyondmatter.ai/?demo=cue) uses [illustrated push-ups](../src/repExample.ts) through the actual counting and measurement pipeline. The [browser tests](../tests/trainer-browser.mjs) include a follow-up with a stable view and one with an interruption during the conversation. They substitute pose landmarks and speech responses. Real recordings and their limits are documented in the [benchmark](benchmark.md#replay-and-evidence-checks).
+
 ## Read the two scores
 
 **Path score** measures control along a single observed path. Forma doubles the smaller angular change out or back, divides by the total angular path plus applicable drift and multiplies by 100. It filters small reversals under 3°. Curl swing and torso movement in rows and pulldowns contribute to drift. The other secondary observations are descriptive. See [path measurement](../src/formMetrics.ts) and [observations](../src/observations.ts).

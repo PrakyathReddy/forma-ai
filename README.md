@@ -6,7 +6,7 @@ Forma sees how you move, listens to how you feel, and adapts to your goals. Powe
 
 Built from scratch for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon), **Hit the Gym** track.
 
-[Open Forma AI](https://forma.beyondmatter.ai/) · [Watch the one-minute coaching demo](https://cdn.jsdelivr.net/gh/PrakyathReddy/forma-ai@main/docs/forma-day-4.mp4) · [Try the three-rep hand test](https://forma.beyondmatter.ai/?test=hand) · [Test results](docs/validation.md)
+[Open Forma AI](https://forma.beyondmatter.ai/) · [Inspect a simulated cue](https://forma.beyondmatter.ai/?demo=cue) · [Sarvam integrations](#how-the-coach-works) · [Watch the one-minute coaching demo](https://cdn.jsdelivr.net/gh/PrakyathReddy/forma-ai@main/docs/forma-day-4.mp4) · [Try the three-rep hand test](https://forma.beyondmatter.ai/?test=hand) · [Test results](docs/validation.md)
 
 **“How was that rep?”** In the [Day 4 demo](docs/forma-day-4.mp4), Forma measures the same 24° body-line shift on two push-ups and gives one cue. The third rep shows 0° of shift. Forma acknowledges the change, answers two questions and resumes with all three reps saved. This edited app recording uses simulated movement, gestures and microphone transcripts. Sarvam Bulbul voices the coach. [How we made the demo](docs/visuals.md#day-4-coaching-demo).
 
@@ -16,7 +16,7 @@ Built from scratch for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/yea
 
 Choose **Settings → Live conversation** and **Log sets by voice** for this visit. Leave voice guidance on. Use **Start hands-free workout** once. You can use either option independently.
 
-1. During a set, hold up a V and release it. Counting pauses. When the live mic indicator appears, you can interrupt the coach. Ask “How was that rep?” When Forma has observed a pattern, ask “Why does that matter?” or “How do I change it?” Say “resume” to continue. Questions that need movement evidence return to short check-ins, so wait for **Listening** after the reply.
+1. During a set, hold up a V and release it. Counting pauses. When the live mic indicator appears, you can interrupt the coach. Ask “How was that rep?” When Forma has observed a pattern, ask “Why does that matter?” or “How do I change it?” Ask “Show me that rep” or “ఆ రెప్ చూపించు” for an on-device replay. Say “resume” to continue. Questions that need movement evidence return to short check-ins, so wait for **Listening** after the reply.
 2. After completing the workout, try “Twelve and a half kilos, effort eight.” Confirm the readback with “yes” or correct both values. Say “bodyweight, effort six” for an unweighted set. Silence or a stop leaves unconfirmed entries untouched.
 3. To prepare a workout without a camera, try **Workout plan → Import plan** with a single-page workout sheet. Use **Prepare setup** to compare view or equipment changes. Both actions show the proposed routine for your approval.
 4. Open the exercise guide for a bodyweight squat, push-up, standing curl, barbell Romanian deadlift or barbell overhead press. **Listen to guide** plays the narration in English, Telugu or Hindi alongside the movement animation.
@@ -65,6 +65,10 @@ To try this locally without recording a workout, use the [exercise library](http
 
 ## Live form coach
 
+**See why Forma gave a cue.** Open the [coaching preview](https://forma.beyondmatter.ai/?demo=cue) or choose **Live form coach → Push-ups → Compare two example reps → Explore a coaching cue**. The preview runs three illustrated reps through the tracker without using the camera, microphone or history. Choose **Cue · Rep 2** to inspect the amber highlight. **Next · Rep 3** shows the same phase on the next rep. Open **Why this cue?** for the instruction and the movement behind it.
+
+**Try it hands-free.** After a correction, hold up a V, release it and ask “Why did you say that?” when **Listening** appears. Say “resume”, complete one more rep, then ask “Was that better?” or “ఈసారి better గా ఉందా?” Forma checks the same measurement again. If the view changes, it can still count a rep while withholding the comparison. The [movement guide](docs/movement-engine.md#see-what-triggered-a-measurement) covers the evidence and limits.
+
 **Ask about the last rep.** In a hands-free set of bodyweight squats, push-ups, standing biceps curls, barbell Romanian deadlifts or barbell overhead presses, hold up a V, release it and wait for **Listening**. Ask “How was that rep?” or “How many left?” You can ask a follow-up in the next reply window. Say “yes” to the spoken choice, “pause” to stay paused or “stop” to finish. If a change or rest was pending, listen for that choice again before agreeing.
 
 The [five movement checks](docs/movement-engine.md#five-live-coaching-checks) look for a repeated pattern in comparable camera reps. Forma can give one cue, acknowledge an observed improvement on the next rep and go quiet. A rep can count without a reliable measurement. Keep the shoulder visible for squats, include the near hip and ankle for push-ups, and keep both elbows and hands in the frame for presses.
@@ -75,7 +79,7 @@ The [five movement checks](docs/movement-engine.md#five-live-coaching-checks) lo
 2. Optional **Calibrate height** enables estimated vertical joint travel. Enter height in centimetres. Stand at the exercise position and align the crown of your head and the floor with the two lines for two seconds. Keep the camera, zoom and distance fixed. Skip calibration if you cannot maintain that setup. The camera cannot locate the crown precisely or verify distance.
 3. Turn voice cues on. Choose **Begin set** for spoken guidance with the mic off or **Start hands-free** to answer prompts by voice. The plot covers the last six seconds. Lift, hold and lower timings appear after each clear rep. The hold is a visible pause at the turn. A camera cannot measure muscle tension.
 4. In hands-free mode listen for one tick on a count, two ticks when a comparable rep addresses a cue that finished playing, or a lower tick when the count lacks a reliable score. A lost view discards a partial rep. If the camera distance changes, the app withholds estimated travel.
-5. Pause, rest or finish to replay up to eight recent scored reps. The earlier rep is dashed blue and the selected rep is solid lime. The two start together and preserve their original timings. Only consecutive reps from compatible views can be compared. At completion, open individual rows for the phase times, angles, travel and path score.
+5. Pause, rest or finish to replay up to eight recent scored reps. The earlier rep is dashed blue and the selected rep is solid lime. Choose **Match phases** to align each direction and hold, or **Elapsed time** to compare actual pacing. Select **Show** on a highlighted measurement to see the recorded moment and the joints involved. Only consecutive reps from compatible views can be compared. At completion, open individual rows for the phase times, angles, travel and path score.
 
 | Exercise | Angle | Projected travel | Extra movement in score |
 | --- | --- | --- | --- |
@@ -195,11 +199,11 @@ For local development, two independent browser profiles on [localhost](http://lo
 
 | Capability | Implementation |
 | --- | --- |
-| Cue follow-ups | [Token Factory](https://docs.sarvam.ai/api/token-factory/models/gemma-4-31b) uses Gemma 4 to recognize the question. [Forma selects the explanation locally](src/cueQuestion.ts) from the latest eligible camera observation. |
+| Cue follow-ups | Forma recognizes [direct questions](src/evidenceVoice.ts) locally. For a follow-up like “Why does that matter?”, [Token Factory with Gemma 4](explain.mjs) classifies the question. [Forma selects the explanation](src/cueEvidence.ts) from the measured rep on the device. |
 | Post-workout set logging | [Dictate](dictate.mjs) extracts explicit total kg and effort into structured fields. An independent spoken confirmation commits the values. |
-| Interruptible pauses | [Voice Agents](src/VoiceAgentStream.ts) uses a signed web session for an opt-in conversation. Gesture stops remain local. |
+| Interruptible pauses | [Voice Agents](src/VoiceAgentStream.ts) uses a [server-signed session](voice-agent.mjs) for an opt-in conversation. Gesture stops remain local. |
 | Import | [Document AI](document.mjs) extracts an exercise table from a JPEG, PNG or simple PDF into an editable preview. |
-| Narrated guides | [Content Studio dubbing](scripts/dub-guides.mjs) produces Telugu and Hindi speech and captions from English guides using a preset voice. |
+| Narrated guides | [Content Studio dubbing](scripts/dub-guides.mjs) produces Telugu and Hindi speech and captions from English guides using a preset voice. [Guide playback](src/GuideAudio.tsx) uses the [prepared clips](public/coaching). |
 | Session preparation | [Cowork managed agent](cowork.mjs) suggests a setup order. Forma checks every exercise ID and keeps the original weights, rounds and reps. |
 | Mixed-language speech | [Saaras v4](https://docs.sarvam.ai/api/getting-started/building-for-india) in `codemix` mode transcribes short voice clips with automatic language detection. |
 | Break or finish | [Sarvam Prism](https://docs.sarvam.ai/api/token-factory/models/sarvam-prism) helps distinguish “I’d like a breather before the next set” from “ఈ రోజుకి ఇంతే చాలు” (enough for today). Direct stop commands take priority locally. [Try both replies](docs/validation.md#break-or-finish). |

@@ -1,7 +1,7 @@
 import { assessTrial } from "./repMatch.ts";
 import type { Trial, RepMetrics } from "./formMetrics.ts";
 import { familyOf, lowerFirst } from "./movementProfiles.ts";
-import { comparable } from "./repView.ts";
+import { comparable, comparablePath } from "./repView.ts";
 import { rememberMechanics } from "./biomechanics.ts";
 import type { LiftCue } from "./liftCues.ts";
 
@@ -32,7 +32,7 @@ export function appendTrial(previous: Trial[], trial: Trial) {
   for (let i = list.length - 1; i >= 0; i--) {
     const m = list[i].metrics;
     if (m?.replay && remaining-- <= 0) {
-      const { replay, segment, ...summary } = m;
+      const { replay, segment, cueFrom, ...summary } = m;
       list[i] = { ...list[i], metrics: summary };
       break;
     }
@@ -48,7 +48,7 @@ export function compareReps(
   a: Trial | undefined,
   b: Trial | undefined,
 ): Comparison | undefined {
-  if (!comparable(a, b)) return;
+  if (!comparablePath(a, b)) return;
   const x = a!.metrics!,
     y = b!.metrics!;
   const key = x.focus;

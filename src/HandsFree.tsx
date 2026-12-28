@@ -5,6 +5,11 @@ import { repText } from "./memory";
 import { exercise, timeLeft, totalReps, type Workout } from "./workout";
 import { replyWindowMs } from "./voiceWindow";
 import { voiceDuration } from "./voicePlan";
+import { replayPhrases } from "./trainer";
+import type { Trial } from "./formMetrics";
+import { evidencePrompts } from "./evidenceVoice";
+import type { Review } from "./cueEvidence";
+import { SpokenReplay, CuePanel } from "./ReplayReview";
 import { trainerCopy } from "./trainerCopy";
 import { runCheckIn, type CheckIn, type Turn, type Decision } from "./checkIn";
 
@@ -41,7 +46,11 @@ export function HandsFree({
   work,
   check,
   decide,
+  replayTrial,
+  review,
 }: {
+  review?: Review;
+  replayTrial?: Trial;
   work: Workout;
   check: CheckIn;
   decide: (decision: Decision) => void;
@@ -93,7 +102,7 @@ export function HandsFree({
   }, [work, check]);
 
   const phase = turn?.phase ?? (check.spokenQuestion ? "opening" : "speaking");
-  const questions = check.repAnswer && trainerCopy(check.lang);
+  const questions = (check.repAnswer || review) && trainerCopy(check.lang);
   const closing = check.reason === "handAgain";
   const recording = phase === "listening";
   const offer = turn?.offer;
@@ -107,7 +116,7 @@ export function HandsFree({
   useLayoutEffect(() => {
     if (phase === "speaking" || recording)
       root.current?.scrollIntoView({ block: "nearest" });
-  }, [phase, recording]);
+  }, [phase, recording, turn?.evidence, turn?.replay]);
   return (
     <section
       ref={root}
@@ -142,6 +151,16 @@ export function HandsFree({
         </p>
       )}
       <h2 lang={htmlLang(check.lang)}>{turn?.line}</h2>
+      {turn?.evidence &&
+        review &&
+        ("path" in review ? (
+          <SpokenReplay trial={review.cue} path={review} />
+        ) : (
+          <CuePanel review={review} lang={check.lang} voice />
+        ))}
+      {turn?.replay && replayTrial?.metrics?.replay && (
+        <SpokenReplay key={turn.replay} trial={replayTrial} />
+      )}
       {offer && move && (
         <div className="review-change">
           <div className="row">
@@ -177,12 +196,15 @@ export function HandsFree({
           </div>
         </div>
       )}
-      {questions && !offer && (
+      {questions && !offer && !turn?.replay && !turn?.evidence && (
         <small className="trainer-questions" lang={htmlLang(check.lang)}>
-          “{questions.formQuestion}” · “{questions.countQuestion}”
-          {check.mechanics &&
-            check.lang === "en-IN" &&
-            " · “Why does that matter?”"}
+          {check.repAnswer && "“" + questions.formQuestion + "” · "}“
+          {questions.countQuestion}”
+          {check.canReplay && " · “" + replayPhrases[check.lang][0] + "”"}
+          {review &&
+            review.status !== "unavailable" &&
+            " · “" + evidencePrompts(check.lang).why + "”"}
+          {review?.next && " · “" + evidencePrompts(check.lang).progress + "”"}
         </small>
       )}
       <p className="voice-hint">

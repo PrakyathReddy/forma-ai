@@ -53,6 +53,12 @@ An initial filter rejected every push-up measurement because it required stable 
 
 Run `node tests/recorded-movement.mjs --coaching /path/to/clips` against the local development server. The coverage rows separate counts, scores, additional measurements and repeated or improved readings. The [synthetic tests](../tests/biomechanics.test.mjs) exercise all five profiles, including both sides, interrupted movements, camera motion and improvement. We lack labeled recordings for curls, Romanian deadlifts and overhead presses.
 
+### Replay and evidence checks
+
+A second pass over these same 31 recordings with the replay changes matched the same 73 of 96 returns with zero extras. Of 70 scored reps, 38 had an additional measurement and 26 had an unambiguous sustained interval with visible landmarks available for a replay highlight (6 squat, 20 push-up). A comparable previous rep with a recorded sample near the matched turn was available in 34 cases (21 squat, 13 push-up). The three control clips remained at zero. These results describe which measurements could be displayed. The videos contain no ground-truth joint angles. They provide no evidence of improved angle accuracy. Reproduce with the coaching command above and inspect `evidenceWindows` and `phasePairs` in the output.
+
+The cue review also checks that each selected frame belongs to the correct replay. Both repeated body-line changes in `pu01` had supporting frames. One had an eligible frame on the following rep. None of these recordings satisfied the improvement rule. The [synthetic tests](../tests/cue-evidence.test.mjs) cover the improvement case and the [browser tests](../tests/trainer-browser.mjs) cover a voice interruption. The coaching command reports `cueFrames` and `nextFrames` alongside the existing totals.
+
 ## Live-speed replay
 
 Run `node tests/live-camera-replay.mjs /path/to/clips` with the local production build running. Append clip IDs to specify a sequence, for example `sq01 sq01 sq01 pu01 pu03 c2`. Only labeled recordings that match the manifest hashes are accepted. The [test](../tests/live-camera-replay.mjs) uses Chrome and a fresh guest session for each clip. It feeds the real pose and hand models a canvas stream at playback speed, waits for the on-device models to load before playing the clip, and blocks API and external network requests. Voice guidance is off.

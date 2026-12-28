@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { AudioLines, Mic, MicOff } from "lucide-react";
 import { htmlLang, moves } from "./domain";
+import { evidencePrompts } from "./evidenceVoice";
 import { exercise } from "./workout";
 import {
   streamConversation,
@@ -85,6 +86,14 @@ export function VoiceAgent(props: VoiceAgentProps) {
         </p>
       )}
       <p className="trainer-questions">
+        {check.evidence && check.evidence.status !== "unavailable" && (
+          <span lang={htmlLang(check.lang)}>
+            “{evidencePrompts(check.lang).why}”
+            {check.evidence.status !== "pending" &&
+              " · “" + evidencePrompts(check.lang).progress + "”"}
+            <br />
+          </span>
+        )}
         Say “resume” to continue or “stop” to finish.
       </p>
       <button

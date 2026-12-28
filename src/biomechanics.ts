@@ -1,6 +1,7 @@
 import type { Trial } from "./formMetrics.ts";
+import type { Replay } from "./repReplay.ts";
 import { profiles } from "./movementProfiles.ts";
-import { comparable } from "./repView.ts";
+import { comparableCue } from "./repView.ts";
 import { angle, type Point } from "./tracker.ts";
 
 // The camera geometry and cues are scoped to these five profiles. Other
@@ -27,6 +28,8 @@ export type Biomechanics = {
   degrees: number;
   visibility: number;
   direction: number;
+  // A sustained observation in the local replay, measured from departure.
+  window?: { startMs: number; endMs: number };
 };
 export type MechanicsFeedback = Biomechanics & {
   previousDegrees: number;
@@ -185,6 +188,9 @@ const median = (a: number, b: number, c: number) =>
 function sustained(rows: MechanicsFrame[], deltas: number[]) {
   let high = 0,
     low = 0,
+    strength = 0,
+    start = 0,
+    end = 0,
     enough = false;
   for (let i = 0; i < rows.length - 2; i++) {
     let min = Infinity,
@@ -197,15 +203,24 @@ function sustained(rows: MechanicsFrame[], deltas: number[]) {
       enough = true;
       high = Math.max(high, min);
       low = Math.min(low, max);
+      // The neutral anchor still contributes to the original measurement,
+      // but only evidence wholly inside the replay can be highlighted.
+      // Retain the earliest supporting interval on a sustained plateau.
+      if (i > 0 && Math.max(min, -max) > strength) {
+        strength = Math.max(min, -max);
+        start = i;
+        end = j;
+      }
       break;
     }
   }
-  if (enough) return { high, low };
+  if (enough) return { high, low, strength, start, end };
 }
 
 export function measureMechanics(
   key: MechanicsKey,
   cycle: { degrees: number; mechanics?: MechanicsFrame }[],
+  replay?: Replay,
 ): Biomechanics | undefined {
   if (cycle.length < 8 || cycle.some((f) => !f.mechanics)) return;
   const rows = cycle.map((f) => f.mechanics!);
@@ -275,13 +290,33 @@ export function measureMechanics(
   const degrees = Math.round(Math.abs(peak));
   const direction =
     !degrees || Math.min(high, -low) >= noise ? 0 : Math.sign(peak);
-  return {
+  const result: Biomechanics = {
     key,
     label,
     degrees,
     direction,
     visibility: Math.round(100 * Math.min(...rows.map((f) => f.visibility))),
   };
+  // Match replayBuffer's clock, which starts at the first moving sample.
+  // It can retain fewer frames than the full-rate mechanics calculation.
+  if (
+    replay &&
+    direction &&
+    Math.round(high) !== Math.round(-low) &&
+    change.strength === Math.abs(peak)
+  ) {
+    const ms = (i: number) => Math.round(rows[i].t - rows[1].t);
+    const startMs = ms(change.start),
+      endMs = ms(change.end);
+    const frames = replay.frames;
+    if (
+      frames[0]?.ms === 0 &&
+      frames.at(-1)?.ms === ms(rows.length - 1) &&
+      frames.some((f) => f.ms >= startMs && f.ms <= endMs)
+    )
+      result.window = { startMs, endMs };
+  }
+  return result;
 }
 
 function validEvidence(trial?: Trial) {
@@ -320,6 +355,7 @@ function decision(
 ):
   | {
       feedback?: MechanicsFeedback;
+      checked?: boolean;
       confirmedAt?: number;
       settledAt?: number;
     }
@@ -332,7 +368,7 @@ function decision(
     !a ||
     !b ||
     a.key !== b.key ||
-    !comparable(previous, current)
+    !comparableCue(previous, current)
   )
     return;
   const x = previous.metrics!,
@@ -377,6 +413,8 @@ function decision(
       feedback: { ...feedback, state: "repeated" },
       confirmedAt: Math.min(a.degrees, b.degrees),
     };
+  // A small drop below the cue threshold isn't proof of improvement.
+  if (confirmed !== undefined) return { checked: true };
 }
 
 export function mechanicsFeedback(
@@ -393,7 +431,20 @@ export function rememberMechanics(
   const next = decision(previous, current);
   if (next?.confirmedAt !== undefined)
     return { ...current, confirmedAt: next.confirmedAt };
+  if (next?.feedback?.state === "improved")
+    return { ...current, improvedMechanics: true, settledAt: next.settledAt };
   if (next?.settledAt !== undefined)
     return { ...current, settledAt: next.settledAt };
   return current;
+}
+
+// Use the same direction, range, visibility and view checks as live coaching.
+// A different path score or an unobserved joint cannot close a cue.
+export function cueOutcome(cue: Trial, next: Trial) {
+  if (cue.confirmedAt === undefined) return "unavailable";
+  const result = decision(cue, next);
+  if (result?.feedback?.state === "improved") return "improved";
+  if (result?.checked || result?.feedback?.state === "repeated")
+    return "inconclusive";
+  return "unavailable";
 }

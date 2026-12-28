@@ -1,4 +1,5 @@
-import { studyPose } from "./kinematics.ts";
+import { along, direction, dist, studyPose } from "./kinematics.ts";
+import { appendTrial } from "./repInsights.ts";
 import { calibratedTracker } from "./calibration.ts";
 import { formMeter, type Trial } from "./formMetrics.ts";
 import type { Point } from "./tracker.ts";
@@ -41,6 +42,77 @@ export function repExample(id: number) {
     for (let i = 1, n = down ? 47 : lower; i <= n; i++)
       step(0.5 + (0.5 * i) / n);
     for (let i = 0; i < 9; i++) step(1);
+  }
+  return trials;
+}
+
+// Bend the illustrated push-up at the hip while keeping its hand and ankle
+// planted. Rotate the leg so the shoulder stays on the guide's original ray
+// from the ankle, then solve the elbow from the two fixed arm lengths.
+function pushupSample(phase: number, bend: number): Point[] {
+  const { arms, legs } = studyPose(1, phase);
+  const [start, elbow, wrist] = arms[1],
+    [hip, knee, ankle] = legs[1];
+  const rad = Math.PI / 180;
+  const leg = dist(ankle, hip),
+    torso = dist(hip, start);
+  const tilt =
+    direction(ankle, start) +
+    Math.atan2(
+      torso * Math.sin(bend * rad),
+      leg + torso * Math.cos(bend * rad),
+    ) /
+      rad;
+  const bentHip = along(ankle, tilt, leg);
+  const bentKnee = along(ankle, tilt, dist(ankle, knee));
+  const shoulder = along(bentHip, tilt - bend, torso);
+  const arm = dist(start, elbow),
+    forearm = dist(elbow, wrist),
+    reach = dist(shoulder, wrist);
+  const angle =
+    Math.acos((arm ** 2 + reach ** 2 - forearm ** 2) / (2 * arm * reach)) / rad;
+  const bentElbow = along(shoulder, direction(shoulder, wrist) + angle, arm);
+
+  const points: Point[] = Array.from({ length: 33 }, () => ({
+    x: 0,
+    y: 0,
+    visibility: 0,
+  }));
+  const side = [shoulder, bentElbow, wrist, bentHip, bentKnee, ankle];
+  for (const [index, [x, y]] of side.entries())
+    points[[11, 13, 15, 23, 25, 27][index]] = { x, y, visibility: 0.95 };
+  return points;
+}
+
+// Synthetic preview only. Vary the illustrated motion, leaving the camera
+// pipeline to detect the reps, measure any sustained shift and confirm a cue.
+export function cueExample(): Trial[] {
+  const id = 1;
+  const track = calibratedTracker(id),
+    meter = formMeter(id);
+  let trials: Trial[] = [],
+    t = 0;
+  for (const bend of [24, 24, 0]) {
+    // Include still frames on both ends for calibration and return to ready.
+    for (let i = -14; i <= 78; i++) {
+      const phase = Math.max(0, Math.min(1, i / 68));
+      const depth = Math.sin(Math.PI * phase) ** 2;
+      const motion = Math.max(0, Math.min(1, (depth - 0.25) * 2));
+      const points = pushupSample(
+        phase,
+        (bend * (1 - Math.cos(Math.PI * motion))) / 2,
+      );
+      const frame = track(points, t, 460, 320);
+      const { metrics } = meter.frame(points, frame, t, 320);
+      if (frame.rep)
+        trials = appendTrial(trials, {
+          id,
+          set: 1,
+          number: trials.length + 1,
+          metrics,
+        });
+      t += 40;
+    }
   }
   return trials;
 }

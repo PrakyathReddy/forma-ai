@@ -36,6 +36,9 @@ export type RepMetrics = {
   visibility?: number;
   replay?: Replay;
   segment?: symbol;
+  // One-shot evidence that the person stayed in frame through a voice
+  // check-in. Only the secondary cue can use this, never a reference score.
+  cueFrom?: symbol;
   liftMs: number;
   lowerMs: number;
   holdMs: number;
@@ -59,6 +62,8 @@ export type Trial = {
   variable?: boolean;
   match?: Match;
   // Local to comparable camera reps in this set. Never part of saved metrics.
+  pathCue?: Exclude<LiftCue, "view" | "repeat">;
+  improvedMechanics?: true;
   confirmedAt?: number;
   settledAt?: number;
 };
@@ -177,6 +182,7 @@ function lean(id: number, p: Point[], shoulder: number) {
 export function formMeter(id: number) {
   const replay = replayBuffer(id);
   const key = mechanicsKey(id);
+  let cueFrom: symbol | undefined;
   let segment = Symbol(),
     validScale: number | undefined;
   let meter = phaseMeter(id),
@@ -189,6 +195,7 @@ export function formMeter(id: number) {
   function reset() {
     replay.reset();
     segment = Symbol();
+    cueFrom = undefined;
     validScale = undefined;
     cycle = [];
     trace.length = 0;
@@ -304,6 +311,8 @@ export function formMeter(id: number) {
     while (trace.length > 720 || trace[0].t < t - 6000) trace.shift();
     const plot = { phase, joint, degrees, trace: trace.slice() };
     if (!reading.rep) return { plot };
+    const priorCue = cueFrom;
+    cueFrom = undefined;
     const check =
       split && cycle.length >= 5 ? controlMetrics(id, cycle) : undefined;
     const visibility = check
@@ -316,7 +325,7 @@ export function formMeter(id: number) {
         : undefined;
     const biomechanics =
       key && check && clip && comparableSegment
-        ? measureMechanics(key, cycle)
+        ? measureMechanics(key, cycle, clip)
         : undefined;
     cycle = [];
     returning = false;
@@ -343,8 +352,15 @@ export function formMeter(id: number) {
         focus: priority(id, details),
         replay: clip,
         segment: comparableSegment,
+        ...(priorCue && biomechanics && { cueFrom: priorCue }),
       },
     };
   }
-  return { frame, reset };
+  return {
+    frame,
+    reset,
+    afterQuestion(previous: symbol) {
+      if (anchor && !cycle.length) cueFrom = previous;
+    },
+  };
 }

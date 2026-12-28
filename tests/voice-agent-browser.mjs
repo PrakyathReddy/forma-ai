@@ -13,7 +13,8 @@ const testGesture = !live && process.argv.includes("--gesture");
 // Wide push-ups have a reliable counter but no form-specific coaching profile.
 const wide = !live && process.argv.includes("--handoff-wide");
 const exerciseId = wide ? 19 : 1;
-const handoff = !live && (wide || process.argv.includes("--handoff"));
+const replay = !live && process.argv.includes("--replay");
+const handoff = !live && (wide || replay || process.argv.includes("--handoff"));
 const stopFirst = live && process.argv.includes("--stop-first");
 const outage = !live && process.argv.includes("--outage");
 const lost = !live && (outage || process.argv.includes("--missed-transcript"));
@@ -38,7 +39,8 @@ const page = await browser.newPage({
 const errors = [],
   issued = [];
 let socket;
-let checked = 0;
+let checked = 0,
+  shortTurns = 0;
 page.setDefaultTimeout(10500);
 page.on("pageerror", (e) => errors.push(e.name));
 const button = (name) => page.getByRole("button", { name, exact: true });
@@ -58,7 +60,10 @@ try {
     app,
     errors,
     (r) => r.fulfill({ contentType: "audio/wav", body: prompt }),
-    (r) => r.fulfill({ json: { text: "start" } }),
+    (r) =>
+      r.fulfill({
+        json: { text: replay && ++shortTurns === 2 ? "repeat" : "start" },
+      }),
   );
   await page.route(
     (url) =>
@@ -114,7 +119,7 @@ try {
       });
     });
   await page.addInitScript(
-    ({ cycle, id }) => {
+    ({ cycle, id, replay }) => {
       window.cycle = cycle.map((row) =>
         row.map((p) => ({ ...p, x: p.x / 640, y: p.y / 480 })),
       );
@@ -189,7 +194,10 @@ try {
         await ctx.resume();
         const out = ctx.createMediaStreamDestination();
         window.testMics.push(out.stream.getAudioTracks()[0]);
-        if (window.testMics.length === 1) {
+        if (
+          window.testMics.length === 1 ||
+          (replay && window.testMics.length === 3)
+        ) {
           const src = ctx.createOscillator();
           src.connect(out);
           src.start(ctx.currentTime + 0.2);
@@ -206,7 +214,7 @@ try {
         return out.stream;
       };
     },
-    { cycle: cycleFor(exerciseId), id: exerciseId },
+    { cycle: cycleFor(exerciseId), id: exerciseId, replay },
   );
   await page.goto(app);
   await button("Settings").click();
@@ -274,11 +282,37 @@ try {
         send({
           type: "server.event.transcription",
           role: "user",
-          content: "How many left?",
+          content: replay ? "Show me that rep." : "How many left?",
         });
         await expect(
           page.getByRole("region", { name: "Hands-free check-in" }),
-        ).toContainText("You have 4 left in this set.");
+        ).toContainText(
+          replay ? "Here's your last rep." : "You have 4 left in this set.",
+        );
+        if (replay) {
+          const shown = page.getByRole("region", { name: "Last rep replay" });
+          await expect(shown).toContainText("Rep 1");
+          await expect(shown.locator(".current-pose")).toBeVisible();
+          const panel = page.getByRole("region", {
+            name: "Hands-free check-in",
+          });
+          assert.ok(
+            await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+          );
+          const firstReplay = await shown.elementHandle();
+          await page.waitForFunction(() => testMics.length === 4);
+          assert.equal(
+            await firstReplay.evaluate((el) => el.isConnected),
+            false,
+          );
+          await expect(shown).toHaveCount(1);
+          await expect(shown).toContainText("Rep 1");
+          assert.equal(shortTurns, 2);
+          if (process.env.FORMA_SHOTS)
+            await panel.screenshot({
+              path: process.env.FORMA_SHOTS + "/voice-replay.png",
+            });
+        }
         await page.waitForFunction(
           () => streamAudit.closed === 1 && testMics[1].readyState === "ended",
         );

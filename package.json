@@ -13,7 +13,7 @@
     "test": "node --test tests/*.test.mjs",
     "postinstall": "node assets.mjs",
     "test:browser": "node tests/browser.mjs",
-    "test:products": "node tests/products-browser.mjs && node tests/document-browser.mjs && node tests/dictate-browser.mjs && node tests/voice-agent-browser.mjs && node tests/voice-agent-browser.mjs --gesture && node tests/voice-agent-browser.mjs --handoff && node tests/voice-agent-browser.mjs --handoff-wide && node tests/voice-agent-browser.mjs --missed-transcript && node tests/voice-agent-browser.mjs --outage",
+    "test:products": "node tests/products-browser.mjs && node tests/document-browser.mjs && node tests/dictate-browser.mjs && node tests/voice-agent-browser.mjs && node tests/voice-agent-browser.mjs --gesture && node tests/voice-agent-browser.mjs --handoff && node tests/voice-agent-browser.mjs --handoff-wide && node tests/voice-agent-browser.mjs --replay && node tests/voice-agent-browser.mjs --missed-transcript && node tests/voice-agent-browser.mjs --outage",
     "test:sarvam": "node tests/sarvam.mjs",
     "test:live-languages": "node tests/live-languages.mjs",
     "test:live-adjust": "node tests/live-adjust.mjs",

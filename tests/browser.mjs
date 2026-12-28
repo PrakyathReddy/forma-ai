@@ -6,7 +6,7 @@ import { checkStudy3D } from "./study3d.mjs";
 import { checkRecovery } from "./recovery.mjs";
 import { checkCalibration } from "./calibration.mjs";
 import { checkStudio } from "./studio.mjs";
-import { checkTrainer } from "./trainer-browser.mjs";
+import { checkTrainer, checkCuePreview } from "./trainer-browser.mjs";
 import { checkLiftCamera } from "./liftCamera.mjs";
 import { checkInterruptions } from "./interruptions.mjs";
 import { checkMovement } from "./movement.mjs";
@@ -130,7 +130,9 @@ try {
   await checkTargets(browser, app);
   await checkMovementHistory(browser, app);
   await checkLiftCamera(browser, app);
+  await checkCuePreview(browser, app);
   await checkTrainer(browser, app);
+  await checkTrainer(browser, app, true);
   await Promise.all([
     checkVoicePrivacy(browser, app, { width: 390, height: 844 }),
     checkVoiceDecisions(browser, app),

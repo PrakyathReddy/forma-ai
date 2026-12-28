@@ -39,6 +39,7 @@ import {
   type RepMetrics,
   type Trial,
 } from "./formMetrics";
+import { reviewFor, summaryFor, withPathCue } from "./cueEvidence";
 import { mechanicsKey } from "./biomechanics";
 import {
   guidance,
@@ -249,6 +250,10 @@ export function Session({
       ? lastTrial
       : undefined;
   const comparison = trainerComparison(attempts.at(-2), trial);
+  const evidence = reviewFor(
+    check?.latestCue ? undefined : attempts.at(-2),
+    trial,
+  );
   const signal =
     cam && tracking && stage === "go"
       ? fast
@@ -586,10 +591,20 @@ export function Session({
     setCheckBack(false);
     setNotice("");
     setLiveCheck(liveQuestions && deliberate && reason === "manual");
+    // If another correction finished playing on this rep, “why” refers
+    // to that new cue. Otherwise compare against the one just addressed.
+    const latestCue = !!trial && spoken.current?.trial === trial;
+    const observed =
+      trial && trial === visibleTrial.current
+        ? reviewFor(latestCue ? undefined : attempts.at(-2), trial)
+        : undefined;
     setCheck({
       reason,
       lang,
       spokenQuestion,
+      canReplay: !!trial?.metrics?.replay && trial === visibleTrial.current,
+      evidence: observed && summaryFor(observed),
+      latestCue,
       mechanics:
         trial && trial === visibleTrial.current && comparison?.mechanics
           ? { key: comparison.mechanics.key, state: comparison.mechanics.state }
@@ -721,9 +736,11 @@ export function Session({
         metrics,
       };
       reviewed = appendTrial(attempts, nextTrial);
-      const current = reviewed.at(-1);
+      const assessed = reviewed.at(-1)!;
+      const followUp = trainerComparison(lastTrial, assessed);
+      const current = withPathCue(assessed, followUp);
+      reviewed[reviewed.length - 1] = current;
       visibleTrial.current = current;
-      const followUp = trainerComparison(lastTrial, current);
       const response = responseToCue(trial, spoken.current, followUp);
       const heard = response !== undefined;
       const resolved = response === "improved";
@@ -982,8 +999,19 @@ export function Session({
             <Camera
               id={item.id}
               lang={lang}
-              trial={trial}
-              comparison={comparison}
+              trial={trial === visibleTrial.current ? trial : undefined}
+              comparison={
+                trial === visibleTrial.current ? comparison : undefined
+              }
+              cueCheck={
+                !!checking &&
+                (check?.mechanics?.state === "repeated" ||
+                  !!(check?.evidence && trial?.pathCue))
+              }
+              cueStatus={
+                trial === visibleTrial.current ? evidence?.status : undefined
+              }
+              voiceQuestions={controls}
               active={showCamera}
               counting={stage === "go"}
               resetKey={[index, work.banked, total - work.camera].join("-")}
@@ -1076,7 +1104,13 @@ export function Session({
               }}
             />
           ) : (
-            <HandsFree work={work} check={check} decide={decide} />
+            <HandsFree
+              work={work}
+              check={check}
+              decide={decide}
+              replayTrial={check.canReplay ? trial : undefined}
+              review={check.evidence ? evidence : undefined}
+            />
           )
         ) : stage === "adjust" && !blocked ? (
           <AdjustWorkout
@@ -1259,7 +1293,7 @@ export function Session({
             )}
             {(stage === "rest" || stage === "pause") &&
               lastTrial?.metrics?.replay && (
-                <ReplayReview attempts={attempts} />
+                <ReplayReview attempts={attempts} lang={lang} />
               )}
             {showCamera &&
               measuresForm(item.id) &&

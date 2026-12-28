@@ -136,7 +136,22 @@ export async function checkExampleAndEyesFree(browser, app) {
       await expect(
         page.getByRole("region", { name: "Illustrated comparison" }),
       ).toBeVisible();
-      assert.equal(await page.locator(".replay-plot polyline").count(), 2);
+      assert.equal(await page.locator(".replay-plot g > path").count(), 2);
+      const phases = page.getByRole("button", {
+        name: "Match phases",
+        exact: true,
+      });
+      await expect(phases).toHaveAttribute("aria-pressed", "true");
+      if (id === 1) {
+        const current = page.locator(".rep-current b"),
+          prior = page.locator(".rep-prior b");
+        await expect(prior).toHaveText(await current.innerText());
+        await click("Elapsed time");
+        await expect(prior).not.toHaveText(await current.innerText());
+        await phases.click();
+        await expect(prior).toHaveText(await current.innerText());
+      }
+      await expect(page.locator(".rep-evidence")).toHaveCount(0);
       assert.ok(
         await page
           .locator("dialog")
