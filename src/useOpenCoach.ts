@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { handWelcome } from "./handWelcome";
 import { segmentSpeech } from "./openMic";
 import { wavClip } from "./interruptGuard";
 import { adjust, listen, quiet, speakAndWait, opening } from "./voice";
@@ -82,6 +83,65 @@ export function useOpenCoach(options: Options) {
         message: "Conversation interrupted. Mic off. Your set is paused.",
       });
     }
+    function transcribe(frames: ArrayBuffer[], signal: AbortSignal) {
+      return listen(
+        wavClip(frames),
+        AbortSignal.any([lifetime.signal, signal, AbortSignal.timeout(8000)]),
+      );
+    }
+    function planReply(text: string, signal: AbortSignal) {
+      return adjust(
+        text,
+        lang,
+        move,
+        latest.current.work.limits,
+        AbortSignal.any([signal, lifetime.signal, AbortSignal.timeout(13000)]),
+        true,
+        recent,
+        true,
+      );
+    }
+    // Prepare the response during the remaining quiet window. No decisions,
+    // history writes or playback until the full turn has been confirmed.
+    async function recognize(
+      candidateFrames: ArrayBuffer[],
+      signal: AbortSignal,
+    ) {
+      const text = (await transcribe(candidateFrames, signal)).trim();
+      if (
+        signal.aborted ||
+        closed ||
+        text.length > 550 ||
+        !/[?？]$|^(?:what|why|where|when|who|how|can you|could you)\b/iu.test(
+          text,
+        ) ||
+        voiceCommand(text) ||
+        trainerQuestion(text, lang) ||
+        (move === handTestId && handTimingQuestion(text)) ||
+        evidenceQuestion(text) ||
+        replayRequested(text)
+      )
+        return { text };
+      const reply = planReply(text, signal).catch(() => undefined);
+      return { text, reply };
+    }
+    let pending:
+      | {
+          ac: AbortController;
+          result: Promise<Awaited<ReturnType<typeof recognize>> | undefined>;
+        }
+      | undefined;
+    function preview(frames: ArrayBuffer[]) {
+      const ac = new AbortController();
+      pending = {
+        ac,
+        result: recognize(frames, ac.signal).catch(() => undefined),
+      };
+      return () => {
+        ac.abort();
+        pending = undefined;
+      };
+    }
     let onset = 0;
     async function answer(frames: ArrayBuffer[] | null) {
       if (closed) return;
@@ -90,16 +150,14 @@ export function useOpenCoach(options: Options) {
         return;
       }
       const started = onset;
-      const ac = (request = new AbortController());
-      const signal = AbortSignal.any([ac.signal, AbortSignal.timeout(13000)]);
+      const early = pending;
+      pending = undefined;
+      const ac = (request = early?.ac ?? new AbortController());
       try {
         set("Listening…");
-        const text = (
-          await listen(
-            wavClip(frames),
-            AbortSignal.any([lifetime.signal, AbortSignal.timeout(8000)]),
-          )
-        ).trim();
+        const candidate = await early?.result;
+        const text =
+          candidate?.text ?? (await transcribe(frames, lifetime.signal)).trim();
         if (closed || document.hidden) return;
         const command = voiceCommand(text);
         const { decide, handoff, work, observation } = latest.current;
@@ -125,6 +183,7 @@ export function useOpenCoach(options: Options) {
         const c = trainerCopy(lang);
         const question = trainerQuestion(text, lang);
         let line: string | undefined;
+        let audioReply: string | undefined;
         if (
           command === "rest" ||
           replayRequested(text) ||
@@ -147,15 +206,9 @@ export function useOpenCoach(options: Options) {
           line = observation() ?? c.unseen;
         else {
           set("Thinking…");
-          const reply = await adjust(
-            text,
-            lang,
-            move,
-            work.limits,
-            signal,
-            true,
-            recent,
-          );
+          const prepared = await candidate?.reply;
+          if (closed || ac.signal.aborted || document.hidden) return;
+          const reply = prepared ?? (await planReply(text, ac.signal));
           if (closed || ac.signal.aborted || document.hidden) return;
           if (reply.kind === "stop") {
             close();
@@ -164,6 +217,7 @@ export function useOpenCoach(options: Options) {
           }
           if (reply.kind === "answer") {
             line = reply.reply;
+            audioReply = reply.audio;
             recent.push([text, line]);
             if (recent.length > 3) recent.shift();
           } else if (reply.kind === "observation")
@@ -176,7 +230,7 @@ export function useOpenCoach(options: Options) {
         }
         if (!line) return;
         set(line);
-        await speakAndWait(line, lang, ac.signal);
+        await speakAndWait(line, lang, ac.signal, undefined, audioReply);
         if (!closed && !ac.signal.aborted) set("Listening");
       } catch (e) {
         if (!closed && !ac.signal.aborted) {
@@ -193,6 +247,7 @@ export function useOpenCoach(options: Options) {
         set("Listening…");
       },
       (frames) => void answer(frames),
+      preview,
     );
     async function start() {
       set("Opening microphone…");
@@ -234,11 +289,14 @@ export function useOpenCoach(options: Options) {
       introduced.current = key;
       const intro = (request = new AbortController());
       try {
-        const line = await opening(
-          move,
-          lang,
-          AbortSignal.any([intro.signal, AbortSignal.timeout(2600)]),
-        );
+        const line =
+          move === handTestId
+            ? handWelcome[lang]
+            : await opening(
+                move,
+                lang,
+                AbortSignal.any([intro.signal, AbortSignal.timeout(2600)]),
+              );
         if (
           !line ||
           closed ||

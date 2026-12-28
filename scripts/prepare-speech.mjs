@@ -2,6 +2,7 @@
 // Only fixed coaching text belongs in this directory.
 import { mkdir, writeFile } from "node:fs/promises";
 import { trainerCopy } from "../src/trainerCopy.ts";
+import { handWelcome } from "../src/handWelcome.ts";
 import { initial } from "../src/domain.ts";
 import { startWorkout } from "../src/workout.ts";
 import { prompts } from "../src/voicePrompts.ts";
@@ -9,17 +10,20 @@ import { createHash } from "node:crypto";
 const dir = new URL("../hosting/speech/", import.meta.url);
 await mkdir(dir, { recursive: true });
 const manifest = {};
-for (const lang of ["en-IN", "te-IN"]) {
+for (const lang of Object.keys(handWelcome)) {
   const p = prompts(lang);
-  const lines = [
-    p.begin,
-    p.handStart(3),
-    p.handContinue(2, 1),
-    p.handAgain(3),
-    p.manual,
-    p.question("ready", startWorkout(initial)),
-    ...Object.values(trainerCopy(lang).fix),
-  ];
+  const lines = ["en-IN", "te-IN"].includes(lang)
+    ? [
+        p.begin,
+        p.handStart(3),
+        p.handContinue(2, 1),
+        p.handAgain(3),
+        p.manual,
+        p.question("ready", startWorkout(initial)),
+        ...Object.values(trainerCopy(lang).fix),
+      ]
+    : [];
+  lines.push(handWelcome[lang]);
   for (const text of lines) {
     const res = await fetch("http://127.0.0.1:5180/api/speak", {
       method: "POST",

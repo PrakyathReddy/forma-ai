@@ -18,6 +18,26 @@ try {
   const errors = [],
     history = [],
     spoken = [];
+  if (live) {
+    p.on("requestfinished", (r) => {
+      if (r.url().includes("/api/"))
+        console.log(
+          new URL(r.url()).pathname,
+          Math.round(r.timing().responseEnd),
+          "ms",
+        );
+    });
+  }
+  let bundled = 0;
+  p.on("response", async (r) => {
+    if (live && r.url().endsWith("/api/adjust") && r.ok()) {
+      const reply = await r.json().catch(() => null);
+      if (reply?.audio) {
+        bundled++;
+        spoken.push(reply.reply);
+      }
+    }
+  });
   p.on("pageerror", (e) => errors.push(e.message));
   const replies = [
     "What does a rainbow look like?",
@@ -49,6 +69,7 @@ try {
         : r.fulfill({ json: { line: "A fresh introduction." } });
     }
     if (path === "/api/adjust") {
+      assert.equal(data.spoken, true);
       history.push(data.dialogue);
       return live
         ? r.continue()
@@ -61,6 +82,7 @@ try {
     }
     if (path === "/api/speak") {
       if (n) spoken.push(data.text);
+      else if (!workout && !live) assert.match(data.text, /Let’s get started/);
       if (live) return r.continue();
       const b = Buffer.alloc(44 + 16000 * 2 * 6);
       b.write("RIFF");
@@ -89,7 +111,11 @@ try {
     window.cuts = 0;
     const play = HTMLAudioElement.prototype.play;
     HTMLAudioElement.prototype.play = function () {
-      this.addEventListener("playing", () => window.plays++);
+      this.addEventListener("playing", () => {
+        window.plays++;
+        if (window.lastInputEnd)
+          window.turnMs = Math.round(performance.now() - window.lastInputEnd);
+      });
       this.addEventListener("pause", () => {
         if (!this.ended) window.cuts++;
       });
@@ -165,6 +191,11 @@ try {
       if (window.wav) {
         const src = a.createBufferSource();
         src.buffer = await a.decodeAudioData(window.wav[i]);
+        const pcm = src.buffer.getChannelData(0);
+        let end = pcm.length;
+        while (end && Math.abs(pcm[end - 1]) < 0.02) end--;
+        window.lastInputEnd =
+          performance.now() + (1000 * end) / src.buffer.sampleRate;
         src.connect(window.out);
         src.start();
       } else {
@@ -177,6 +208,12 @@ try {
     if (i < 3) {
       await expect.poll(() => spoken.length, { timeout: 12000 }).toBe(i + 1);
       await p.waitForFunction((n) => window.plays > n, plays);
+      if (live)
+        console.log(
+          "End of input to playback",
+          await p.evaluate(() => window.turnMs),
+          "ms",
+        );
       await p.waitForTimeout(110);
     }
   }
@@ -184,6 +221,7 @@ try {
     window.tracks.every((t) => t.readyState === "ended"),
   );
   assert.equal(n, 4);
+  if (live) console.log("Bundled audio replies", bundled);
   assert.equal(history.length, 2);
   assert.deepEqual(history[0], []);
   assert.equal(history[1][0][1], spoken[0]);

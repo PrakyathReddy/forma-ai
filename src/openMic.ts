@@ -3,7 +3,10 @@
 export function segmentSpeech(
   onStart: () => void,
   onClip: (frames: ArrayBuffer[] | null) => void,
+  preview?: (frames: ArrayBuffer[]) => () => void,
 ) {
+  let discard: (() => void) | undefined;
+  let attempted = false;
   let frames: ArrayBuffer[] = [],
     loud = 0,
     silence = 0,
@@ -29,7 +32,18 @@ export function segmentSpeech(
       overflow = true;
       frames = [];
     }
+    // Overlap recognition with the end-of-turn pause once per utterance.
+    // Never act on a partial transcript. More speech invalidates the preview.
+    if (sound || overflow) {
+      discard?.();
+      discard = undefined;
+    } else if (preview && !attempted && silence === 7) {
+      attempted = true;
+      discard = preview(frames.slice());
+    }
     if (silence >= (frames.length - silence < 31 && !overflow ? 12 : 17)) {
+      discard = undefined;
+      attempted = false;
       onClip(overflow ? null : frames);
       frames = [];
       active = overflow = false;

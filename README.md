@@ -111,7 +111,7 @@ Start [hand practice](https://forma.beyondmatter.ai/?test=hand). Close and reope
 
 ## Talk while moving
 
-The browser detects sustained sound locally and sends clips of up to eight seconds to Saaras. Background voices can trigger detection. Sarvam 105B generates an opening cue and conversational replies. Up to three recent exchanges provide context during the active conversation. Bulbul speaks the result. Counts, movement evidence, stop commands and confirmation checks use constrained logic. A delayed opening is skipped so you can start right away.
+The browser detects sustained sound locally and sends clips of up to eight seconds to Saaras. Background voices can trigger detection. Hand practice starts with a prepared Bulbul welcome. Sarvam 105B generates workout openings and conversational replies. Up to three recent exchanges provide context during the active conversation. Bulbul speaks the result. Counts, movement evidence, stop commands and confirmation checks use constrained logic. A delayed opening is skipped so you can start right away.
 
 Mute voice to keep the mic off. Leaving the active set or hiding the tab closes listening. Browsers without audio worklet support use short listening windows. Watch the listening indicator before speaking.
 

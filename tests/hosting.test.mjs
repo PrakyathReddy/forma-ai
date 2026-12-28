@@ -246,3 +246,73 @@ test("the opening uses only the catalogue cue, never a client script or a fabric
   );
   assert.equal(calls, 2);
 });
+
+test("every practice welcome uses prepared Bulbul audio", async () => {
+  const { handWelcome } = await import("../src/handWelcome.ts");
+  const { languages } = await import("../src/domain.ts");
+  const handle = createHandler(async () => ({}));
+  assert.deepEqual(
+    Object.keys(handWelcome).sort(),
+    Object.keys(languages).sort(),
+  );
+  for (const [lang, text] of Object.entries(handWelcome)) {
+    const response = await handle(post("speak", { lang, text }));
+    assert.equal(response.statusCode, 200);
+    assert.equal(
+      Buffer.from(response.body, "base64").toString("ascii", 0, 4),
+      "RIFF",
+    );
+  }
+});
+
+test("live answers bundle speech, preserve text on failure and never synthesize control actions", async () => {
+  let kind = "answer",
+    calls = 0;
+  const audio = Buffer.from("RIFFtest").toString("base64");
+  const handle = createHandler(async () => ({
+    chat: {
+      async completions() {
+        return {
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({ kind, reply: "Simple answer." }),
+              },
+            },
+          ],
+        };
+      },
+    },
+    textToSpeech: {
+      async convert({ text }) {
+        calls++;
+        assert.equal(text, "Simple answer.");
+        if (calls === 2) throw Error("offline");
+        return { audios: [audio] };
+      },
+    },
+  }));
+  const ask = async () =>
+    JSON.parse(
+      (
+        await handle(
+          post("adjust", {
+            handsFree: true,
+            spoken: true,
+            dialogue: [],
+            currentId: 0,
+            lang: "en-IN",
+            text: "Why is the sky blue?",
+            prior: { seconds: 300, quiet: false, standing: false, avoid: [] },
+          }),
+        )
+      ).body,
+    );
+  assert.equal((await ask()).audio, audio);
+  const fallback = await ask();
+  assert.equal(fallback.reply, "Simple answer.");
+  assert.equal(fallback.audio, undefined);
+  kind = "stop";
+  assert.equal((await ask()).kind, "stop");
+  assert.equal(calls, 2);
+});

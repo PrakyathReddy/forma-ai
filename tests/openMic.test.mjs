@@ -35,3 +35,38 @@ test("continuous speech keeps pre-roll, ignores clicks, respects pauses and reje
   assert.equal(clips.length, 4);
   assert.equal(starts, 4);
 });
+
+test("a mid-sentence pause cancels early recognition and never commits the fragment", () => {
+  const events = [];
+  const push = segmentSpeech(
+    () => events.push("start"),
+    (frames) => events.push(frames?.length ?? "overflow"),
+    (frames) => {
+      events.push("preview " + frames.length);
+      return () => events.push("discard");
+    },
+  );
+  const feed = (n, loud = false) => {
+    for (let i = 0; i < n; i++)
+      push(new Int16Array(640).fill(loud ? 2000 : 0).buffer);
+  };
+  feed(35, true);
+  feed(7);
+  assert.deepEqual(events, ["start", "preview 42"]);
+  feed(5, true);
+  feed(16);
+  assert.equal(events.at(-1), "discard");
+  feed(1);
+  assert.deepEqual(events, ["start", "preview 42", "discard", 64]);
+  feed(6, true);
+  feed(12);
+  assert.deepEqual(events.slice(-3), ["start", "preview 13", 18]);
+  feed(190, true);
+  feed(17);
+  assert.deepEqual(events.slice(-4), [
+    "start",
+    "preview 197",
+    "discard",
+    "overflow",
+  ]);
+});
