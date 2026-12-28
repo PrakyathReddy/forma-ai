@@ -35,14 +35,14 @@ const copy = {
       "arm raises",
     ],
     ready: (move: string, n: number) =>
-      `Ready for ${quantity(move, n)}? Say yes, tell me what to change, or say stop.`,
+      `Ready for ${quantity(move, n)}? Say yes, change it, or stop.`,
     manual: "Ready to continue? Say yes, ask for a change, or say stop.",
     handStart: (n: number) =>
-      `Let’s do ${n} hand ${n === 1 ? "squeeze" : "squeezes"}. Open, close, then open again. Say start when you’re ready.`,
+      `${n} hand ${n === 1 ? "squeeze" : "squeezes"}. Say start.`,
     handContinue: (count: number, left: number) =>
-      `${count} counted. ${left} to go. ${count ? "Ask “How did I do?” or say yes, pause or stop." : "Say start when you’re ready."}`,
+      `${count} counted. ${left} to go. ${count ? "Say yes, pause or stop." : "Say start when you’re ready."}`,
     handAgain: (n: number) =>
-      `Hand test complete. ${n} ${n === 1 ? "rep" : "reps"} counted. Say again to repeat or done to finish.`,
+      `${n} complete. Say again or done.`,
     afterRest: "Rest is over.",
     paused: "Paused. I’ll check in again in 15 seconds.",
     range: "There was less movement in the last two reps.",
@@ -53,7 +53,7 @@ const copy = {
     proposal: (total: number, rest: number, move: string, n: number) =>
       `${total ? "You’ve logged " + total + (total === 1 ? " rep." : " reps.") + " " : ""}Shall we ${rest ? "rest for " + rest + (rest === 1 ? " second" : " seconds") + " and " : ""}finish with ${quantity(move, n)}?`,
     resting: (n: number) => `Okay. Rest for ${n} seconds.`,
-    begin: "Let’s begin when you’re ready.",
+    begin: "Let’s go.",
     complete: (n: number) =>
       `Workout complete. ${n} ${n === 1 ? "rep" : "reps"} logged.`,
   },
@@ -63,11 +63,11 @@ const copy = {
       `ఇంకా ${n} ${move}. సిద్ధమేనా? సరే అనండి, మార్పు చెప్పండి లేదా ఆపండి అనండి.`,
     manual: "కొనసాగిద్దామా? సరే అనండి, మార్పు చెప్పండి లేదా ఆపండి అనండి.",
     handStart: (n: number) =>
-      `అరచేతిని కెమెరాకు చూపండి. మెల్లగా పిడికిలి బిగించి మళ్లీ తెరవండి. ఇలా ${n} సార్లు చేద్దాం. సిద్ధమైతే స్టార్ట్ అనండి.`,
+      `చేతిని ${n} సార్లు మూసి తెరవండి. స్టార్ట్ అనండి.`,
     handContinue: (count: number, left: number) =>
-      `ఇప్పటివరకు ${count}. ఇంకా ${left}. కొనసాగించాలంటే సరే అనండి. మార్పు చెప్పవచ్చు. కాసేపు ఆగాలంటే ఆగండి, ముగించాలంటే ఆపండి అనండి.`,
+      `${count} అయ్యాయి. ఇంకా ${left}. సరే, ఆగండి లేదా ఆపండి అనండి.`,
     handAgain: (n: number) =>
-      `చేతి పరీక్ష పూర్తయింది. మొత్తం ${n} రెప్స్. మరోసారి చేయాలంటే మళ్లీ అనండి. ముగించాలంటే ఆపండి అనండి.`,
+      `${n} పూర్తయ్యాయి. మళ్లీ లేదా ఆపండి అనండి.`,
     afterRest: "విశ్రాంతి అయిపోయింది.",
     paused: "ఆపాను. 15 సెకన్ల తర్వాత మళ్లీ అడుగుతాను.",
     range: "చివరి రెండు సార్లు కదలిక తగ్గింది.",
@@ -77,7 +77,7 @@ const copy = {
     proposal: (total: number, rest: number, move: string, n: number) =>
       `${total ? total + " రెప్స్ పూర్తయ్యాయి. " : ""}${rest ? rest + " సెకన్లు విశ్రాంతి తీసుకుందాం. " : ""}ఇంకా ${n} ${move} చేసి ముగిద్దామా?`,
     resting: (n: number) => `సరే. ${n} సెకన్లు విశ్రాంతి తీసుకోండి.`,
-    begin: "సరే. సిద్ధమైనప్పుడు మొదలుపెడదాం.",
+    begin: "మొదలుపెడదాం.",
     complete: (n: number) => `వ్యాయామం పూర్తయింది. మొత్తం ${n} రెప్స్.`,
   },
   "hi-IN": {

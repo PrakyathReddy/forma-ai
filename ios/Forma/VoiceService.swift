@@ -157,10 +157,13 @@ final class VoiceService {
             try audio.setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
             try audio.setActive(true)
             activated = true
+            remote?.enableRate = true
+            remote?.rate = 1.25
             if let remote, remote.play() {
                 player = remote
             } else {
                 let utterance = AVSpeechUtterance(string: text)
+                utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 1.18
                 utterance.voice = AVSpeechSynthesisVoice(language: lang == "od-IN" ? "or-IN" : lang)
                 let synth = AVSpeechSynthesizer()
                 synth.usesApplicationAudioSession = true

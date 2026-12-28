@@ -1,5 +1,8 @@
 export const replyWindowMs = 8000;
-const trailingSilenceMs = 800;
+// Allow a longer thinking pause once a reply spans multiple words.
+export function trailingSilenceMs(speechMs: number) {
+  return speechMs < 900 ? 480 : 680;
+}
 
 // Capture one reply locally. The caller decides whether to send a non-silent
 // clip to Saaras. Closing the window at any point discards the entire clip.
@@ -86,6 +89,7 @@ export async function captureReply(
       const chunks: Blob[] = [];
       let loudFrames = 0,
         heard = false,
+        firstSound = 0,
         lastSound = 0,
         sending = false;
       rec.ondataavailable = ({ data }) => {
@@ -119,10 +123,17 @@ export async function captureReply(
         // Require sustained energy above about -38 dBFS, ignoring brief clicks.
         if (Math.sqrt(power / samples.length) >= 0.012) {
           lastSound = now;
-          if (++loudFrames >= 3) heard = true;
+          if (++loudFrames >= 3 && !heard) {
+            firstSound = now - 80;
+            heard = true;
+          }
         } else {
           loudFrames = 0;
-          if (heard && now - lastSound >= trailingSilenceMs) stop();
+          if (
+            heard &&
+            now - lastSound >= trailingSilenceMs(lastSound - firstSound)
+          )
+            stop();
         }
       }, 40);
       onOpen();

@@ -11,7 +11,7 @@ export function handAnswer(lang: Lang, times: number[]) {
   if (!ms || !Number.isFinite(ms) || ms < 100) return;
   const t = squeezeTime(ms);
   return {
-    "en-IN": `Your last squeeze took about ${t} seconds, from open palm to open palm.`,
+    "en-IN": `Last squeeze, about ${t} seconds.`,
     "te-IN": `మీ చివరి రెప్‌లో అరచేయి మూసి మళ్లీ తెరవడానికి దాదాపు ${t} సెకన్లు పట్టింది.`,
     "hi-IN": `पिछली बार मुट्ठी बंद करके फिर खोलने में करीब ${t} सेकंड लगे।`,
     "ta-IN": `கடைசியாகக் கையை மூடித் திறக்க சுமார் ${t} விநாடிகள் எடுத்தது.`,

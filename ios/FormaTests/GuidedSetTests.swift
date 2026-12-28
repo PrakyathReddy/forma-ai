@@ -54,9 +54,9 @@ final class GuidedSetTests: XCTestCase {
             let url = try XCTUnwrap(moment.sound, moment.rawValue)
             let player = try AVAudioPlayer(contentsOf: url)
             XCTAssertGreaterThan(player.duration, 0.25)
-            XCTAssertLessThan(player.duration + 0.12, Double(moment.samples) * 0.04, moment.rawValue)
+            XCTAssertLessThan(player.duration / moment.speechRate + 0.12, Double(moment.samples) * 0.04, moment.rawValue)
         }
-        XCTAssertEqual(Double(GuidedMoment.length) * 0.04, 45, accuracy: 1)
+        XCTAssertEqual(Double(GuidedMoment.length) * 0.04, 40, accuracy: 1)
     }
 
     @MainActor

@@ -1,6 +1,6 @@
 import Foundation
 
-/// A single reply. Match the web coach's 40 ms energy windows and 800 ms
+/// A single reply. Match the web coach's 40 ms energy windows and adaptive
 /// pause regardless of how the audio driver divides up its buffers.
 struct VoiceClip {
     let rate: Int
@@ -9,7 +9,9 @@ struct VoiceClip {
     private var loudWindows = 0
     private var quietWindows = 0
     private var heardSound = false
-    var complete: Bool { samples.count >= rate * 8 || (heardSound && quietWindows >= 20) }
+    private var speechStart = 0
+    private var trailingWindows = 12
+    var complete: Bool { samples.count >= rate * 8 || (heardSound && quietWindows >= trailingWindows) }
 
     init?(sampleRate: Double) {
         guard (8000...96000).contains(sampleRate) else { return nil }
@@ -28,7 +30,13 @@ struct VoiceClip {
                 if sum >= Float(window) * 0.012 * 0.012 {
                     loudWindows += 1
                     quietWindows = 0
-                    if loudWindows >= 3 { heardSound = true }
+                    if !heardSound && loudWindows >= 3 {
+                        heardSound = true
+                        speechStart = samples.count - 3 * window
+                    }
+                    if heardSound && samples.count - speechStart - window >= rate * 9 / 10 {
+                        trailingWindows = 17
+                    }
                 } else {
                     loudWindows = 0
                     quietWindows += 1

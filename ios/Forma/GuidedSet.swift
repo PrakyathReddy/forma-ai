@@ -25,7 +25,13 @@ enum GuidedMoment: String, CaseIterable {
 
     // 25 Hz, matching the guide capture clock. Includes a short reading gap
     // between voices. These durations also drive silent and paused playback.
+    // Preserve the camera timeline and the athlete's natural replies.
+    var speechRate: Double { athlete ? 1 : 1.25 }
     var samples: Int {
+        moving || athlete ? originalSamples : Int(ceil(Double(originalSamples) / speechRate))
+    }
+
+    private var originalSamples: Int {
         switch self {
         case .welcome: 186
         case .cue: 84
@@ -155,7 +161,7 @@ final class GuidedSet {
         guard !muted, moment != .retry, !captionsOnly else { return }
         generation += 1
         let token = generation
-        voice.play(moment.sound, at: Double(elapsed) * 0.04) { [weak self, moment] success in
+        voice.play(moment.sound, at: Double(elapsed) * 0.04 * moment.speechRate, rate: Float(moment.speechRate)) { [weak self, moment] success in
             guard let self, token == generation else { return }
             if success {
                 lastVoice = moment
@@ -189,7 +195,7 @@ private final class GuidedAudio: @unchecked Sendable {
     private var player: AVAudioPlayer?
     private var activated = false
 
-    func play(_ url: URL?, at offset: Double, result: @escaping @MainActor @Sendable (Bool) -> Void) {
+    func play(_ url: URL?, at offset: Double, rate: Float, result: @escaping @MainActor @Sendable (Bool) -> Void) {
         Self.queue.async { [self] in
             player?.stop()
             player = nil
@@ -204,6 +210,8 @@ private final class GuidedAudio: @unchecked Sendable {
                     try audio.setActive(true)
                     activated = true
                 }
+                clip.enableRate = true
+                clip.rate = rate
                 clip.currentTime = offset
                 guard clip.play() else { throw MovementEngine.Failure.analysis }
                 player = clip

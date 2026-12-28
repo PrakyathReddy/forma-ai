@@ -22,18 +22,27 @@ final class VoiceClipTests: XCTestCase {
     func testWindowCrossingBuffersAndExactTrailingSilence() throws {
         var clip = try XCTUnwrap(VoiceClip(sampleRate: 16000))
         for _ in 0..<15 { feed(0.2, samples: 128, to: &clip) }
-        feed(0, samples: 12799, to: &clip)
+        feed(0, samples: 7679, to: &clip)
         XCTAssertFalse(clip.complete)
         feed(0, samples: 1, to: &clip)
         XCTAssertTrue(clip.complete)
         // A callback already queued while removing the tap cannot add to the reply.
         feed(0.5, samples: 500, to: &clip)
         let wav = try XCTUnwrap(clip.wav())
-        XCTAssertEqual(wav.count, 44 + (1920 + 12800) * 2)
+        XCTAssertEqual(wav.count, 44 + (1920 + 7680) * 2)
         XCTAssertEqual(wav.prefix(4), Data("RIFF".utf8))
         XCTAssertEqual(wav[8..<16], Data("WAVEfmt ".utf8))
         XCTAssertEqual(wav[20..<28], Data([1, 0, 1, 0, 0x80, 0x3e, 0, 0]))
         XCTAssertEqual(wav[32..<40], Data([2, 0, 16, 0]) + Data("data".utf8))
+    }
+
+    func testLongReplyKeepsThinkingPause() throws {
+        var clip = try XCTUnwrap(VoiceClip(sampleRate: 16000))
+        feed(0.2, samples: 16000, to: &clip)
+        feed(0, samples: 10879, to: &clip)
+        XCTAssertFalse(clip.complete)
+        feed(0, samples: 1, to: &clip)
+        XCTAssertTrue(clip.complete)
     }
 
     func testEightSecondLimitEvenWithContinuousSound() throws {

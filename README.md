@@ -106,7 +106,7 @@ Height, visible joint coordinates for replay and detailed rep measurements stay 
 
 ## Set up the camera
 
-**Start hands-free workout** checks your camera view and waits for a steady starting position. With voice guidance on, Forma then asks whether to begin. With voice guidance off, Forma begins counting automatically with the mic off. If a joint is cropped, follow the framing cue and hold the starting position briefly. Forma can speak setup directions in your selected language. The microphone stays off through setup. Choose **Use manual counting** to leave setup without granting microphone access.
+**Start hands-free workout** checks your camera view and waits for a steady starting position. With standard voice guidance, Forma then asks whether to begin. With voice guidance off, Forma begins counting automatically with the mic off. If a joint is cropped, follow the framing cue and hold the starting position briefly. Forma can speak setup directions in your selected language. The microphone stays off through setup. Choose **Use manual counting** to leave setup without granting microphone access.
 
 During a set, a lost view discards an unfinished rep. The tally stays visible. Return to the starting position to resume counting automatically. A time-limited finish keeps its original deadline. If a clear start is unavailable for 45 seconds during hands-free setup, Forma pauses and turns off the camera.
 
@@ -122,7 +122,17 @@ Open **Exercises → Hand test** or the [local hand test](http://127.0.0.1:5180/
 
 Only your hand needs to be in frame. [MediaPipe Gesture Recognizer](https://ai.google.dev/edge/mediapipe/solutions/vision/gesture_recognizer/web_js) runs locally. Practice never changes Activity, your workout or your backup. Switch off **Voice coach** for silent tracking with no microphone access or Sarvam calls. If voice access fails after a rep, choose **Continue with camera** to keep the count and finish silently. Squeeze times run from the last observed open palm before closing to the first frame of a confirmed reopening. They do not measure strength or technique.
 
+## Talk while moving
+
+On the website, enable **Settings → Talk during sets**, then start a hands-free workout with voice guidance on. The first set starts after camera setup. In the [chair exercise](https://forma.beyondmatter.ai/?test=hand), use the **Talk during sets** switch on the practice screen. Ask a question between reps or interrupt an answer. Try “Why do people slow down the lowering phase?” followed by “Can you explain that more simply?” Then ask “How many left?” or say “stop”.
+
+This optional mode keeps the mic open during active counting. Forma detects sustained sound locally and sends clips up to eight seconds to Saaras. Background conversations can trigger it. Sarvam 105B can answer general questions with the exercise name and up to three recent exchanges. These turns stay in memory for the current conversation. Generated answers can be wrong. Exact count and movement questions use local workout data. A proposed plan change still needs confirmation.
+
+The mic closes when you leave the active set, switch tabs or turn off hands-free. No rep for 45 seconds ends open listening. Approval prompts and the end of the hand test use short reply windows. This feature is separate from the optional V-sign Voice Agents call. The iPhone simulator's guided conversation remains scripted.
+
 ## Try hands-free coaching
+
+These steps describe the standard mode with **Talk during sets** off.
 
 1. Select your coaching language, leave **Voice guidance** on, then choose **Start hands-free workout** in Studio. Allow camera and microphone access when your browser asks. This opts in for this session only. To use the controls without granting device permissions, choose **Settings → Start manually → Begin set**.
 2. Wait for the **Listening** countdown after Forma finishes speaking. Say “yes” to start, or ask for a change. For squats or push-ups, use the side view. When Forma asks about a change in movement, it keeps counting with the mic off. If your next measured rep clears the warning, Forma cancels the question, even during playback. Otherwise it pauses counting to listen once the question ends. It also checks in before the next set after a scheduled rest.

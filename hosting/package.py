@@ -79,6 +79,13 @@ def bundle():
         if path.resolve()!=path:
             raise ValueError("Refusing symlink in exercise library")
         files[name]=path.read_bytes()
+    index = "hosting/speech/index.json"
+    files[index] = (ROOT / index).read_bytes()
+    for name in json.loads(files[index]).values():
+        path = ROOT / "hosting/speech" / name
+        if not re.fullmatch(r"[a-f0-9]{64}\.wav", name) or path.resolve() != path:
+            raise ValueError("Unexpected speech asset")
+        files["hosting/speech/" + name] = path.read_bytes()
     output = BytesIO()
     with ZipFile(output, "w") as archive:
         for name, data in sorted(files.items()):

@@ -96,6 +96,21 @@ try {
     expect(p.locator(".hand-count b, .practice-summary strong b")).toHaveText(
       String(n),
     );
+  await p.evaluate(() => {
+    window.coachRates = [];
+    const play = HTMLAudioElement.prototype.play;
+    HTMLAudioElement.prototype.play = function () {
+      this.addEventListener(
+        "playing",
+        () => {
+          window.coachRates.push([this.playbackRate, this.preservesPitch]);
+        },
+        { once: true },
+      );
+      return play.call(this);
+    };
+  });
+  const started = performance.now();
   await start.click();
   for (let n = 1; n <= 3; n++) {
     await cue("Make a loose fist");
@@ -122,6 +137,15 @@ try {
     said.some((x) => x.includes("about " + times[1].slice(0, -1) + " seconds")),
   );
   assert.deepEqual(api, [200, 200, 200, 200]);
+  const rates = await p.evaluate(() => window.coachRates);
+  assert.ok(
+    rates.length >= 4 && rates.every(([rate, pitch]) => rate === 1.25 && pitch),
+  );
+  console.log(
+    "Practice elapsed",
+    Math.round(performance.now() - started),
+    "ms",
+  );
   console.log(
     "Three simulated squeezes, four synthesized replies, spoken rep timing and media release passed.",
   );

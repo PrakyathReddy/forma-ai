@@ -6,7 +6,13 @@ import {
   isTopic,
   type CueContext,
 } from "./cueQuestion.ts";
-import { apiPost, adjust, listen, speakAndWait } from "./voice.ts";
+import {
+  apiPost,
+  adjust,
+  listen,
+  speakAndWait,
+  type Adjustment,
+} from "./voice.ts";
 import {
   handTimingQuestion,
   trainerQuestion,
@@ -33,6 +39,7 @@ export type CheckIn = {
   evidence?: EvidenceSummary;
   latestCue?: boolean;
   initialQuestion?: string;
+  prepared?: { result: Adjustment; started: number };
   canReplay?: boolean;
 };
 export type Turn = {
@@ -77,8 +84,8 @@ const pause = (message: string, mute = false): Decision => ({
 const timedSignal = (signal: AbortSignal) =>
   AbortSignal.any([signal, AbortSignal.timeout(15000)]);
 
-// Exactly one speaker and one microphone window at a time. No transcript or
-// draft leaves this conversation except the current request for interpretation.
+// During check-ins, alternate playback with a short mic window. Only recent
+// general questions and answers supply context for the next voice request.
 export async function runCheckIn(
   work: Workout,
   {
@@ -90,6 +97,7 @@ export async function runCheckIn(
     mechanics,
     evidence,
     initialQuestion,
+    prepared,
     canReplay,
   }: CheckIn,
   signal: AbortSignal,
@@ -97,6 +105,7 @@ export async function runCheckIn(
 ): Promise<Decision> {
   const words = prompts(lang);
   const move = exercise(work).id;
+  const dialogue: [string, string][] = [];
   const closing = reason === "handAgain";
   let line = words.question(reason, work);
   let action: "rest" | "begin" | "review" | "clarify" =
@@ -159,7 +168,10 @@ export async function runCheckIn(
         "Voice playback failed. Check your sound or use the controls below.";
       // Only the exact movement question that finished playing may hand
       // over directly to listening. A request to repeat still plays it.
-      let started = Date.now();
+      let started =
+        turn === 0 && initialQuestion && prepared
+          ? prepared.started
+          : Date.now();
       let text = turn === 0 ? initialQuestion?.trim() : undefined;
       if (!text) {
         if (turn !== 0 || action !== "rest" || spokenQuestion !== line) {
@@ -326,15 +338,33 @@ export async function runCheckIn(
       if (command === null) {
         failure = "Couldn’t check the change. Your workout is paused.";
         show({ ...view, heard, phase: "planning" });
-        const result = await adjust(
-          text,
-          lang,
-          offer ? exercise(offer).id : move,
-          limits,
-          timedSignal(signal),
-          true,
-        );
+        const result =
+          turn === 0 && initialQuestion && prepared
+            ? prepared.result
+            : await adjust(
+                text,
+                lang,
+                offer ? exercise(offer).id : move,
+                limits,
+                timedSignal(signal),
+                true,
+                dialogue,
+              );
         ensureActive();
+        if (result.kind === "answer" || result.kind === "observation") {
+          const reply =
+            result.kind === "answer" ? result.reply : (repAnswer ?? c.unseen);
+          if (!reply || outOfTime()) return pause(unchanged);
+          if (result.kind === "answer") dialogue.push([text, reply]);
+          // Keep any unconfirmed change pending. Answering is never consent.
+          line = offer ? reply + " " + words.review(offer) : reply;
+          if (turn === 3) {
+            show({ ...view, line, heard: text, phase: "speaking" });
+            await speakAndWait(line, lang, signal);
+            return pause(unchanged);
+          }
+          continue;
+        }
         if (result.kind === "stop") return { kind: "stop" };
         if (!validLimits(result.limits)) return pause(missed);
         if (result.limits.quiet)

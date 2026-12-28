@@ -12,6 +12,18 @@ With the local server running, open [the chair exercise](http://localhost:5180/?
 
 See [movement results](benchmark.md#first-rep-update) for the separate recorded-footage checks and their limitations.
 
+## Talking during a set
+
+Run `node tests/open-coach.mjs` and `node tests/open-coach.mjs --workout` against a local server. The browser runs the actual audio worklet with simulated devices and mocked API responses. The checks cover explicit opt-in, silence, an interrupted answer, a follow-up, a count and a spoken stop. Add `--live` to use Sarvam credits for synthetic input, transcription, conversation and speech. No real microphone is used. Local tests cannot establish performance in a noisy gym or with speaker echo.
+
+## Voice timing
+
+The standard coach plays at 1.25×. The browser preserves pitch. Short answers close after 480 ms of quiet. Once speech spans 900 ms, the coach allows 680 ms. A silent window still expires after eight seconds. The separate experimental streaming agent has its own playback and turn detection.
+
+The [speech manifest](../hosting/speech/index.json) contains only fixed English and Telugu Bulbul prompts. The server requires the exact text and language to reuse a clip. Unmatched lines, including measured answers, use live synthesis. Run `node scripts/prepare-speech.mjs` against the local server to prepare changed prompts using Sarvam credits. The script reuses unchanged audio.
+
+In two local Chrome runs of the same synthetic three-squeeze exercise, elapsed time from starting to the final transcription went from 44.1 s to 22.6 s. This includes playback, synthetic replies, simulated movement and four live transcriptions. The initial prompt took 8.1 s to play before and 2.9 s after shortening it and increasing playback speed. This small comparison does not predict hosted latency or how often a human speaker might be cut off.
+
 ## Studio, progress and 3D guides
 
 On 28 December 2026, [workout history tests](../tests/progress.test.mjs) checked manual and camera counts, interrupted sets, repeated exercise swaps, saved drafts, duplicate entries, missing breakdowns and daylight saving transitions. [Activity browser checks](../tests/progress.mjs) covered calendar and timeline navigation, per-exercise bars, previous periods and separation between demo and personal data.

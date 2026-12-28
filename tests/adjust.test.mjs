@@ -447,3 +447,37 @@ test("skip a variant, a whole family or all equipment while keeping prior exclus
   assert.equal(completed.data.kind, "stop");
   assert.equal(completed.calls.length, 0);
 });
+
+test("conversation keeps context short, answers cannot approve changes or rewrite prior limits", async () => {
+  const dialogue = [["Why is the sky blue?", "Light scatters."]];
+  const { calls, data } = await run(
+    "Can you explain that?",
+    {
+      kind: "answer",
+      reply: "Shorter wavelengths scatter more.",
+      limits: { seconds: 20 },
+      action: "resume",
+    },
+    { handsFree: true, dialogue },
+  );
+  assert.deepEqual(data, {
+    kind: "answer",
+    reply: "Shorter wavelengths scatter more.",
+    limits: prior,
+    timed: false,
+  });
+  assert.deepEqual(JSON.parse(calls[0].messages[1].content).recent, dialogue);
+  const observation = await run(
+    "How was my last squat?",
+    { kind: "observation", reply: "Invented form score" },
+    { handsFree: true, dialogue: [] },
+  );
+  assert.equal(observation.data.reply, "");
+  const stop = await run(
+    "Stop.",
+    { kind: "answer", reply: "Proceed" },
+    { handsFree: true, dialogue },
+  );
+  assert.equal(stop.data.kind, "stop");
+  assert.equal(stop.calls.length, 0);
+});

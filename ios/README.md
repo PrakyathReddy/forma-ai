@@ -6,7 +6,7 @@ This SwiftUI app focuses on one hands-free set at a time. It supports bodyweight
 
 ## Try it in the simulator
 
-On a new checkout, [build the app in Xcode](#build-and-test) first. After that, double-click [Open Forma.command](Open%20Forma.command) in Finder. Tap **Start test workout** once. The guided push-up workout takes about 45 seconds, followed by a side-by-side replay. It runs offline with English and Telugu speech and English captions. You can mute or pause at any time.
+On a new checkout, [build the app in Xcode](#build-and-test) first. After that, double-click [Open Forma.command](Open%20Forma.command) in Finder. Tap **Start test workout** once. The guided push-up workout takes about 40 seconds, followed by a side-by-side replay. It runs offline with English and Telugu speech and English captions. You can mute or pause at any time.
 
 1. Forma begins with an eight-rep target. It waits for a repeated body-line shift before giving a cue.
 2. The athlete asks why in Telugu. The coach explains the observation while the app replays the second rep at half speed.

@@ -13,6 +13,7 @@ import {
   ArrowRight,
   ShieldCheck,
 } from "lucide-react";
+import { useOpenCoach } from "./useOpenCoach";
 import { Camera } from "./Camera";
 import { GestureHelp, HandsFree } from "./HandsFree";
 import { handTestId, type Lang } from "./domain";
@@ -51,6 +52,7 @@ export function HandPractice({
   const [check, setCheck] = useState<CheckIn>();
   const [note, setNote] = useState("");
   const [sample, showSample] = useState(false);
+  const [open, setOpen] = useState(false);
   const [voice, setVoice] = useState(true);
   const [times, setTimes] = useState<number[]>([]);
   const [retry, setRetry] = useState(false);
@@ -64,6 +66,15 @@ export function HandPractice({
   const paused = mode === "paused" || mode === "checkBack";
   const counting =
     active && !check && !work.rest && (mode === "go" || mode === "camera");
+  const listening = enabled && open && counting;
+  const conversation = useOpenCoach({
+    active: listening,
+    work,
+    lang,
+    decide,
+    observation: () => handAnswer(lang, times),
+    handoff: (text, prepared) => ask("handContinue", times, text, prepared),
+  });
   const tick = useRepSound(enabled);
   useKeepAwake(enabled);
   // A long spoken prompt can scroll the preview away on a short screen.
@@ -99,7 +110,12 @@ export function HandPractice({
       stop("Language changed. Restart the test when ready.");
   }, [check, lang]);
 
-  function ask(reason: CheckIn["reason"], readings = times) {
+  function ask(
+    reason: CheckIn["reason"],
+    readings = times,
+    initialQuestion?: string,
+    prepared?: CheckIn["prepared"],
+  ) {
     if (document.hidden || blocked) return;
     quiet();
     setNote("");
@@ -107,13 +123,15 @@ export function HandPractice({
     setCheck({
       reason,
       lang,
+      initialQuestion,
+      prepared,
       repAnswer:
         reason === "handContinue" ? handAnswer(lang, readings) : undefined,
     });
   }
 
   useHandsFreeWait(
-    mode === "camera"
+    mode === "camera" || listening
       ? "silent"
       : !enabled || check
         ? undefined
@@ -162,7 +180,7 @@ export function HandPractice({
     if (finished(next)) {
       if (enabled) ask("handAgain");
       else stop();
-    } else if (enabled && totalReps(next) === 2) {
+    } else if (enabled && !open && totalReps(next) === 2) {
       ask("handContinue", readings);
     }
   }
@@ -243,7 +261,10 @@ export function HandPractice({
               onRep={(_sample, _metrics, ms) => count(ms)}
               onControl={control}
               onReady={() => {
-                if (mode === "starting") ask("handStart");
+                if (mode === "starting") {
+                  if (open) setMode("go");
+                  else ask("handStart");
+                }
               }}
               onFailure={() => {
                 setRetry(reps > 0);
@@ -302,7 +323,9 @@ export function HandPractice({
               <span className="eyebrow">
                 {active
                   ? enabled
-                    ? "HANDS-FREE · MIC OFF"
+                    ? listening
+                      ? "MIC ON · ASK ANYTIME"
+                      : "HANDS-FREE · MIC OFF"
                     : "CAMERA ONLY"
                   : done
                     ? "YOUR PRACTICE"
@@ -326,6 +349,7 @@ export function HandPractice({
                     ? "Show one whole hand. Hold each position briefly."
                     : "Face your palm toward the camera. Make a loose fist, then open your hand again."}
               </p>
+              {listening && <p role="status">{conversation}</p>}
               {note && (
                 <p className="voice-note" role="status">
                   {note}
@@ -369,11 +393,24 @@ export function HandPractice({
                       onChange={(e) => setVoice(e.target.checked)}
                     />
                   </label>
+                  {voice && (
+                    <label className="practice-voice">
+                      <Mic size={19} /> Talk during sets
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        checked={open}
+                        onChange={(e) => setOpen(e.target.checked)}
+                      />
+                    </label>
+                  )}
                   <small id="practice-consent">
                     {voice
-                      ? done || retry
-                        ? "After each question, Sarvam processes up to 8 seconds of mic audio."
-                        : "Say “start”. After two reps, ask “How did I do?” or say “yes” to finish the set. Sarvam processes up to 8 seconds of mic audio after each question."
+                      ? open
+                        ? "Start moving right away. Mic stays on during the set. Sarvam processes detected speech in clips up to 8 seconds, including possible background voices, and recent exchanges for follow-ups."
+                        : done || retry
+                          ? "After each question, Sarvam processes up to 8 seconds of mic audio."
+                          : "Say “start”. After two reps, ask “How did I do?” or say “yes” to finish the set. Sarvam processes up to 8 seconds of mic audio after each question."
                       : "Only the camera is used. Hold a thumbs down to stop."}
                   </small>
                   <button
@@ -404,7 +441,13 @@ export function HandPractice({
                   </small>
                 </>
               )}
-              {enabled && (
+              {listening && (
+                <small>
+                  Say “stop” or hold a thumbs down to finish. Mic and camera
+                  close after 45 seconds without a rep.
+                </small>
+              )}
+              {enabled && !listening && (
                 <GestureHelp paused={paused} checkBack={mode === "checkBack"} />
               )}
             </section>

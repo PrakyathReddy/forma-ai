@@ -53,7 +53,7 @@ export async function listen(
 }
 
 export type Adjustment = {
-  kind: "adjust" | "rest" | "stop" | "clarify";
+  kind: "adjust" | "rest" | "stop" | "clarify" | "answer" | "observation";
   breakSeconds?: number;
   limits: Limits;
   timed: boolean;
@@ -66,9 +66,14 @@ export async function adjust(
   prior: Limits,
   signal?: AbortSignal,
   handsFree = false,
+  dialogue?: [string, string][],
 ): Promise<Adjustment> {
   return (
-    await send("adjust", { text, lang, currentId, prior, handsFree }, signal)
+    await send(
+      "adjust",
+      { text, lang, currentId, prior, handsFree, dialogue },
+      signal,
+    )
   ).json();
 }
 export async function ask(
@@ -140,6 +145,8 @@ function playSpeech(
         if (!audio.ended) finish(new Error("Voice interrupted."));
       };
       audio.src = URL.createObjectURL(blob);
+      audio.preservesPitch = true;
+      audio.defaultPlaybackRate = audio.playbackRate = 1.25;
       await audio.play();
       window.clearTimeout(stale);
       if (!turn) resolve();

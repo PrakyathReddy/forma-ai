@@ -147,3 +147,56 @@ test("the hosted API respects Beyond Matter's spending pause and rejects unknown
   assert.ok(!gateOpen("Imagine API paused until UTC epoch second 101", 100));
   assert.ok(gateOpen("Imagine API paused until UTC epoch second 100", 100));
 });
+
+test("stock coach prompts reuse exact Bulbul audio, never a different language or measurement", async () => {
+  const { prompts } = await import("../src/voicePrompts.ts");
+  const { trainerCopy } = await import("../src/trainerCopy.ts");
+  const { startWorkout } = await import("../src/workout.ts");
+  let calls = 0;
+  const handle = createHandler(async () => ({
+    textToSpeech: {
+      async convert() {
+        calls++;
+        return { audios: [Buffer.from("fresh").toString("base64")] };
+      },
+    },
+  }));
+  for (const lang of ["en-IN", "te-IN"]) {
+    const p = prompts(lang);
+    for (const text of [
+      p.begin,
+      p.handStart(3),
+      p.handContinue(2, 1),
+      p.handAgain(3),
+      p.manual,
+      p.question("ready", startWorkout(initial)),
+      ...Object.values(trainerCopy(lang).fix),
+    ]) {
+      const r = await handle(post("speak", { lang, text }));
+      assert.equal(r.statusCode, 200);
+      assert.equal(
+        Buffer.from(r.body, "base64").toString("ascii", 0, 4),
+        "RIFF",
+      );
+    }
+  }
+  assert.equal(calls, 0);
+  for (const [lang, text] of [
+    ["te-IN", prompts("en-IN").begin],
+    ["en-IN", prompts("en-IN").handStart(2)],
+    ["en-IN", "Last squeeze, about 1.2 seconds."],
+  ]) {
+    const r = await handle(post("speak", { lang, text }));
+    assert.equal(Buffer.from(r.body, "base64").toString(), "fresh");
+  }
+  assert.equal(calls, 3);
+});
+
+test("short replies close earlier while longer replies allow a mid-sentence pause", async () => {
+  const { trailingSilenceMs, replyWindowMs } =
+    await import("../src/voiceWindow.ts");
+  assert.equal(trailingSilenceMs(400), 480);
+  assert.equal(trailingSilenceMs(900), 680);
+  assert.equal(trailingSilenceMs(4700), 680);
+  assert.equal(replyWindowMs, 8000);
+});

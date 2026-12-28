@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import speech from "./hosting/speech/index.json" with { type: "json" };
 import { addCowork } from "./cowork.mjs";
 import { addDictate } from "./dictate.mjs";
 import { addVoiceAgent } from "./voice-agent.mjs";
@@ -48,6 +50,13 @@ export function addApi(app, client, apiKey, services = {}) {
       text.length > 650
     )
       return res.sendStatus(400);
+    // Only stock prompts have local audio. Never cache a user's speech,
+    // measurements or generated answers. An asset failure falls back to Bulbul.
+    const file = speech[lang + ":" + text];
+    if (file && /^[a-f0-9]{64}\.wav$/.test(file)) {
+      const clip = await readFile(new URL("./hosting/speech/" + file, import.meta.url)).catch(() => null);
+      if (clip?.length) return res.type("audio/wav").send(clip);
+    }
     const result = await client.textToSpeech.convert(
       { text, language_code: lang, model: "bulbul:v4-flash" },
       opts,

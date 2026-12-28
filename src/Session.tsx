@@ -1,3 +1,4 @@
+import { useOpenCoach } from "./useOpenCoach";
 import { VoiceAgent } from "./VoiceAgent";
 import { SetEditor } from "./SetEditor";
 import { captureForm } from "./movementHistory";
@@ -145,6 +146,7 @@ export function Session({
   restored,
   startHandsFree = false,
   voiceLogging = false,
+  openCoach = false,
   liveQuestions = false,
   lang,
   voice,
@@ -166,6 +168,7 @@ export function Session({
   restored: boolean;
   startHandsFree?: boolean;
   voiceLogging?: boolean;
+  openCoach?: boolean;
   liveQuestions?: boolean;
   lang: Lang;
   voice: boolean;
@@ -264,6 +267,23 @@ export function Session({
   const checking =
     stage === "check" && check && check.lang === lang && handsFree && canReply;
   const controls = handsFree && canReply && cam;
+  const listening = openCoach && controls && stage === "go";
+  const conversation = useOpenCoach({
+    active: listening,
+    work,
+    lang,
+    decide,
+    observation: () =>
+      mechanicsKey(item.id)
+        ? repAnswer(
+            lang,
+            trial === visibleTrial.current ? trial : undefined,
+            comparison,
+          )
+        : undefined,
+    handoff: (text, prepared) =>
+      openCheck("manual", undefined, false, text, prepared),
+  });
   const silentCamera = mode === "camera" && cam && !blocked && !expired;
   const autoCamera = controls || silentCamera;
   const beforeNext =
@@ -309,7 +329,7 @@ export function Session({
   useHandsFreeWait(
     !autoCamera
       ? undefined
-      : silentCamera && stage === "go" && tracking
+      : listening || (silentCamera && stage === "go" && tracking)
         ? "silent"
         : stage === "go" && tracking
           ? "moving"
@@ -580,6 +600,8 @@ export function Session({
     reason: CheckInReason,
     spokenQuestion?: string,
     deliberate = false,
+    initialQuestion?: string,
+    prepared?: CheckIn["prepared"],
   ) {
     if (
       !canReply ||
@@ -602,6 +624,8 @@ export function Session({
       reason,
       lang,
       spokenQuestion,
+      initialQuestion,
+      prepared,
       canReplay: !!trial?.metrics?.replay && trial === visibleTrial.current,
       evidence: observed && summaryFor(observed),
       latestCue,
@@ -1027,7 +1051,8 @@ export function Session({
               onControl={autoCamera ? control : undefined}
               onReady={() => {
                 if (!setup || document.hidden) return;
-                if (silentCamera) stageTo("go");
+                if (silentCamera || (openCoach && controls && !beforeNext))
+                  stageTo("go");
                 else if (controls)
                   openCheck(beforeNext ? "afterRest" : "ready");
               }}
@@ -1065,9 +1090,11 @@ export function Session({
             <b>{move.view} view · Camera setup</b>
             <p>
               {framingSpeech("en-IN", item.id, "start")}{" "}
-              {silentCamera
-                ? "Counting starts automatically once you’re in position."
-                : "Forma will ask you to begin when the camera has a clear view."}
+              {openCoach && controls && !beforeNext
+                ? "Counting and the microphone start once you’re in position."
+                : silentCamera
+                  ? "Counting starts automatically once you’re in position."
+                  : "Forma will ask you to begin when the camera has a clear view."}
             </p>
             <small>
               Hold a thumbs down to stop. Video stays on this device.
@@ -1337,8 +1364,17 @@ export function Session({
                         <>
                           <div className="row">
                             <b>
-                              <MicOff size={16} />{" "}
-                              {question ? "Counting" : "Hands-free"} · Mic off
+                              {listening ? (
+                                <>
+                                  <Mic size={16} /> Mic on · Ask anytime
+                                </>
+                              ) : (
+                                <>
+                                  <MicOff size={16} />{" "}
+                                  {question ? "Counting" : "Hands-free"} · Mic
+                                  off
+                                </>
+                              )}
                             </b>
                             <button
                               className="link"
@@ -1351,7 +1387,8 @@ export function Session({
                               Turn off
                             </button>
                           </div>
-                          {controls && (
+                          {listening && <p role="status">{conversation}</p>}
+                          {controls && !listening && (
                             <GestureHelp
                               paused={stage === "pause"}
                               checkBack={checkBack}

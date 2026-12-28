@@ -621,6 +621,7 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
     [today, setToday] = useState(() => dayOf(Date.now()));
   const coach = useRef<CoachActions>(null);
   // Consent is scoped to this visit and is never copied through account sync.
+  const [openCoach, setOpenCoach] = useState(false);
   const [liveQuestions, setLiveQuestions] = useState(false);
   const [voiceLogging, setVoiceLogging] = useState(false);
   const [connection, setConnection] = useState<
@@ -647,6 +648,7 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
   }
   useEffect(() => {
     setLiveQuestions(false);
+    setOpenCoach(false);
     setVoiceLogging(false);
   }, [prefix]);
 
@@ -1102,6 +1104,7 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
             initial={session.initial}
             restored={session.restored}
             startHandsFree={session.handsFree}
+            openCoach={openCoach}
             liveQuestions={liveQuestions}
             voiceLogging={voiceLogging}
             previewCamera={session.previewCamera}
@@ -1276,10 +1279,14 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
                       <small id="studio-consent">
                         Video stays on this device.{" "}
                         {voice
-                          ? "After prompts, Sarvam processes short voice replies." +
+                          ? (openCoach
+                              ? "Mic on during sets. Sarvam processes speech, including possible background voices."
+                              : "After prompts, Sarvam processes short voice replies.") +
                             (liveQuestions
                               ? " A V sign starts a live mic conversation for up to 60 seconds."
-                              : " Each reply lasts up to 8 seconds.") +
+                              : openCoach
+                                ? ""
+                                : " Each reply lasts up to 8 seconds.") +
                             (voiceLogging
                               ? " Voice logging is on after workouts."
                               : "")
@@ -1726,6 +1733,23 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
               )}
               <fieldset className="coaching-options">
                 <legend>Hands-free options</legend>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={openCoach}
+                    onChange={(e) => setOpenCoach(e.target.checked)}
+                  />
+                  <span>
+                    Talk during sets
+                    <small>
+                      Ask questions or interrupt while you move. The mic stays
+                      on during active sets. Detected speech, including
+                      background voices, goes to Sarvam in clips up to 8
+                      seconds. Recent exchanges help with follow-ups. Resets on
+                      reload.
+                    </small>
+                  </span>
+                </label>
                 <label>
                   <input
                     type="checkbox"
