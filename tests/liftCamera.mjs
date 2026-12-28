@@ -190,6 +190,9 @@ export async function checkExampleAndEyesFree(browser, app) {
         return stream.stream;
       };
     });
+    await page.route("**/api/voice-agent", (r) =>
+      r.fulfill({ status: 503, json: {} }),
+    );
     const openings = [];
     await page.route("**/api/coach", (route) => {
       openings.push(route.request().postDataJSON());
@@ -255,7 +258,9 @@ export async function checkExampleAndEyesFree(browser, app) {
     }
     await expect(page.locator(".form-report")).toContainText("7 of 8 scored");
     assert.equal(await page.evaluate(() => window.micRequests), 1);
-    assert.deepEqual(openings, [{ kind: "opening", currentId: 6, lang: "en-IN" }]);
+    assert.deepEqual(openings, [
+      { kind: "opening", currentId: 6, lang: "en-IN" },
+    ]);
     assert.deepEqual(errors, []);
     console.log(
       "Camera-free preview, hands-free start, cancelled and retried cues, cooldown and rep sounds passed",
@@ -319,7 +324,9 @@ async function checkCalibratedCurls(browser, app, drift) {
       });
     });
     // Exercise short reply windows on browsers without AudioWorklet support.
-    await page.addInitScript(() => {window.AudioWorkletNode = undefined;});
+    await page.addInitScript(() => {
+      window.AudioWorkletNode = undefined;
+    });
     await page.goto(app);
     await click("Settings");
     await click("Start manually");
@@ -568,7 +575,9 @@ async function checkQuickLift(browser, app) {
       };
     });
     // Exercise short reply windows on browsers without AudioWorklet support.
-    await page.addInitScript(() => {window.AudioWorkletNode = undefined;});
+    await page.addInitScript(() => {
+      window.AudioWorkletNode = undefined;
+    });
     await page.goto(app);
     await page.getByLabel("Coaching language").selectOption(lang);
     const original = await page.evaluate(() => localStorage["forma.plan"]);

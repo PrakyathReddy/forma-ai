@@ -4,10 +4,10 @@ Start Forma with `npm run dev` and open [localhost](http://localhost:5180/). Fol
 
 ## During a workout
 
-In **Settings**, enable **Live conversation** and **Log sets by voice** for this visit. They work independently and reset on reload or account changes. Keep voice guidance on, choose **Start hands-free workout**, and follow the camera setup prompts.
+Keep voice guidance on, choose **Start hands-free workout**, and follow the camera prompts. Enable **Log sets by voice** in Settings if you want to dictate weights after a workout.
 
 - **Token Factory.** After Forma notices a repeated movement pattern, ask “Why does that matter?” or “How can I change it?” during a reply window. [Gemma 4](../explain.mjs) classifies the question. The browser selects words for the [observed movement](../src/cueExplanations.ts). It supplies counts from the workout. The model gets the question and language and cannot invent a measurement or edit a set. The five specific checks cover squats, push-ups, curls, Romanian deadlifts and overhead presses. Limited visibility can prevent a form answer.
-- **Voice Agents.** Hold up a V and release it to pause and start a [private conversation](voice-agent.md). Wait for the mic indicator. Ask for encouragement, interrupt, or say “resume” or “stop”. A question such as “How many reps left?” ends the live stream and goes to the local coach. After its answer wait for **Listening** before responding. A thumbs-down gesture and on-screen controls remain available if speech is missed.
+- **Voice Agents.** [Live conversation](voice-agent.md) starts with microphone access during the active set. Ask about a movement, interrupt the coach or ask “How many reps left?” for the current count. If speech is missed, use the thumbs-down gesture or on-screen stop.
 - **Dictate.** After a completed workout, say “Twelve and a half kilos, effort eight.” Give the total external load in kilograms and an effort from one to ten. Use “bodyweight” for zero. Listen to the readback and then confirm with “yes”, repeat both corrected values, skip a set, or stop. [Dictate](../dictate.mjs) proposes values. [A separate reply](../src/dictate.ts) confirms each save. Existing entries are skipped. A silent or interrupted reply leaves unconfirmed values out of the log.
 
 ## Before a workout
@@ -33,8 +33,8 @@ The following optional checks contact Sarvam and use credits. Inputs are synthet
 node --env-file=.env tests/products-live.mjs
 node --env-file=.env tests/dictate-live.mjs
 node --env-file=.env tests/document-live.mjs
-node tests/voice-agent-browser.mjs --live
-node tests/voice-agent-browser.mjs --missed-transcript --live-recovery
+node tests/open-coach.mjs --live --stream
+node tests/open-coach.mjs --live --stream --workout
 ```
 
 To regenerate the packaged guides, run `node --env-file=.env scripts/dub-guides.mjs squat pushup curl hinge press` with ffmpeg and ffprobe available. This starts paid dubbing jobs and replaces the guide assets. Existing assets are sufficient for testing.

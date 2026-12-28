@@ -1,9 +1,10 @@
-// The AudioContext provides 16 kHz mono input. Post a 40 ms packet at a
+// The AudioContext provides 16 kHz mono input. Post a 16 or 40 ms packet at a
 // time without routing the microphone to the user's speakers.
 class VoiceAgentPCM extends AudioWorkletProcessor {
-  constructor() {
+  constructor(options) {
     super();
-    this.packet = new ArrayBuffer(1280);
+    this.size = options?.processorOptions?.live ? 512 : 1280;
+    this.packet = new ArrayBuffer(this.size);
     this.view = new DataView(this.packet);
     this.offset = 0;
   }
@@ -20,7 +21,7 @@ class VoiceAgentPCM extends AudioWorkletProcessor {
       this.offset += 2;
       if (this.offset === this.packet.byteLength) {
         this.port.postMessage(this.packet, [this.packet]);
-        this.packet = new ArrayBuffer(1280);
+        this.packet = new ArrayBuffer(this.size);
         this.view = new DataView(this.packet);
         this.offset = 0;
       }

@@ -1250,7 +1250,7 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
                       <small id="studio-consent">
                         Video stays on this device.{" "}
                         {voice
-                          ? "Talk or interrupt as you move. Mic on during sets. Sarvam processes detected speech in clips up to 8 seconds, including background voices." +
+                          ? "Talk or interrupt as you move. Mic on during sets. Audio streams to Sarvam, including background voices. Command checks and fallback use clips up to 8 seconds." +
                             (voiceLogging
                               ? " Voice logging is on after workouts."
                               : "")
@@ -1755,12 +1755,14 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
               </p>
               <p>
                 Starting hands-free with voice on opens the mic during active
-                sets. Forma sends clips of up to 8 seconds of detected sound to
-                Sarvam for transcription. Background noise can trigger it. Say
-                “stop” during Listening. With hands-free camera controls, hold a
-                V sign to talk, thumbs up to resume or thumbs down to stop.
-                Paused camera controls time out after 45 seconds. Switching apps
-                pauses the session and disables hands-free replies.
+                sets. Mic audio streams to Sarvam, including background voices.
+                Sarvam may retain call logs and transcripts. Short interruptions
+                can also be checked for stop, pause or mute. If streaming fails,
+                speech clips of up to 8 seconds are sent instead. Say “stop”
+                during Listening. With hands-free camera controls, hold a V sign
+                to talk, thumbs up to resume or thumbs down to stop. Paused
+                camera controls time out after 45 seconds. Switching apps pauses
+                the session and disables hands-free replies.
               </p>
               <p>
                 {sync.enabled

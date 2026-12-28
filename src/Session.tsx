@@ -1405,9 +1405,9 @@ export function Session({
                           </button>
                           <small id="hands-free-purpose">
                             {stage === "ready" && "Uses your camera to count. "}
-                            Mic on during sets. Speech clips up to 8 seconds can
-                            include background voices. Sarvam processes replies.
-                            Say “stop” while listening to end.
+                            Mic on during sets. Audio streams to Sarvam,
+                            including background voices. Say “stop” while
+                            listening to end.
                           </small>
                         </>
                       )}

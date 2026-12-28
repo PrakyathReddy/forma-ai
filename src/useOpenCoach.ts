@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { handWelcome } from "./handWelcome";
+import { liveSetStream } from "./liveSetStream";
 import { segmentSpeech } from "./openMic";
 import { wavClip } from "./interruptGuard";
 import { adjust, listen, quiet, speakAndWait, opening } from "./voice";
@@ -55,6 +56,7 @@ export function useOpenCoach(options: Options) {
     // mute still has to be heard while its transcript is in flight.
     const lifetime = new AbortController();
     let request: AbortController | undefined;
+    let live: ReturnType<typeof liveSetStream> | undefined;
     const recent: [string, string][] = [];
     function close() {
       if (closed) return;
@@ -143,7 +145,7 @@ export function useOpenCoach(options: Options) {
       };
     }
     let onset = 0;
-    async function answer(frames: ArrayBuffer[] | null) {
+    async function answer(frames: ArrayBuffer[] | null, transcript?: string) {
       if (closed) return;
       if (!frames) {
         set("That was too long. Try a shorter question.");
@@ -157,7 +159,9 @@ export function useOpenCoach(options: Options) {
         set("Listening…");
         const candidate = await early?.result;
         const text =
-          candidate?.text ?? (await transcribe(frames, lifetime.signal)).trim();
+          transcript ??
+          candidate?.text ??
+          (await transcribe(frames, lifetime.signal)).trim();
         if (closed || document.hidden) return;
         const command = voiceCommand(text);
         const { decide, handoff, work, observation } = latest.current;
@@ -229,6 +233,7 @@ export function useOpenCoach(options: Options) {
           }
         }
         if (!line) return;
+        lastReply = Date.now();
         set(line);
         await speakAndWait(line, lang, ac.signal, undefined, audioReply);
         if (!closed && !ac.signal.aborted) set("Listening");
@@ -239,19 +244,81 @@ export function useOpenCoach(options: Options) {
         }
       }
     }
+    function route(text: string) {
+      if (closed || document.hidden) return false;
+      // A generated voice never reports a measurement or changes a set.
+      if (
+        voiceCommand(text) ||
+        trainerQuestion(text, lang) ||
+        (move === handTestId && handTimingQuestion(text)) ||
+        replayRequested(text) ||
+        evidenceQuestion(text) ||
+        /\b(?:skip|rest|break|tired|instead|change|swap|avoid|no jumping|easier|harder|seconds?|minutes?|reps? left|my form|my last|did I|am I doing|have I)\b|నిమిష|విరామ|मिनट|सेकंड/iu.test(
+          text,
+        )
+      ) {
+        void answer([], text);
+        return false;
+      }
+      return true;
+    }
+    // During barge-in the remote transcript may concatenate two turns or
+    // omit a stop. Recheck the isolated interruption for halt commands only.
+    let guard:
+      | { cancel: AbortController; text: Promise<string | undefined> }
+      | undefined;
+    let lastReply = 0;
+    let interrupted = false;
+    function prepare(frames: ArrayBuffer[]) {
+      if (!live?.active()) return preview(frames);
+      if (!interrupted || frames.length > 125) return () => {};
+      const cancel = new AbortController();
+      guard = {
+        cancel,
+        text: transcribe(frames, cancel.signal).catch(() => undefined),
+      };
+      return () => {
+        cancel.abort();
+        guard = undefined;
+      };
+    }
+    function recheck(frames: ArrayBuffer[] | null) {
+      const early = guard;
+      guard = undefined;
+      if (!frames || !interrupted || frames.length > 125 || !live?.active()) {
+        early?.cancel.abort();
+        return;
+      }
+      void (early?.text ?? transcribe(frames, lifetime.signal))
+        .then((text) => {
+          if (closed || !text) return;
+          const command = voiceCommand(text);
+          if (command === "stop" || command === "mute" || command === "pause")
+            route(text);
+        })
+        .catch(() => {});
+    }
     const push = segmentSpeech(
       () => {
+        interrupted = Date.now() - lastReply < 8000;
+        live?.begin();
         onset = Date.now() - 120;
         request?.abort();
         quiet();
         set("Listening…");
       },
-      (frames) => void answer(frames),
-      preview,
+      (frames) => {
+        recheck(frames);
+        if (!live?.finish(frames)) void answer(frames);
+      },
+      prepare,
     );
     async function start() {
       set("Opening microphone…");
-      audio = new AudioContext({ sampleRate: 16000 });
+      audio = new AudioContext({
+        sampleRate: 16000,
+        latencyHint: "interactive",
+      });
       await audio.resume();
       if (closed) return;
       await audio.audioWorklet.addModule(
@@ -274,12 +341,42 @@ export function useOpenCoach(options: Options) {
       if (track?.readyState !== "live") throw Error();
       track.onended = unavailable;
       node = new AudioWorkletNode(audio, "forma-voice-pcm", {
+        processorOptions: { live: true },
         channelCount: 1,
         channelCountMode: "explicit",
       });
       node.onprocessorerror = unavailable;
+      live = liveSetStream(
+        audio,
+        lang,
+        move,
+        lifetime.signal,
+        route,
+        (frames, text) => void answer(frames, text),
+        set,
+        (text, line) => {
+          lastReply = Date.now();
+          recent.push([text, line]);
+          if (recent.length > 3) recent.shift();
+        },
+      );
+      // Send 16 ms frames directly. The local fallback detector still uses 40 ms.
+      const packet = new Uint8Array(1280);
+      let filled = 0;
       node.port.onmessage = ({ data }) => {
-        if (!closed && !document.hidden) push(data);
+        if (closed || document.hidden) return;
+        live?.push(data);
+        const bytes = new Uint8Array(data);
+        const take = Math.min(bytes.length, packet.length - filled);
+        packet.set(bytes.subarray(0, take), filled);
+        filled += take;
+        if (filled === packet.length) {
+          const frame = packet.slice().buffer;
+          push(frame);
+          live?.observe(frame);
+          packet.set(bytes.subarray(take));
+          filled = bytes.length - take;
+        }
       };
       audio.createMediaStreamSource(mic).connect(node);
       node.connect(audio.destination);
@@ -304,6 +401,7 @@ export function useOpenCoach(options: Options) {
           latest.current.work.count
         )
           return;
+        lastReply = Date.now();
         await speakAndWait(line, lang, intro.signal, 1600);
       } catch {
         /* A late introduction must never block listening. */

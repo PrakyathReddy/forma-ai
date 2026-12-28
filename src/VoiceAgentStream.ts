@@ -9,7 +9,7 @@ import { exercise, type Workout } from "./workout.ts";
 import type { CheckIn, Decision } from "./checkIn.ts";
 
 // Sarvam's Voice Agents wire protocol uses language names, not Model API codes.
-const names: Record<Lang, string> = {
+export const names: Record<Lang, string> = {
   "en-IN": "English",
   "te-IN": "Telugu",
   "hi-IN": "Hindi",
@@ -30,7 +30,7 @@ export type VoiceAgentProps = {
   fallback: (initialQuestion?: string) => void;
 };
 
-async function ticket(action: "connect" | "status", signal: AbortSignal) {
+export async function ticket(action: "connect" | "status", signal: AbortSignal) {
   signal.throwIfAborted();
   const post = await apiPost({ action });
   const response = await fetch("/api/voice-agent", {

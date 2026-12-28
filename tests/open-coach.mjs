@@ -7,7 +7,10 @@ import { vision } from "./handPractice.mjs";
 const app = process.env.FORMA_URL || "http://127.0.0.1:5180";
 assert.match(app, /^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/);
 const workout = process.argv.includes("--workout");
+const streaming = process.argv.includes("--stream");
 const live = process.argv.includes("--live");
+if (streaming && !live)
+  throw Error("Use --stream with --live to run the paid local check.");
 const browser = await chromium.launch({
   channel: "chrome",
   args: ["--use-fake-device-for-media-stream"],
@@ -38,13 +41,21 @@ try {
       }
     }
   });
+
   p.on("pageerror", (e) => errors.push(e.message));
-  const replies = [
-    "What does a rainbow look like?",
-    "Why does it have different colors?",
-    "How many left?",
-    "Stop.",
-  ];
+  const replies = streaming
+    ? [
+        "What muscles do squats work?",
+        "Which muscles do push ups work?",
+        "How many left?",
+        "Stop the workout now.",
+      ]
+    : [
+        "What does a rainbow look like?",
+        "Why does it have different colors?",
+        "How many left?",
+        "Stop.",
+      ];
   let n = 0;
   await p.route(
     /\/(?:@mediapipe_tasks-vision|vision_bundle-[\w-]+)\.js(?:\?.*)?$/,
@@ -57,6 +68,10 @@ try {
   await p.route("**/api/**", (r) => {
     const req = r.request(),
       path = new URL(req.url()).pathname;
+    if (path === "/api/voice-agent")
+      return streaming && live
+        ? r.continue()
+        : r.fulfill({ status: 503, json: {} });
     if (path === "/api/listen") {
       assert.equal(req.postDataBuffer().toString("ascii", 0, 4), "RIFF");
       const text = replies[n++];
@@ -81,7 +96,7 @@ try {
           });
     }
     if (path === "/api/speak") {
-      if (n) spoken.push(data.text);
+      if (n || streaming) spoken.push(data.text);
       else if (!workout && !live) assert.match(data.text, /Let’s get started/);
       if (live) return r.continue();
       const b = Buffer.alloc(44 + 16000 * 2 * 6);
@@ -104,6 +119,62 @@ try {
   });
   await p.addInitScript(() => {
     window.tracks = [];
+    window.streamTimes = [];
+    window.sockets = [];
+    const Socket = window.WebSocket;
+    window.WebSocket = class extends Socket {
+      constructor(...args) {
+        super(...args);
+        if (!String(args[0]).startsWith("wss://apps.sarvam.ai/")) return;
+        window.sockets.push(this);
+        this.addEventListener("message", (e) => {
+          const m = JSON.parse(e.data);
+
+          if (
+            m.type === "server.event.transcription" &&
+            m.role === "user" &&
+            m.status !== "pending"
+          )
+            window.transcripts = (window.transcripts || 0) + 1;
+        });
+      }
+    };
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (
+      when = 0,
+      offset = 0,
+      ...rest
+    ) {
+      if (
+        this.context !== window.source &&
+        window.lastInputEnd &&
+        window.measure &&
+        window.transcripts > window.before &&
+        performance.now() >= window.lastInputEnd
+      ) {
+        const samples = this.buffer.getChannelData(0);
+        let i = Math.floor(offset * this.buffer.sampleRate);
+        while (i < samples.length && Math.abs(samples[i]) < 0.02) i++;
+        if (i < samples.length) {
+          const delay =
+            Math.max(0, when - this.context.currentTime) +
+            i / this.buffer.sampleRate -
+            offset +
+            (this.context.baseLatency || 0) +
+            (this.context.outputLatency || 0);
+          window.streamTimes.push(
+            Math.round(performance.now() + 1000 * delay - window.lastInputEnd),
+          );
+          window.measure = false;
+        }
+      }
+      return start.call(this, when, offset, ...rest);
+    };
+    const stop = AudioBufferSourceNode.prototype.stop;
+    AudioBufferSourceNode.prototype.stop = function (...args) {
+      if (this.context !== window.source) window.cuts++;
+      return stop.apply(this, args);
+    };
     window.knee = 175;
     window.gesture = "Open_Palm";
     window.framesSeen = 0;
@@ -175,7 +246,7 @@ try {
     }, replies);
   await p.getByRole("button", { name: "Start hands-free" }).click();
   await p.getByText("Listening", { exact: true }).waitFor();
-  await p.waitForTimeout(650);
+  await p.waitForTimeout(streaming ? 4200 : 650);
   assert.equal(n, 0);
   if (workout) {
     await p.evaluate(() => (window.knee = 80));
@@ -194,6 +265,8 @@ try {
         const pcm = src.buffer.getChannelData(0);
         let end = pcm.length;
         while (end && Math.abs(pcm[end - 1]) < 0.02) end--;
+        window.measure = true;
+        window.before = window.transcripts || 0;
         window.lastInputEnd =
           performance.now() + (1000 * end) / src.buffer.sampleRate;
         src.connect(window.out);
@@ -205,8 +278,17 @@ try {
         src.stop(a.currentTime + 0.4);
       }
     }, i);
-    if (i < 3) {
-      await expect.poll(() => spoken.length, { timeout: 12000 }).toBe(i + 1);
+    if (streaming && i < 2) {
+      await p.waitForFunction((i) => window.streamTimes.length > i, i);
+      console.log(
+        "Stream end to scheduled audible output",
+        await p.evaluate(() => window.streamTimes.at(-1)),
+        "ms",
+      );
+      await p.waitForTimeout(i === 0 ? 4400 : 850);
+    } else if (i < 3) {
+      if (!streaming)
+        await expect.poll(() => spoken.length, { timeout: 12000 }).toBe(i + 1);
       await p.waitForFunction((n) => window.plays > n, plays);
       if (live)
         console.log(
@@ -220,12 +302,29 @@ try {
   await p.waitForFunction(() =>
     window.tracks.every((t) => t.readyState === "ended"),
   );
-  assert.equal(n, 4);
-  if (live) console.log("Bundled audio replies", bundled);
-  assert.equal(history.length, 2);
-  assert.deepEqual(history[0], []);
-  assert.equal(history[1][0][1], spoken[0]);
-  assert.match(spoken[2], workout ? /11 left/ : /3 left/);
+  if (streaming) {
+    console.log(
+      "transcripts",
+      await p.evaluate(() => window.transcripts),
+      "clip checks",
+      n,
+    );
+    await p.waitForFunction(
+      () =>
+        window.sockets.length &&
+        window.sockets.every((s) => s.readyState === 3),
+    );
+    assert.match(spoken.at(-1), workout ? /11 left/ : /3 left/);
+    assert.equal(history.length, 0);
+    assert.ok(await p.evaluate(() => window.transcripts >= 2));
+  } else {
+    assert.equal(n, 4);
+    if (live) console.log("Bundled audio replies", bundled);
+    assert.equal(history.length, 2);
+    assert.deepEqual(history[0], []);
+    assert.equal(history[1][0][1], spoken[0]);
+    assert.match(spoken[2], workout ? /11 left/ : /3 left/);
+  }
   assert.equal(await p.evaluate(() => window.tracks.length), 2);
   assert.ok(await p.evaluate(() => window.cuts >= 2));
   assert.deepEqual(errors, []);

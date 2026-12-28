@@ -111,7 +111,9 @@ Start [hand practice](https://forma.beyondmatter.ai/?test=hand). Close and reope
 
 ## Talk while moving
 
-The browser detects sustained sound locally and sends clips of up to eight seconds to Saaras. Background voices can trigger detection. Hand practice starts with a prepared Bulbul welcome. Sarvam 105B generates workout openings and conversational replies. Up to three recent exchanges provide context during the active conversation. Bulbul speaks the result. Counts, movement evidence, stop commands and confirmation checks use constrained logic. A delayed opening is skipped so you can start right away.
+During an active voice set, Forma streams microphone audio directly to [Sarvam Voice Agents](docs/voice-agent.md), including background sounds. The browser plays incoming audio chunks and cuts playback when you speak. A signed connection uses the exercise name and language. The camera and movement measurements stay on the device. Sarvam may retain conversation logs.
+
+The hand welcome is prepared in advance. The tracker supplies counts and observations. For short interruptions, Forma can recheck a clip with Saaras for stop, pause and mute. If the stream fails, speech clips of up to eight seconds use Saaras, 105B and Bulbul. The fallback can include the latest three exchanges. Workout changes still require approval.
 
 Mute voice to keep the mic off. Leaving the active set or hiding the tab closes listening. Browsers without audio worklet support use short listening windows. Watch the listening indicator before speaking.
 

@@ -396,7 +396,7 @@ export function HandPractice({
                   <small id="practice-consent">
                     {voice
                       ? open
-                        ? "Ask me anything while you move. Mic on during the set. Sarvam processes speech in clips up to 8 seconds, including background voices."
+                        ? "Ask me anything while you move. Mic on during the set. Audio streams to Sarvam, including background voices. Command checks and fallback use clips up to 8 seconds."
                         : done || retry
                           ? "After each question, Sarvam processes up to 8 seconds of mic audio."
                           : "Say “start”. After two reps, ask “How did I do?” or say “yes” to finish the set. Sarvam processes up to 8 seconds of mic audio after each question."

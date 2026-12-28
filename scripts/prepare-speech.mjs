@@ -21,6 +21,10 @@ for (const lang of Object.keys(handWelcome)) {
         p.manual,
         p.question("ready", startWorkout(initial)),
         ...Object.values(trainerCopy(lang).fix),
+        // Fixed vocabulary only. The device chooses the actual remaining count.
+        ...Array.from({ length: 12 }, (_, i) =>
+          trainerCopy(lang).remaining(i + 1),
+        ),
       ]
     : [];
   lines.push(handWelcome[lang]);

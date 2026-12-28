@@ -1,0 +1,169 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { liveSetStream } from "../src/liveSetStream.ts";
+import { handTestId, handTestName } from "../src/domain.ts";
+
+async function fixture(t) {
+  let socket;
+  const ac = new AbortController(),
+    sent = [],
+    played = [],
+    handled = [],
+    retries = [],
+    history = [];
+  const globals = {
+    location: { protocol: "http:" },
+    document: { hidden: false },
+    window: globalThis,
+    fetch: async (url, req) => {
+      assert.equal(url, "/api/voice-agent");
+      assert.deepEqual(JSON.parse(req.body), { action: "connect" });
+      return Response.json({
+        url: "wss://apps.sarvam.ai/voice?ticket=fixture",
+      });
+    },
+    WebSocket: class {
+      static OPEN = 1;
+      readyState = 1;
+      bufferedAmount = 0;
+      constructor() {
+        socket = this;
+      }
+      send(raw) {
+        sent.push(JSON.parse(raw));
+      }
+      close() {
+        this.readyState = 3;
+      }
+    },
+  };
+  for (const [key, value] of Object.entries(globals)) {
+    const prior = globalThis[key];
+    globalThis[key] = value;
+    t.after(() => (globalThis[key] = prior));
+  }
+  t.after(() => ac.abort());
+  const audio = {
+    currentTime: 1,
+    destination: {},
+    createBuffer(_, n, hz) {
+      return { duration: n / hz, getChannelData: () => new Float32Array(n) };
+    },
+    createBufferSource() {
+      return {
+        connect() {},
+        disconnect() {},
+        stop() {
+          this.stopped = true;
+        },
+        start(when) {
+          this.when = when;
+          played.push(this);
+        },
+      };
+    },
+  };
+  const stream = liveSetStream(
+    audio,
+    "en-IN",
+    handTestId,
+    ac.signal,
+    (text) => {
+      handled.push(text);
+      return !["How many left?", "Stop."].includes(text);
+    },
+    (...args) => retries.push(args),
+    () => {},
+    (...args) => history.push(args),
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  socket.onopen();
+  const emit = (type, fields = {}) =>
+    socket.onmessage?.({
+      data: JSON.stringify({ type: "server." + type, ...fields }),
+    });
+  emit("action.interaction_connected");
+  const chunk = () =>
+    emit("media.audio_chunk", {
+      audio_base64: Buffer.alloc(3200, 5).toString("base64"),
+      sample_rate: 16000,
+    });
+  const line = (role, content) =>
+    emit("event.transcription", { role, content });
+  const quiet = () => {
+    for (let i = 0; i < 6; i++) stream.observe(new ArrayBuffer(1280));
+  };
+  return {
+    ac,
+    socket,
+    sent,
+    played,
+    handled,
+    retries,
+    history,
+    stream,
+    emit,
+    chunk,
+    line,
+    quiet,
+  };
+}
+test("continuous PCM uses a signed session, suppresses greeting and schedules consecutive audio immediately", async (t) => {
+  const f = await fixture(t);
+  assert.deepEqual(f.sent[0].agent_variables, { exercise_name: handTestName });
+  f.stream.push(new ArrayBuffer(512));
+  assert.equal(Buffer.from(f.sent[1].audio_base64, "base64").length, 512);
+  f.line("bot", "Your set is paused.");
+  f.chunk();
+  assert.equal(f.played.length, 0);
+  f.stream.begin();
+  f.line("user", "What muscles?");
+  f.chunk();
+  f.emit("event.user_interrupt");
+  f.line("user", "What muscles do squats work?");
+  f.line("bot", "Quads and glutes.");
+  assert.deepEqual(f.handled, []);
+  f.quiet();
+  f.chunk();
+  f.chunk();
+  assert.equal(f.played.length, 2);
+  assert.ok(f.played[0].when < 1.02);
+  assert.ok(Math.abs(f.played[1].when - f.played[0].when - 0.1) < 0.001);
+  f.stream.finish([new ArrayBuffer(1280)]);
+  f.stream.begin();
+  assert.ok(f.played.every((p) => p.stopped));
+  f.line("user", "What muscles do squats work? How many left?");
+  f.quiet();
+  f.line("bot", "Wrong count");
+  f.chunk();
+  assert.deepEqual(f.handled, [
+    "What muscles do squats work?",
+    "How many left?",
+  ]);
+  assert.equal(f.history.length, 1);
+  assert.equal(f.played.length, 2);
+  f.line("user", "Stop.");
+  assert.equal(f.handled.at(-1), "Stop.");
+  f.ac.abort();
+  assert.equal(f.socket.readyState, 3);
+});
+test("dropped stream reuses the unanswered clip once and hidden tabs release the socket", async (t) => {
+  const f = await fixture(t);
+  f.stream.begin();
+  f.quiet();
+  const clip = [new ArrayBuffer(1280)];
+  assert.equal(f.stream.finish(clip), true);
+  f.socket.onerror();
+  assert.equal(f.socket.readyState, 3);
+  assert.equal(f.retries.length, 1);
+  assert.equal(f.retries[0][0], clip);
+  f.stream.begin();
+  assert.equal(f.stream.active(), false);
+});
+test("hidden set never sends a microphone frame", async (t) => {
+  const f = await fixture(t);
+  document.hidden = true;
+  f.stream.push(new ArrayBuffer(512));
+  assert.equal(f.socket.readyState, 3);
+  assert.equal(f.sent.length, 1);
+});
