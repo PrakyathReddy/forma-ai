@@ -35,6 +35,8 @@ The browser measures from the last synthetic speech sample above the sound thres
 
 ## Repeating the latency check
 
+[Hosted benchmark and raw results](voice-timing.md)
+
 Use a running local Forma server on port 5180 to generate synthetic English prompts. Use the same private temporary fixture directory for both builds. Each invocation uses live Sarvam credits. Set FORMA_URL to the site root with a trailing slash, or use the local default.
 
 ```sh
