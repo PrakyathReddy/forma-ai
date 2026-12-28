@@ -41,10 +41,12 @@ type Mode = "off" | "camera" | "starting" | "go" | "paused" | "checkBack";
 export function HandPractice({
   lang,
   blocked,
+  origin,
   close,
 }: {
   lang: Lang;
   blocked: boolean;
+  origin: "home" | "exercises";
   close: () => void;
 }) {
   const [work, setWork] = useState(fresh);
@@ -245,7 +247,7 @@ export function HandPractice({
       <div className="row sessionbar">
         <button className="secondary" onClick={close}>
           <ArrowLeft size={16} />
-          Back to exercises
+          Back to {origin}
         </button>
         <small>
           <ShieldCheck size={15} /> Practice only

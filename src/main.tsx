@@ -663,9 +663,10 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
     const initial = recover(read(draftKey, null), logs);
     return initial ? { initial, restored: true } : null;
   });
-  const [practice, setPractice] = useState(
-    () =>
-      !session && new URLSearchParams(location.search).get("test") === "hand",
+  const [practice, setPractice] = useState<"home" | "exercises" | null>(() =>
+    !session && new URLSearchParams(location.search).get("test") === "hand"
+      ? "exercises"
+      : null,
   );
   const [paused, setPaused] = useState<Workout | null>(() =>
     syncAtStart ? recover(read(draftKey, null), logs) : null,
@@ -746,7 +747,7 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
       );
     }
   }, [logs, prefix, keepForm]);
-  const running = !!session || practice;
+  const running = !!session || !!practice;
   const workoutSync = useWorkoutSync(
     account.user?.id,
     running || modal !== null || writeFailed,
@@ -847,7 +848,7 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
       setPaused(recover(snapshot.current, logs));
       run(null);
     }
-    setPractice(false);
+    setPractice(null);
     const url = new URL(location.href);
     if (url.searchParams.get("test") === "hand") {
       url.searchParams.delete("test");
@@ -1064,7 +1065,8 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
           <HandPractice
             lang={lang}
             blocked={modal !== null}
-            close={() => navigate(1)}
+            origin={practice}
+            close={() => navigate(practice === "home" ? 0 : 1)}
           />
         ) : session ? (
           <Session
@@ -1098,6 +1100,22 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
                   {dateLabel}
                 </span>
               </div>
+            )}
+            {page === 0 && (
+              <button
+                className="hand-invite"
+                onClick={() => {
+                  setPractice("home");
+                  window.scrollTo(0, 0);
+                }}
+              >
+                <Hand size={21} aria-hidden="true" />
+                <span>
+                  <strong>Try the hand workout</strong>
+                  <small>3 seated reps · Live voice coaching</small>
+                </span>
+                <ChevronRight size={20} aria-hidden="true" />
+              </button>
             )}
             {page === 0 && paused && (
               <div className="return-to-set">
@@ -1451,7 +1469,7 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
                     className="panel hand-link"
                     aria-label="Hand test"
                     onClick={() => {
-                      setPractice(true);
+                      setPractice("exercises");
                       window.scrollTo(0, 0);
                     }}
                   >

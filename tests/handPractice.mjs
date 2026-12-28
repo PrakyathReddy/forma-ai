@@ -144,6 +144,13 @@ export async function checkHandPractice(browser, app, viewport) {
     // Exercise short reply windows on browsers without AudioWorklet support.
     await page.addInitScript(() => {window.AudioWorkletNode = undefined;});
     await page.goto(app);
+    const invite = page.getByRole("button", { name: /Try the hand workout/ });
+    await expect(invite).toBeInViewport({ ratio: 1 });
+    await invite.click();
+    await btn("Start hands-free").waitFor();
+    assert.equal(await page.evaluate(() => window.tracks.length), 0);
+    await btn("Back to home").click();
+    await expect(invite).toBeVisible();
     await btn("Exercises").click();
     const initial = await snapshot();
     await btn("Hand test").click();
