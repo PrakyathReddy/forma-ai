@@ -6,11 +6,11 @@ Forma sees how you move, listens to how you feel, and adapts to your goals. Powe
 
 Built from scratch for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon), **Hit the Gym** track.
 
-[Open Forma AI](https://forma.beyondmatter.ai/) · [Watch the 71-second demo](https://cdn.jsdelivr.net/gh/PrakyathReddy/forma-ai@6b896a9/docs/forma-day-3.mp4) · [Try the three-rep hand test](https://forma.beyondmatter.ai/?test=hand) · [Test results](docs/validation.md)
+[Open Forma AI](https://forma.beyondmatter.ai/) · [Watch the one-minute coaching demo](https://cdn.jsdelivr.net/gh/PrakyathReddy/forma-ai@main/docs/forma-day-4.mp4) · [Try the three-rep hand test](https://forma.beyondmatter.ai/?test=hand) · [Test results](docs/validation.md)
 
-**“I only have a minute left.”** Forma has counted three push-ups. It pauses, hears a Telugu-English request, and offers ten seconds of rest and two more reps. The user agrees by voice. Forma counts the last two, logs five in one workout, and lets the user save the shorter finish for another busy day.
+**“How was that rep?”** In the [Day 4 demo](docs/forma-day-4.mp4), Forma measures the same 24° body-line shift on two push-ups and gives one cue. The third rep shows 0° of shift. Forma acknowledges the change, answers two questions and resumes with all three reps saved. This edited app recording uses simulated movement, gestures and microphone transcripts. Sarvam Bulbul voices the coach. [How we made the demo](docs/visuals.md#day-4-coaching-demo).
 
-The [demo](docs/forma-day-3.mp4) uses prerecorded movement at 0.75× speed, synthetic microphone input and live Sarvam responses. MediaPipe counts all five reps locally. [Recording details and credits](docs/visuals.md#day-3-screen-recording).
+**“I only have a minute left.”** In the [71-second Day 3 demo](https://cdn.jsdelivr.net/gh/PrakyathReddy/forma-ai@6b896a9/docs/forma-day-3.mp4), Forma hears a Telugu-English request, offers ten seconds of rest and two more reps, and saves the shorter finish. MediaPipe counts all five reps locally from prerecorded video at 0.75× speed. The microphone input is synthetic and the Sarvam responses are live. [Recording details and credits](docs/visuals.md#day-3-screen-recording).
 
 ## Try Forma without signing in
 

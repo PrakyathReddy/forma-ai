@@ -15,3 +15,9 @@ One landscape 3:2 photographic contact sheet of exactly SIX different isolated f
 [The 71-second demo](forma-day-3.mp4) shows a browser workout using a recorded video stream in place of a live camera. The [push-up footage](https://mixkit.co/free-stock-video/a-young-man-doing-a-pushup-routine-on-the-balcony-50762/) comes from Mixkit under its [Stock Video Free License](https://mixkit.co/license/). The app processes the frames locally with MediaPipe. The source video plays at 0.75× and pauses during the conversation. The athlete is illustrating the movement. The speech is synthetic.
 
 The demo includes the actual Sarvam requests and replies from this run. Bulbul generated the sample microphone input, Saaras transcribed it, and Sarvam 105B processed the time constraint. The soundtrack uses the recorded speech turns and the app’s rep tick. English captions and a chapter guide were added, and the idle period and rest were shortened in the edit. The backup is saved explicitly and shown again after a page reload in the same browser.
+
+## Day 4 coaching demo
+
+The [59.5-second recording](forma-day-4.mp4) shows the running app with a scripted five-rep push-up plan. A test harness based on the [browser test](../tests/trainer-browser.mjs) supplies simulated landmarks, a V gesture and speech transcripts. The illustrated figure follows the simulated movement. The app measures body-line shifts of 24°, 24° and 0° and resumes at three of five reps after two questions. These values describe the test inputs. The recording demonstrates coaching behavior without testing real-camera accuracy or speech recognition.
+
+Sarvam Bulbul v4-flash generated the eight spoken coaching lines from the app’s replies. The edit adds captions, a progress indicator and rep sounds recreated from the app’s timing and pitch.
