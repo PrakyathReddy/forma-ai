@@ -4,10 +4,13 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { chromium, expect } from "@playwright/test";
 import express from "express";
+import { localWorkoutStore } from "../sync-store.mjs";
+import { checkSync } from "./sync-browser.mjs";
 import { generateKeyPair, SignJWT } from "jose";
 import { createAuth, localSessions } from "../auth.mjs";
 
 const app = express();
+const workouts = localWorkoutStore(":memory:");
 const server = app.listen(0, "127.0.0.1");
 await once(server, "listening");
 const origin = "http://localhost:" + server.address().port;
@@ -21,6 +24,7 @@ app.use(
     secure: false,
     keys: publicKey,
     store: localSessions(),
+    workouts,
   }),
 );
 app.use(express.static("dist"));
@@ -33,27 +37,28 @@ try {
   });
   let subject = "member1",
     attempts = 0;
-  await context.exposeFunction("issueForTest", (nonce) =>
-    new SignJWT({
-      nonce,
-      email: subject + "@example.invalid",
-      email_verified: true,
-      name: "Test Account",
-    })
-      .setProtectedHeader({ alg: "RS256" })
-      .setIssuer("https://accounts.google.com")
-      .setAudience(clientId)
-      .setSubject(subject)
-      .setIssuedAt()
-      .setExpirationTime("5m")
-      .sign(privateKey),
-  );
-  await context.route("https://accounts.google.com/gsi/client", (r) => {
-    attempts++;
-    if (attempts === 1) return r.abort();
-    return r.fulfill({
-      contentType: "text/javascript",
-      body: `
+  async function simulateGoogle(context) {
+    await context.exposeFunction("issueForTest", (nonce) =>
+      new SignJWT({
+        nonce,
+        email: subject + "@example.invalid",
+        email_verified: true,
+        name: "Test Account",
+      })
+        .setProtectedHeader({ alg: "RS256" })
+        .setIssuer("https://accounts.google.com")
+        .setAudience(clientId)
+        .setSubject(subject)
+        .setIssuedAt()
+        .setExpirationTime("5m")
+        .sign(privateKey),
+    );
+    await context.route("https://accounts.google.com/gsi/client", (r) => {
+      attempts++;
+      if (attempts === 1) return r.abort();
+      return r.fulfill({
+        contentType: "text/javascript",
+        body: `
       window.google={accounts:{id:{
         initialize(options){this.options=options},
         renderButton(el,settings){
@@ -65,8 +70,10 @@ try {
         }
       }}};
     `,
+      });
     });
-  });
+  }
+  await simulateGoogle(context);
   const tab = await context.newPage(),
     other = await context.newPage();
   const errors = [];
@@ -164,7 +171,10 @@ try {
   console.log(
     "Browser sign-in, retry, reload, cross-tab logout, guest/account isolation and cookie loss passed",
   );
+  await context.close();
+  await checkSync(browser, origin, simulateGoogle);
 } finally {
   await browser.close();
+  workouts.close();
   server.close();
 }

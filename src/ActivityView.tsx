@@ -485,7 +485,7 @@ export function Progress({
         <section className="empty progress-panel">
           <ChartNoAxesColumn />
           <h2>Your first session starts here</h2>
-          <p>Workouts with logged reps appear here on this device.</p>
+          <p>Workouts with logged reps appear here.</p>
           <button className="primary" onClick={studio}>
             Go to studio
           </button>

@@ -44,6 +44,7 @@ import {
 import { Session } from "./Session";
 import { Account } from "./Account";
 import { useAccount } from "./auth";
+import { syncEnabled, useWorkoutSync } from "./useWorkoutSync";
 import { measuresForm } from "./formMetrics";
 import { repExample } from "./repExample";
 import { ReplayReview } from "./ReplayReview";
@@ -431,6 +432,9 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
   const memory = validMemory(stored) ? stored : null;
   const history = historyFor(logs, memory, today);
   const resting = today === restDay;
+  // A synced checkpoint must be reconciled before the person resumes it.
+  // Never start the camera, mic or a timer on the receiving device.
+  const [syncAtStart] = useState(() => !!account.user && syncEnabled(prefix));
   const [session, run] = useState<{
     initial: Workout;
     restored: boolean;
@@ -438,6 +442,7 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
     previewCamera?: boolean;
     cue?: string;
   } | null>(() => {
+    if (syncAtStart) return null;
     const initial = recover(read(draftKey, null), logs);
     return initial ? { initial, restored: true } : null;
   });
@@ -445,7 +450,9 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
     () =>
       !session && new URLSearchParams(location.search).get("test") === "hand",
   );
-  const [paused, setPaused] = useState<Workout | null>(null);
+  const [paused, setPaused] = useState<Workout | null>(() =>
+    syncAtStart ? recover(read(draftKey, null), logs) : null,
+  );
   const snapshot = useRef<Workout | null>(null);
   const pending = useRef<{
     choice?: Backup;
@@ -465,6 +472,8 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
     setLogs(next);
     return true;
   }
+  // Another tab may have received new history while this one was mid-set.
+  const latestLogs = () => read<Log[]>(prefix + "activity", logs);
   function saveSession(log: Log) {
     const entry = {
       ...log,
@@ -472,10 +481,35 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
     };
     return save([
       entry,
-      ...logs.filter((x) => x.sessionId !== entry.sessionId),
+      ...latestLogs().filter((x) => x.sessionId !== entry.sessionId),
     ]);
   }
   const running = !!session || practice;
+  const workoutSync = useWorkoutSync(
+    account.user?.id,
+    running || modal !== null || writeFailed,
+    (data) => {
+      setPlan(data.plan);
+      memorize(data.memory);
+      setRestDay(data.restDay);
+      setLogs(data.activity);
+      if (data.activity.length && !logs.length) changeExample(false);
+      setPaused(data.inProgress);
+    },
+  );
+  const { sync } = workoutSync;
+  const [opening, setOpening] = useState(syncAtStart);
+  useEffect(() => {
+    if (
+      !["pending", "syncing", "off"].includes(workoutSync.state.status) ||
+      !sync.enabled
+    )
+      setOpening(false);
+  }, [workoutSync.state.status, sync]);
+  useEffect(() => {
+    sync.schedule();
+  }, [sync, plan, stored, restDay, logs]);
+
   // A shared example link must never start the camera, replace a recovered
   // set or open over the separate hand test.
   useEffect(() => {
@@ -617,7 +651,7 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
     memorize({ ...choice, id });
     if (draft?.completedAt && session && sameRoutine(draft.base, choice.plan)) {
       save(
-        logs.map((l) =>
+        latestLogs().map((l) =>
           l.sessionId === session.initial.id && l.complete
             ? { ...l, memoryId: id }
             : l,
@@ -638,7 +672,7 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
     quiet();
     memorize(null);
     setDraft(undefined);
-    save(logs.map(({ memoryId, ...entry }) => entry));
+    save(latestLogs().map(({ memoryId, ...entry }) => entry));
     show(null);
   }
   function rest() {
@@ -674,6 +708,12 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
       </select>
     </label>
   );
+  if (opening)
+    return (
+      <main className="wrap" role="status">
+        Checking for newer workouts…
+      </main>
+    );
   return (
     <>
       <header className={running ? "in-workout" : "masthead"}>
@@ -717,6 +757,7 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
             {!running && account.enabled && (
               <Account
                 user={account.user}
+                workoutSync={workoutSync}
                 signIn={account.signIn}
                 signOut={account.signOut}
                 onOpenChange={setAccountOpen}
@@ -735,6 +776,7 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
         ) : session ? (
           <Session
             draftKey={draftKey}
+            onCheckpoint={sync.progress}
             initial={session.initial}
             restored={session.restored}
             startHandsFree={session.handsFree}
@@ -1273,10 +1315,12 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
                 replies.
               </p>
               <p>
-                Plans, progress and activity, including reps per exercise, stay
-                in this browser. A reload restores an unfinished workout paused.
-                Session changes send the exercise, request and limits to Sarvam.
-                Joint measurements stay on this device. Counts and angles are
+                {sync.enabled
+                  ? "Plans, backup notes, paused workouts, rest days and activity sync with your account."
+                  : "Workouts stay in this browser unless you turn on sync in your account."}{" "}
+                A recovered workout waits for you to resume it. Session changes
+                send the exercise, request and limits to Sarvam. Joint
+                measurements stay on this device. Counts and angles are
                 estimates. Stop if a movement hurts.
               </p>
               {logs.length > 0 && (
@@ -1285,7 +1329,9 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
                   onClick={() => {
                     if (
                       confirm(
-                        "Delete the saved workouts for this profile in this browser?",
+                        sync.enabled
+                          ? "Clear this workout history on all synced devices? New workouts saved elsewhere since the last sync will be kept."
+                          : "Delete the saved workouts for this profile in this browser?",
                       )
                     )
                       save([]);

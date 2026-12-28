@@ -5,9 +5,18 @@ const enabled = import.meta.env.VITE_GOOGLE_SIGN_IN === "1";
 type User = { id: string; name: string; email: string };
 type Session = { user: User; expires: number } | { user: null };
 
+export class AccountError extends Error {
+  status: number;
+  constructor(status: number) {
+    super("Account request failed");
+    this.status = status;
+  }
+}
+
 export async function authRequest<T>(
-  action: "challenge" | "google" | "session" | "logout",
+  action: "challenge" | "google" | "session" | "logout" | "sync",
   data: object = {},
+  signal?: AbortSignal,
 ): Promise<T> {
   const res = await fetch("/api/auth/" + action, {
     ...(await apiPost(data)),
@@ -15,9 +24,11 @@ export async function authRequest<T>(
     mode: "same-origin",
     redirect: "error",
     cache: "no-store",
-    signal: AbortSignal.timeout(10000),
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(12000)])
+      : AbortSignal.timeout(10000),
   });
-  if (!res.ok) throw Error("Account request failed");
+  if (!res.ok) throw new AccountError(res.status);
   return res.json();
 }
 
@@ -63,9 +74,17 @@ export function useAccount() {
         if (request !== version.current) return;
         if (!next.user) notifyTabs(false);
         apply(next);
-      } catch {
-        // A network error must not reveal a previously signed-in profile.
-        if (request === version.current) apply({ user: null });
+      } catch (error) {
+        // Preserve an already authenticated workout through a network loss,
+        // only until its original expiry. Never hydrate from a local hint.
+        if (
+          request === version.current &&
+          (!user ||
+            (error instanceof AccountError &&
+              [401, 403].includes(error.status)) ||
+            Date.now() >= expires * 1000)
+        )
+          apply({ user: null });
       }
     }
     function sync(event: StorageEvent) {
@@ -94,6 +113,7 @@ export function useAccount() {
     window.addEventListener("storage", sync);
     window.addEventListener("pageshow", restored);
     window.addEventListener("focus", resume);
+    window.addEventListener("online", resume);
     document.addEventListener("visibilitychange", resume);
     return () => {
       ++version.current;
@@ -101,6 +121,7 @@ export function useAccount() {
       window.removeEventListener("storage", sync);
       window.removeEventListener("pageshow", restored);
       window.removeEventListener("focus", resume);
+      window.removeEventListener("online", resume);
       document.removeEventListener("visibilitychange", resume);
     };
   }, [user?.id, expires, session === undefined]);

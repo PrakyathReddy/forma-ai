@@ -1,6 +1,7 @@
 import express from "express";
 import { SarvamAIClient } from "sarvamai";
 import { createAuth, localSessions } from "./auth.mjs";
+import { localWorkoutStore } from "./sync-store.mjs";
 import { addApi } from "./api.mjs";
 
 const app = express();
@@ -35,6 +36,9 @@ app.use(
     origin: ["http://127.0.0.1:" + port, "http://localhost:" + port],
     secure: false,
     store: localSessions(),
+    workouts: process.env.GOOGLE_CLIENT_ID?.trim()
+      ? localWorkoutStore()
+      : undefined,
   }),
 );
 let budget = 60;

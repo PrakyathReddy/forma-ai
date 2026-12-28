@@ -84,7 +84,20 @@ def add_delivery(r, outputs, code_key):
         if not re.fullmatch(r"[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com", client):
             raise ValueError("Invalid GOOGLE_WEB_CLIENT_ID")
         r["Sessions"] = expiring_table()
-        variables.update(GOOGLE_WEB_CLIENT_ID=client, SESSIONS=ref("Sessions"))
+        r["Workouts"] = resource(
+            "DynamoDB::Table",
+            BillingMode="PAY_PER_REQUEST",
+            AttributeDefinitions=[dict(AttributeName="account", AttributeType="S")],
+            KeySchema=[dict(AttributeName="account", KeyType="HASH")],
+            PointInTimeRecoverySpecification=dict(
+                PointInTimeRecoveryEnabled=True, RecoveryPeriodInDays=7),
+        )
+        r["Workouts"].update(DeletionPolicy="Retain", UpdateReplacePolicy="Retain")
+        variables.update(GOOGLE_WEB_CLIENT_ID=client, SESSIONS=ref("Sessions"), WORKOUTS=ref("Workouts"))
+        statements.append(dict(
+            Effect="Allow", Resource=attr("Workouts", "Arn"),
+            Action=["dynamodb:GetItem", "dynamodb:UpdateItem"],
+        ))
         statements.append(dict(
             Effect="Allow", Resource=attr("Sessions", "Arn"),
             Action=["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:UpdateItem"],
@@ -119,7 +132,7 @@ def add_delivery(r, outputs, code_key):
     if client:
         cookies = dict(CookieBehavior="whitelist",
                        Cookies=["__Host-forma-session", "__Host-forma-challenge"])
-        paths += "|auth[/](challenge|google|session|logout)"
+        paths += "|auth[/](challenge|google|session|logout|sync)"
         custom_headers.append(dict(Header="Cross-Origin-Opener-Policy",
                                    Value="same-origin-allow-popups", Override=True))
         gis = "https://accounts.google.com/gsi/"

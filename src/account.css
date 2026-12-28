@@ -137,3 +137,86 @@ dialog.account-dialog {
   color: var(--accent);
   text-underline-offset: 3px;
 }
+
+.account-trigger[data-sync] {
+  position: relative;
+}
+.account-trigger[data-sync]::after {
+  content: "";
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: #ffa66a;
+}
+.sync-panel {
+  display: grid;
+  justify-self: stretch;
+  text-align: start;
+  gap: 11px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--ink);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.sync-panel p {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.sync-panel #account-storage {
+  padding: 0;
+  color: var(--text);
+}
+.sync-title,
+.sync-links {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sync-title {
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 800;
+}
+.sync-links {
+  justify-content: space-between;
+}
+.sync-links button {
+  color: var(--muted);
+  font-size: 12px;
+  min-height: 32px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sync-links button:hover {
+  color: var(--text);
+}
+.sync-panel .primary,
+.sync-panel .secondary {
+  width: 100%;
+  min-height: 42px;
+  font-size: 14px;
+}
+.sync-choice {
+  display: grid;
+  justify-content: stretch;
+  padding: 12px;
+  gap: 5px;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+}
+.sync-choice:hover {
+  border-color: var(--accent);
+}
+.sync-choice span {
+  color: var(--muted);
+  font-size: 12px;
+}

@@ -90,13 +90,37 @@
           >Google Account connections</a
         >.
       </p>
+      <h2>Optional workout sync</h2>
+      <p>
+        Sync starts only when you choose <strong>Turn on sync</strong> in your
+        account on this browser. Forma combines this profile’s workout history,
+        rep and set totals, exercise breakdowns, current plan, saved backup and
+        note, rest day and unfinished workout with your other synced devices.
+        Your progress charts use this history. Guest workouts, camera frames,
+        joint measurements, recordings and transcripts are excluded.
+      </p>
+      <p>
+        The hosted app stores this copy in a separate Amazon Web Services
+        database linked to your Forma profile identifier. The local development
+        version uses a database on the computer running the app. Your synced
+        copy remains after sign-out so you can sign back in and continue. The
+        sync service does not send this copy to Sarvam.
+      </p>
+      <p>
+        Choose <strong>Turn off here</strong> to stop syncing this browser.
+        <strong>Delete synced copy</strong> removes the server’s workout data
+        and stops other connected browsers on their next sync. Browser copies
+        remain. The server keeps a profile identifier and version numbers to
+        prevent outdated writes. Hosted recovery backups can retain deleted data
+        for up to seven days.
+      </p>
       <h2>Workouts and coaching</h2>
       <p>
         Camera frames and body tracking stay on your device. Plans, preferences,
         paused workouts, saved notes and activity stay in browser storage. Each
         signed-in profile uses a separate storage key. People who can inspect
         your browser storage can read this data. Signing out leaves it on this
-        device. There is no workout sync between devices.
+        device. Use a separate browser profile on a shared computer.
       </p>
       <p>
         When you use AI features, Forma sends the relevant inputs through its
@@ -114,9 +138,10 @@
       <h2>Your controls</h2>
       <p>
         Choose your initials to sign out. Use Settings to clear activity for the
-        current profile. Clearing this site's data in your browser removes all
-        local profiles, including guest history and unfinished workouts. You can
-        also revoke microphone and camera permissions in browser settings.
+        current profile. If sync is on, this change also reaches other synced
+        devices. Clearing this site's data in your browser removes all local
+        profiles, including guest history and unfinished workouts. You can also
+        revoke microphone and camera permissions in browser settings.
       </p>
       <p>
         For questions about Google sign-in data, use the support address shown

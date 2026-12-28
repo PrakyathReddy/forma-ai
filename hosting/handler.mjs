@@ -2,6 +2,7 @@ import express from "express";
 import serverless from "serverless-http";
 import { SarvamAIClient } from "sarvamai";
 import { addApi, audioTypes } from "../api.mjs";
+import { hostedWorkouts, syncBodyLimit } from "./workouts.mjs";
 
 const routes = new Set([
   "/api/coach",
@@ -15,6 +16,7 @@ const authRoutes = new Set([
   "/api/auth/google",
   "/api/auth/session",
   "/api/auth/logout",
+  "/api/auth/sync",
 ]);
 const origin = "https://forma.beyondmatter.ai";
 
@@ -55,18 +57,23 @@ export function createHandler(getClient, getAuth) {
     if (typeof body !== "string" || !body)
       return reject(400, "Missing request body.");
     const size = Buffer.byteLength(body, isBase64Encoded ? "base64" : "utf8");
-    if (size > (audio ? 3 * 1024 * 1024 : 12 * 1024))
-      return reject(413, "Request too large.");
+    const limit =
+      rawPath === "/api/auth/sync"
+        ? syncBodyLimit
+        : audio
+          ? 3 * 1024 * 1024
+          : 12 * 1024;
+    if (size > limit) return reject(413, "Request too large.");
 
     try {
       const app = express();
       if (auth) {
         const { createAuth } = await import("../auth.mjs");
-        const { clientId, store } = await getAuth(event);
+        const { clientId, store, workouts } = await getAuth(event);
         app.disable("x-powered-by");
         app.use(
           "/api/auth",
-          createAuth({ clientId, store, origin, secure: true }),
+          createAuth({ clientId, store, workouts, origin, secure: true }),
         );
       } else {
         addApi(app, await getClient(event));
@@ -104,6 +111,10 @@ async function getAuth(event) {
   return {
     clientId: process.env.GOOGLE_WEB_CLIENT_ID,
     store: await authStore(event),
+    workouts:
+      event.rawPath === "/api/auth/sync" && process.env.WORKOUTS
+        ? await hostedWorkouts(process.env.WORKOUTS)
+        : undefined,
   };
 }
 

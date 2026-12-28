@@ -8,10 +8,13 @@ import {
 import { createPortal } from "react-dom";
 import { LogOut, Monitor, UserRound, X } from "lucide-react";
 import { authRequest } from "./auth";
+import { SyncPanel } from "./SyncPanel";
+import type { WorkoutSync } from "./useWorkoutSync";
 import { quiet } from "./voice";
 import "./account.css";
 
 type Props = {
+  workoutSync: WorkoutSync;
   user: { name: string; email: string; id: string } | null;
   signIn: (credential: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -75,7 +78,16 @@ type Attempt = {
 type Status =
   "loading" | "ready" | "working" | "unavailable" | "expired" | "failed";
 
-export function Account({ user, signIn, signOut, onOpenChange }: Props) {
+export function Account({
+  user,
+  signIn,
+  signOut,
+  onOpenChange,
+  workoutSync,
+}: Props) {
+  const needsAttention = ["conflict", "offline", "error"].includes(
+    workoutSync.state.status,
+  );
   const dialog = useRef<HTMLDialogElement>(null);
   const slot = useRef<HTMLDivElement>(null);
   const attempt = useRef<Attempt | null>(null);
@@ -206,6 +218,8 @@ export function Account({ user, signIn, signOut, onOpenChange }: Props) {
       <button
         className={user ? "account-trigger signed-in" : "account-trigger"}
         aria-label={user ? "Your account" : "Sign in"}
+        data-sync={user && needsAttention ? "review" : undefined}
+        title={user && needsAttention ? "Review workout sync" : undefined}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => toggle(true)}
@@ -256,13 +270,17 @@ export function Account({ user, signIn, signOut, onOpenChange }: Props) {
                   <p>{user.email}</p>
                 </div>
               )}
-              <p id="account-storage">
-                <Monitor size={18} aria-hidden />
-                <span>
-                  Workouts stay in this browser. Guest history stays separate.
-                  There’s no cloud sync.
-                </span>
-              </p>
+              {user ? (
+                <SyncPanel {...workoutSync} />
+              ) : (
+                <p id="account-storage">
+                  <Monitor size={18} aria-hidden />
+                  <span>
+                    Guest workouts stay separate. After signing in, you can
+                    choose to sync your plans and progress.
+                  </span>
+                </p>
+              )}
               <p className="account-privacy">
                 {user
                   ? "Sessions last up to eight hours."

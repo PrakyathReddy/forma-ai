@@ -137,7 +137,17 @@ You can use Forma as a guest. To enable sign-in locally, register [a Google Web 
 
 Choose **Sign in** to load Google Identity Services. The server verifies the Google ID token and a single-use challenge, then issues an HttpOnly, same-site session cookie. Sessions last up to eight hours and end on sign-out. Restarting the local server also ends all local sessions. Select your initials to sign out.
 
-Guest and signed-in profiles have separate plans, workout history and paused sessions in this browser. There is no account sync or migration. Anyone with direct access to this browser’s local storage can read saved workouts. Use separate browser profiles on a shared device.
+Guest and signed-in profiles have separate plans, workout history and paused sessions in this browser. Signing in does not import guest workouts. Anyone with direct access to this browser’s local storage can read saved workouts. Use separate browser profiles on a shared device.
+
+### Continue on another device
+
+Sign in with the same Google account in both browsers. Select your initials and choose **Turn on sync** on each. This combines history, the current plan, the backup plan and note, rest day and unfinished reps. Activity charts are calculated from the combined history. Language, voice settings, camera and microphone permissions, imagery, audio and joint measurements stay separate.
+
+Changes save locally first. Sync checks after edits, during workouts, when returning to the app, after reconnecting and every 30 seconds while visible. For a handoff, pause the workout and return to Studio. Choose **Sync now** on the first device, then on the second, and choose **Resume workout**. Receiving a workout never starts the camera, microphone or timer. An already open session can queue changes offline until sign-in expires. A fresh sign-in requires a connection.
+
+Each browser compares its last synced copy with both current versions. Different sessions combine by ID. For the same session, the furthest checkpoint wins and a logged workout closes the draft. When both devices change the same plan or start different workouts, the account menu lets you choose which version to keep. **Clear activity** removes synced history. **Turn off here** stops this browser. **Delete synced copy** removes the server data and stops already synced devices when they reconnect. Local copies remain.
+
+For local development, two independent browser profiles on [localhost](http://localhost:5180/) share a private SQLite database at `~/.forma-ai/workouts.sqlite`. The server listens on loopback. The live site and local development have separate Google clients and storage. The hosted version uses a separate DynamoDB table with seven days of recovery backups. Snapshots have a 1 MiB JSON limit and a 399 KiB compressed limit. Oversize snapshots are rejected without trimming local history.
 
 ## Try a session
 
@@ -184,7 +194,7 @@ With the deployment account configured and Python 3 with boto3 available, run th
 - With `npm run dev` running, `npm run test:video -- pushup /path/to/clip.mp4 3 12 5` checks for five reps between 3 and 12 seconds in a local video. See [replay results and limitations](docs/validation.md#movement-replays).
 - **Optional paid test** — `npm run test:live-languages` checks synthetic speech, time and movement constraints and translated instructions in all ten Indian languages through the local server.
 - `npm run build && npm start` runs the production bundle locally.
-- `VITE_GOOGLE_SIGN_IN=1 npm run build && node tests/auth-browser.mjs` checks the sign-in UI with isolated test identities and a real local session server. It does not use a Google account.
+- `VITE_GOOGLE_SIGN_IN=1 npm run build && node tests/auth-browser.mjs` checks sign-in and two-device sync with independent browser contexts, temporary test identities, a local session server and SQLite. It does not use a Google account.
 - With the server running and Google Chrome installed, run `npm run test:browser` in a second terminal. It checks desktop and mobile flows, simulated camera startup, synthetic squat and push-up landmarks, reload recovery, consent, corrections, time limits, microphone cancellation, quiet sessions and a simulated return using isolated browser profiles and local fixtures. The hands-free tests exercise real browser playback and recording with synthetic input, including silence, refusal of microphone access, stale replies and immediate stop handling.
 - **Optional paid test** — `npm run test:live-hands-free` runs a Telugu conversation with live Bulbul, Saaras and Sarvam 105B. Synthetic microphone audio and eight simulated camera reps trigger the check-in. The test checks the time budget, spoken approval, remaining reps and a single saved session. It does not measure physical camera accuracy or recognition in a noisy gym.
 - **Optional paid test** — `npm run test:sarvam` uses your configured Sarvam key through the running server. It synthesizes a Telugu request, injects it into a test microphone, checks a spoken request and a typed correction, requests a translated preview, logs manual reps and advances the test date. Model outputs can vary. This does not test physical camera accuracy or long-term user retention.

@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import express from "express";
+import { validSyncData } from "./src/syncData.ts";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
 const googleKeys = createRemoteJWKSet(
@@ -81,6 +82,7 @@ async function identity(credential, challenge, clientId, keys) {
 export function createAuth({
   clientId,
   store,
+  workouts,
   origin,
   secure = true,
   keys = googleKeys,
@@ -125,6 +127,58 @@ export function createAuth({
     if (!configured) return unavailable(res);
     next();
   });
+  async function signedIn(req) {
+    const key = lookup(req, sid, "session");
+    const session = key && (await store.get(key));
+    if (
+      session &&
+      session.expires > nowSeconds() &&
+      session.origin === req.get("origin")
+    )
+      return session;
+  }
+
+  // Reject unsigned requests before parsing the larger workout payload. The
+  // expected account catches tabs still open after a switch on another tab.
+  router.post(
+    "/sync",
+    async (req, res, next) => {
+      const session = await signedIn(req);
+      if (!session) return res.sendStatus(401);
+      if (!workouts) return res.sendStatus(503);
+      res.locals.owner = session.user.id;
+      next();
+    },
+    express.json({ limit: 1024 * 1024 + 4096, inflate: false }),
+    async (req, res) => {
+      const owner = res.locals.owner;
+      const { account, revision, data } = req.body ?? {};
+      if (account !== owner) return res.sendStatus(403);
+      if (
+        Object.keys(req.body).some(
+          (k) => !["account", "revision", "data"].includes(k),
+        ) ||
+        (revision !== undefined &&
+          (!Number.isSafeInteger(revision) || revision < 0))
+      )
+        return res.sendStatus(400);
+      if (data === undefined) {
+        const current = await workouts.get(owner);
+        return res.json(
+          current.revision === revision
+            ? { revision, reset: current.reset }
+            : current,
+        );
+      }
+      if (revision === undefined || (data !== null && !validSyncData(data)))
+        return res.sendStatus(400);
+      // A cleared profile retains a revision marker so a stale browser cannot
+      // unknowingly recreate the uploaded copy.
+      const next = await workouts.put(owner, revision, data);
+      if (!next) return res.sendStatus(409);
+      return res.json({ revision: next.revision, reset: next.reset });
+    },
+  );
   router.use(express.json({ limit: "12kb", inflate: false }));
 
   router.post("/challenge", async (req, res) => {
@@ -180,14 +234,8 @@ export function createAuth({
     res.json({ user, expires: session.expires });
   });
   router.post("/session", async (req, res) => {
-    const key = lookup(req, sid, "session");
-    const session = key && (await store.get(key));
-    if (
-      !session ||
-      !(session.expires > nowSeconds()) ||
-      session.origin !== req.get("origin")
-    )
-      return res.json({ user: null });
+    const session = await signedIn(req);
+    if (!session) return res.json({ user: null });
     res.json({ user: session.user, expires: session.expires });
   });
   router.post("/logout", async (req, res) => {
@@ -201,7 +249,8 @@ export function createAuth({
   router.use((req, res) => res.sendStatus(404));
   router.use((err, req, res, next) => {
     if (err.type === "entity.parse.failed") return res.sendStatus(400);
-    if (err.type === "entity.too.large") return res.sendStatus(413);
+    if (err.type === "entity.too.large" || err.statusCode === 413)
+      return res.sendStatus(413);
     // Never send credentials, errors from Google, or storage details to logs.
     return unavailable(res);
   });

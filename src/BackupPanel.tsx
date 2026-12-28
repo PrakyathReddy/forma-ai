@@ -366,9 +366,9 @@ export function BackupEditor({
         </button>
       )}
       <p className="privacy">
-        Saving keeps this note, routine and limits on this device. Forma shares
-        them with Sarvam when you ask the coach. Your regular plan stays the
-        same.
+        This note, routine and limits sync if you turn on workout sync. Forma
+        shares them with Sarvam when you ask the coach. Your regular plan stays
+        the same.
       </p>
       <div className="actions">
         {!draft.completedAt && (

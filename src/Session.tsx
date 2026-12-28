@@ -118,6 +118,7 @@ type Stage =
   | "done";
 export function Session({
   draftKey,
+  onCheckpoint,
   initial,
   previewCamera = false,
   restored,
@@ -132,6 +133,7 @@ export function Session({
   remember,
 }: {
   draftKey: string;
+  onCheckpoint: (immediate: boolean) => void;
   initial: Workout;
   previewCamera?: boolean;
   restored: boolean;
@@ -284,16 +286,28 @@ export function Session({
       return;
     }
     // Keep the latest count through in-app navigation even if storage is full.
+    const last = snapshot.current;
     snapshot.current = stage === "done" && !unsaved ? null : work;
     try {
       if (snapshot.current)
         localStorage.setItem(draftKey, JSON.stringify(work));
       else localStorage.removeItem(draftKey);
+      // Keep local recovery precise, but avoid uploading the whole history
+      // for every timer tick. Pause and finish flush pending reps immediately.
+      if (stage === "pause" || stage === "done") onCheckpoint(true);
+      else if (
+        !last ||
+        last.index !== work.index ||
+        last.count !== work.count ||
+        last.plan !== work.plan ||
+        work.seconds % 30 === 0
+      )
+        onCheckpoint(false);
       setStorageError(false);
     } catch {
       setStorageError(true);
     }
-  }, [stage, work, unsaved, snapshot, draftKey]);
+  }, [stage, work, unsaved, snapshot, draftKey, onCheckpoint]);
   useEffect(() => {
     if (!storageError || (stage === "done" && !unsaved)) return;
     function warnBeforeLeaving(event: BeforeUnloadEvent) {
