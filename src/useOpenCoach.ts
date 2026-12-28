@@ -4,7 +4,7 @@ import { liveSetStream } from "./liveSetStream";
 import { segmentSpeech } from "./openMic";
 import { wavClip } from "./interruptGuard";
 import { adjust, listen, quiet, speakAndWait, opening } from "./voice";
-import { voiceCommand } from "./voiceIntent";
+import { voiceCommand, retryQuestion } from "./voiceIntent";
 import {
   trainerQuestion,
   handTimingQuestion,
@@ -41,6 +41,7 @@ export function useOpenCoach(options: Options) {
   const latest = useRef(options);
   latest.current = options;
   const introduced = useRef("");
+  const [activity, touch] = useState(0);
   const [status, set] = useState("");
   const move = exercise(work).id;
   useLayoutEffect(() => {
@@ -144,11 +145,25 @@ export function useOpenCoach(options: Options) {
         pending = undefined;
       };
     }
+    // A failed request is not a lost microphone. Keep counting and let
+    // the next utterance interrupt this clarification like any other reply.
+    async function clarify(ac: AbortController) {
+      if (closed || document.hidden || ac.signal.aborted) return;
+      const line = retryQuestion[lang];
+      set(line);
+      lastReply = Date.now();
+      try {
+        await speakAndWait(line, lang, ac.signal, 1800);
+        if (!closed && !ac.signal.aborted) set("Listening");
+      } catch {
+        if (!closed && !ac.signal.aborted) set(line);
+      }
+    }
     let onset = 0;
     async function answer(frames: ArrayBuffer[] | null, transcript?: string) {
       if (closed) return;
       if (!frames) {
-        set("That was too long. Try a shorter question.");
+        await clarify((request = new AbortController()));
         return;
       }
       const started = onset;
@@ -163,6 +178,7 @@ export function useOpenCoach(options: Options) {
           candidate?.text ??
           (await transcribe(frames, lifetime.signal)).trim();
         if (closed || document.hidden) return;
+        if (!transcript && text) touch((n) => n + 1);
         const command = voiceCommand(text);
         const { decide, handoff, work, observation } = latest.current;
         if (command === "stop") {
@@ -181,7 +197,7 @@ export function useOpenCoach(options: Options) {
         }
         if (ac.signal.aborted) return;
         if (!text || text.length > 550 || command === "uncertain") {
-          set("Try that again");
+          await clarify(ac);
           return;
         }
         const c = trainerCopy(lang);
@@ -219,6 +235,7 @@ export function useOpenCoach(options: Options) {
             decide({ kind: "stop" });
             return;
           }
+          if (reply.kind === "clarify") return await clarify(ac);
           if (reply.kind === "answer") {
             line = reply.reply;
             audioReply = reply.audio;
@@ -240,12 +257,13 @@ export function useOpenCoach(options: Options) {
       } catch (e) {
         if (!closed && !ac.signal.aborted) {
           if (e instanceof Error && e.name === "AbortError") set("Listening");
-          else unavailable();
+          else await clarify(ac);
         }
       }
     }
     function route(text: string) {
       if (closed || document.hidden) return false;
+      touch((n) => n + 1);
       // A generated voice never reports a measurement or changes a set.
       if (
         voiceCommand(text) ||
@@ -263,7 +281,7 @@ export function useOpenCoach(options: Options) {
       return true;
     }
     // During barge-in the remote transcript may concatenate two turns or
-    // omit a stop. Recheck the isolated interruption for halt commands only.
+    // omit a stop. Only accept halt commands and exact count questions here.
     let guard:
       | { cancel: AbortController; text: Promise<string | undefined> }
       | undefined;
@@ -289,12 +307,18 @@ export function useOpenCoach(options: Options) {
         early?.cancel.abort();
         return;
       }
+      const turnOnset = onset;
       void (early?.text ?? transcribe(frames, lifetime.signal))
         .then((text) => {
           if (closed || !text) return;
           const command = voiceCommand(text);
           if (command === "stop" || command === "mute" || command === "pause")
             route(text);
+          else if (
+            turnOnset === onset &&
+            trainerQuestion(text, lang) === "count"
+          )
+            live?.countRequest(text);
         })
         .catch(() => {});
     }
@@ -312,6 +336,7 @@ export function useOpenCoach(options: Options) {
         if (!live?.finish(frames)) void answer(frames);
       },
       prepare,
+      () => live?.thinking() ?? false,
     );
     async function start() {
       set("Opening microphone…");
@@ -412,5 +437,5 @@ export function useOpenCoach(options: Options) {
     void start().catch(unavailable);
     return close;
   }, [active, lang, move, work.id, work.index]);
-  return active ? status : "";
+  return { conversation: active ? status : "", activity };
 }

@@ -263,7 +263,7 @@ export function Session({
   const controls = handsFree && canReply && cam;
   const openCoach = supportsConversation();
   const listening = openCoach && controls && stage === "go";
-  const conversation = useOpenCoach({
+  const { conversation, activity: voiceActivity } = useOpenCoach({
     active: listening,
     work,
     lang,
@@ -342,6 +342,7 @@ export function Session({
         "Camera off after 45 seconds of inactivity. Your reps are saved.",
       );
     },
+    voiceActivity,
   );
   const addVoice = (line: string) =>
     speak(line, lang).catch(() => setWarn(true));

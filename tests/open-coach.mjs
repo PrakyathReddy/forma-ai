@@ -6,6 +6,7 @@ import { vision as bodyVision } from "./movement.mjs";
 import { vision } from "./handPractice.mjs";
 const app = process.env.FORMA_URL || "http://127.0.0.1:5180";
 assert.match(app, /^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/);
+const retry = process.argv.includes("--retry");
 const workout = process.argv.includes("--workout");
 const streaming = process.argv.includes("--stream");
 const live = process.argv.includes("--live");
@@ -56,6 +57,17 @@ try {
         "How many left?",
         "Stop.",
       ];
+  if (retry) {
+    assert.ok(!live);
+    replies.splice(
+      0,
+      4,
+      "Maybe",
+      "Can you help me?",
+      "How many left?",
+      "Stop.",
+    );
+  }
   let n = 0;
   await p.route(
     /\/(?:@mediapipe_tasks-vision|vision_bundle-[\w-]+)\.js(?:\?.*)?$/,
@@ -86,6 +98,8 @@ try {
     if (path === "/api/adjust") {
       assert.equal(data.spoken, true);
       history.push(data.dialogue);
+      if (retry)
+        return r.fulfill({ status: 503, json: { error: "Temporary failure" } });
       return live
         ? r.continue()
         : r.fulfill({
@@ -320,16 +334,24 @@ try {
   } else {
     assert.equal(n, 4);
     if (live) console.log("Bundled audio replies", bundled);
-    assert.equal(history.length, 2);
-    assert.deepEqual(history[0], []);
-    assert.equal(history[1][0][1], spoken[0]);
+    if (retry) {
+      assert.ok(history.length >= 1);
+      assert.match(spoken[0], /say it again/);
+      assert.match(spoken[1], /say it again/);
+    } else {
+      assert.equal(history.length, 2);
+      assert.deepEqual(history[0], []);
+      assert.equal(history[1][0][1], spoken[0]);
+    }
     assert.match(spoken[2], workout ? /11 left/ : /3 left/);
   }
   assert.equal(await p.evaluate(() => window.tracks.length), 2);
   assert.ok(await p.evaluate(() => window.cuts >= 2));
   assert.deepEqual(errors, []);
   console.log(
-    "Open mic passed: one audio track, two questions with context, interrupted speech, local count, stop and cleanup.",
+    retry
+      ? "Unclear speech and network failure recovered, then answered count and released the mic on stop."
+      : "Open mic passed: one audio track, two questions with context, interrupted speech, local count, stop and cleanup.",
     live ? "Live synthetic input" : "Mock",
   );
 } finally {

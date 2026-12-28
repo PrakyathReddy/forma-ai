@@ -202,6 +202,14 @@ export function voiceCommand(text: string): VoiceCommand | null {
     .trim();
   if (!words) return "uncertain";
   if (symptom.test(words)) return "stop";
+  // Questions about a past interruption must not themselves stop the mic.
+  // Match the entire question so a second, explicit command still wins.
+  if (
+    /^(?:hey |okay )?(?:forma |coach )?why (?:do|did) you (?:stop|pause)(?: listening| talking| responding| the workout)?(?: when i (?:pause|speak|talk)| every now and then| again)?$/u.test(
+      words,
+    )
+  )
+    return null;
 
   // Remove requests to stop the microphone or a movement before deciding
   // whether the speaker also asked to end their entire session.

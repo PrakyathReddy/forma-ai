@@ -91,7 +91,7 @@ async function fixture(t) {
   const line = (role, content) =>
     emit("event.transcription", { role, content });
   const quiet = () => {
-    for (let i = 0; i < 6; i++) stream.observe(new ArrayBuffer(1280));
+    for (let i = 0; i < 10; i++) stream.observe(new ArrayBuffer(1280));
   };
   return {
     ac,
@@ -166,4 +166,54 @@ test("hidden set never sends a microphone frame", async (t) => {
   f.stream.push(new ArrayBuffer(512));
   assert.equal(f.socket.readyState, 3);
   assert.equal(f.sent.length, 1);
+});
+
+test("Eager holds early audio, drops it on a thinking pause and plays the revised answer only", async (t) => {
+  const f = await fixture(t);
+  f.stream.begin();
+  f.line("user", "Could you explain how to");
+  f.line("bot", "Premature.");
+  f.chunk();
+  f.quiet();
+  f.quiet();
+  assert.equal(f.stream.thinking(), true);
+  assert.deepEqual(f.played, []);
+  assert.deepEqual(f.handled, []);
+  f.stream.observe(new Int16Array(640).fill(3500).buffer);
+  f.line("user", "Could you explain how to start?");
+  f.line("bot", "Show your open hand.");
+  f.chunk();
+  assert.equal(f.played.length, 0);
+  f.quiet();
+  assert.equal(f.played.length, 1);
+  assert.deepEqual(f.history, [
+    ["Could you explain how to start?", "Show your open hand."],
+  ]);
+});
+test("a late isolated count overrides a merged transcript without playing two answers", async (t) => {
+  const f = await fixture(t);
+  f.stream.begin();
+  f.line("user", "Which muscle? How many?");
+  f.quiet();
+  f.stream.countRequest("How many left?");
+  f.line("bot", "An unrelated reply.");
+  f.chunk();
+  f.stream.countRequest("How many left?");
+  assert.deepEqual(f.handled, ["Which muscle? How many?", "How many left?"]);
+  assert.deepEqual(f.played, []);
+});
+test("missing speech recovers just that turn, then the next question can still stream", async (t) => {
+  const f = await fixture(t);
+  f.stream.begin();
+  f.quiet();
+  f.stream.finish([new ArrayBuffer(1280)]);
+  await new Promise((r) => setTimeout(r, 500));
+  assert.equal(f.retries.length, 1);
+  f.stream.begin();
+  f.line("user", "How do I start?");
+  f.quiet();
+  f.line("bot", "Open your palm.");
+  f.chunk();
+  assert.equal(f.played.length, 1);
+  assert.equal(f.socket.readyState, 1);
 });

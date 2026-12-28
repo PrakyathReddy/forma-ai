@@ -67,7 +67,7 @@ export function HandPractice({
   const counting =
     active && !check && !work.rest && (mode === "go" || mode === "camera");
   const listening = enabled && open && counting;
-  const conversation = useOpenCoach({
+  const { conversation, activity: voiceActivity } = useOpenCoach({
     active: listening,
     work,
     lang,
@@ -143,6 +143,7 @@ export function HandPractice({
     reps,
     () => ask("handContinue"),
     () => stop("Camera off after 45 seconds of inactivity."),
+    voiceActivity,
   );
 
   useEffect(() => {
@@ -433,7 +434,7 @@ export function HandPractice({
               {listening && (
                 <small>
                   Say “stop” or hold a thumbs down to finish. Mic and camera
-                  close after 45 seconds without a rep.
+                  close after 45 seconds without a rep or recognized speech.
                 </small>
               )}
               {enabled && !listening && (

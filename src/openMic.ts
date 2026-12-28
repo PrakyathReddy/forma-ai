@@ -4,6 +4,7 @@ export function segmentSpeech(
   onStart: () => void,
   onClip: (frames: ArrayBuffer[] | null) => void,
   preview?: (frames: ArrayBuffer[]) => () => void,
+  thinking?: () => boolean,
 ) {
   let discard: (() => void) | undefined;
   let attempted = false;
@@ -41,7 +42,13 @@ export function segmentSpeech(
       attempted = true;
       discard = preview(frames.slice());
     }
-    if (silence >= (frames.length - silence < 31 && !overflow ? 12 : 17)) {
+    const wait =
+      !overflow && thinking?.()
+        ? 31
+        : frames.length - silence < 31 && !overflow
+          ? 12
+          : 17;
+    if (silence >= wait) {
       discard = undefined;
       attempted = false;
       onClip(overflow ? null : frames);

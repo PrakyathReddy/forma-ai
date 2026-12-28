@@ -70,3 +70,25 @@ test("a mid-sentence pause cancels early recognition and never commits the fragm
     "overflow",
   ]);
 });
+
+test("a trailing fragment leaves one second for more words without splitting the turn", () => {
+  const events = [];
+  let fragment = true;
+  const push = segmentSpeech(
+    () => events.push("start"),
+    (frames) => events.push(frames.length),
+    undefined,
+    () => fragment,
+  );
+  const feed = (n, loud) => {
+    for (let i = 0; i < n; i++)
+      push(new Int16Array(640).fill(loud ? 2000 : 0).buffer);
+  };
+  feed(31, true);
+  feed(25, false);
+  assert.deepEqual(events, ["start"]);
+  feed(12, true);
+  fragment = false;
+  feed(17, false);
+  assert.deepEqual(events, ["start", 85]);
+});

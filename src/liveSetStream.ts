@@ -2,6 +2,19 @@ import { names, ticket } from "./VoiceAgentStream.ts";
 import { handTestId, handTestName, moves, type Lang } from "./domain.ts";
 import { voiceCommand } from "./voiceIntent.ts";
 
+// Give a trailing conjunction or a half-formed question room to continue.
+// A complete question can play as soon as the short quiet window has elapsed.
+export function needsMoreSpeech(text: string) {
+  const tail = text
+    .trim()
+    .toLowerCase()
+    .replace(/[.?!,।…]+$/u, "")
+    .trim();
+  return /(?:^|\s)(?:and|or|but|because|if|when|while|the|a|an|my|to|with|about|for|uh|um|like|i was|can you|could you|how do i|what if i|what muscles do|i want|i need|అంటే|ఇంకా|మరి|और|अगर|लेकिन|मतलब|तो|और फिर|ஆனால்|மற்றும்|ಆದರೆ|ಮತ್ತು|কিন্তু|আর|पण|आणि|પણ|અને|ਪਰ|ਅਤੇ|പക്ഷേ|എന്നാൽ|କିନ୍ତୁ|ଏବଂ)$/iu.test(
+    tail,
+  );
+}
+
 // The microphone, local stop rules and camera remain owned by the active set.
 // Never play the agent's greeting, unsolicited messages or a response to a
 // measurement question. An eligible turn needs a final transcript first.
@@ -31,6 +44,8 @@ export function liveSetStream(
     connectTimer = 0,
     renewTimer = 0,
     next = 0;
+  let queued: [string, number][] = [];
+  let reconnects = 0;
   const playing = new Set<AudioBufferSourceNode>();
   function silence() {
     for (const source of playing) {
@@ -43,6 +58,7 @@ export function liveSetStream(
   }
   function reset() {
     clearTimeout(deadline);
+    queued = [];
     silence();
     frames = undefined;
     claimed = received = started = false;
@@ -65,18 +81,29 @@ export function liveSetStream(
     reset();
     signal.removeEventListener("abort", close);
   }
-  function fail() {
-    if (ended) return;
-    const speaking = started;
-    const retry = claimed && !started && (!received || question);
+  function recoverTurn() {
+    if (ended || signal.aborted || document.hidden) return;
     const clip = frames,
       text = question;
-    close();
-    // If still mid-sentence, the local segmenter will deliver the full clip.
-    if (!signal.aborted && !document.hidden && retry && clip)
-      fallback(clip, text || undefined);
-    else if (!signal.aborted && !document.hidden && speaking)
-      status("Listening");
+    const retry = claimed && !started && (!received || text);
+    const speaking = started;
+    reset();
+    if (retry && clip) fallback(clip, text || undefined);
+    else if (speaking) status("Listening");
+  }
+  function fail() {
+    if (ended) return;
+    const retrySocket =
+      ready && reconnects < 2 && !document.hidden && !signal.aborted;
+    disconnect();
+    recoverTurn();
+    if (!retrySocket) return close();
+    // Keep the existing microphone and local coach alive while reconnecting.
+    reconnects++;
+    renewTimer = window.setTimeout(() => {
+      if (ended || document.hidden || signal.aborted) return close();
+      void connect().catch(fail);
+    }, 1000 * reconnects);
   }
   function send(type: string, fields: object) {
     if (
@@ -101,20 +128,41 @@ export function liveSetStream(
   // Streaming recognizers can revise a phrase as more words arrive. Wait
   // for local quiet and strip only a complete previous question on barge-in.
   function commit() {
-    if (!claimed || received || !draft || quietPackets < 6) return;
+    if (
+      !claimed ||
+      received ||
+      !draft ||
+      quietPackets < (needsMoreSpeech(draft) ? 30 : 10)
+    )
+      return;
     const text = draft;
     previous = text;
     received = true;
     clearTimeout(deadline);
     if (!route(text)) {
+      queued = [];
       reply = "";
       return;
     }
     question = text;
-    deadline = window.setTimeout(fail, 2500);
+    deadline = window.setTimeout(recoverTurn, 2500);
+    const early = queued;
+    queued = [];
+    try {
+      for (const [data, rate] of early) play(data, rate);
+    } catch {
+      fail();
+    }
   }
   function play(data: string, rate: number) {
-    if (!question || !reply || !data) return;
+    if (!reply || !data) return;
+    // Preserve the beginning of an eager reply while the caller may still
+    // be thinking. Never play these packets if the utterance is revised.
+    if (!question) {
+      if (!received && draft && queued.length < 16 && data.length <= 32000)
+        queued.push([data, rate]);
+      return;
+    }
     if (
       ![8000, 16000, 22050, 24000].includes(rate) ||
       next - audio.currentTime > 10
@@ -173,6 +221,7 @@ export function liveSetStream(
         if (claimed && !frames) {
           clearTimeout(deadline);
           silence();
+          queued = [];
           draft = question = reply = "";
           started = received = false;
         }
@@ -195,6 +244,7 @@ export function liveSetStream(
           }
           if (!claimed || started || (received && !question)) return;
           if (draft !== text) {
+            queued = [];
             reply = question = "";
             received = false;
             draft = text;
@@ -206,7 +256,7 @@ export function liveSetStream(
               text,
             )
           )
-            return fail();
+            return recoverTurn();
           reply = text;
         }
       }
@@ -252,14 +302,18 @@ export function liveSetStream(
         },
         initial_language_name: names[lang],
       });
-      // Renew a one-minute ticket only between turns during an active set.
-      renewTimer = window.setTimeout(() => {
+      // Rotate a three-minute session between turns, never mid-sentence.
+      const renew = () => {
         if (ended || document.hidden || signal.aborted) return close();
-        if (playing.size || (claimed && !received) || question) return;
+        if (playing.size || (claimed && !received) || question) {
+          renewTimer = window.setTimeout(renew, 1000);
+          return;
+        }
         disconnect();
         reset();
         void connect().catch(fail);
-      }, 54000);
+      };
+      renewTimer = window.setTimeout(renew, 165000);
     };
   }
   signal.addEventListener("abort", close, { once: true });
@@ -275,7 +329,7 @@ export function liveSetStream(
       });
     },
     begin() {
-      if (claimed && !received && frames) fail();
+      if (claimed && !received && frames) recoverTurn();
       reset();
       claimed = ready;
     },
@@ -283,10 +337,31 @@ export function liveSetStream(
       if (!claimed || frames) return;
       let energy = 0;
       for (const n of new Int16Array(data)) energy += n * n;
-      quietPackets = energy > 640 * 500 * 500 ? 0 : quietPackets + 1;
+      if (energy > 640 * 500 * 500) {
+        if (quietPackets >= 6 && draft) {
+          clearTimeout(deadline);
+          silence();
+          queued = [];
+          draft = reply = question = "";
+          received = started = false;
+        }
+        quietPackets = 0;
+      } else quietPackets++;
       commit();
     },
+    // A separately recognized count question may have been joined to the
+    // previous turn by the agent. Prefer the tracker and silence stale audio.
+    countRequest(text: string) {
+      if (!claimed || (received && !question)) return;
+      clearTimeout(deadline);
+      silence();
+      queued = [];
+      question = reply = "";
+      received = true;
+      route(text);
+    },
     active: () => claimed,
+    thinking: () => claimed && needsMoreSpeech(draft),
     finish(clip: ArrayBuffer[] | null) {
       if (!claimed) return false;
       if (!clip) {
@@ -295,7 +370,7 @@ export function liveSetStream(
       }
       frames = clip;
       commit();
-      if (!received) deadline = window.setTimeout(fail, 300);
+      if (!received) deadline = window.setTimeout(recoverTurn, 450);
       return true;
     },
   };

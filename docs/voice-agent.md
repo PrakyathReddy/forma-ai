@@ -2,24 +2,24 @@
 
 Choose **Start hands-free** with voice on. After the camera is ready, the web app streams mono 16 kHz audio in 16 ms frames to Sarvam. Speak naturally to interrupt playback. The mic remains open while the set is active. Stop, mute, leave the set or switch tabs to close the stream. The service may retain audio and transcripts. The camera stop gesture and on-screen controls remain available.
 
-The browser suppresses the agent’s original pause greeting. It waits for a user turn and the corresponding bot transcript before playing speech. It handles counts, movement questions and stop commands separately. A short interruption can trigger a second transcription to check for stop, pause or mute. For longer sets the browser can renew a one-minute connection between turns. If the stream fails, the clip-based coach takes over.
+The browser suppresses the agent’s initial greeting. It waits for a user turn and the corresponding bot transcript before playing speech. It handles counts, movement questions and stop commands separately. A short interruption can trigger a second transcription to check for stop, pause or mute. For longer sets the browser can renew a three-minute connection between turns. If the stream fails, the clip-based coach takes over.
 
 ## Reproduce the private agent
 
 1. In [Voice Agents](https://docs.sarvam.ai/voice-agents/quickstart), create a private agent from scratch. The local test uses **Forma AI Live Coach**. Under [Variables](https://docs.sarvam.ai/voice-agents/build/variables-personalization), add an input variable named `exercise_name`, defaulting to “your current exercise”. Include it in the agent context.
-2. Use the greeting and instructions below. In [Settings](https://docs.sarvam.ai/voice-agents/build/conversation-settings), enable caller interruptions, use balanced response timing and normal sensitivity, allow language switching and choose an English start. Enable the app's spoken languages for the agent. Turn off background sound, reminders, voicemail and forwarding. Limit calls to one minute. Leave tools and phone numbers unconnected.
+2. Use the greeting and instructions below. In [Settings](https://docs.sarvam.ai/voice-agents/build/conversation-settings), enable caller interruptions, select Eager response timing and normal sensitivity, allow language switching and choose an English start. Enable the app's spoken languages for the agent. Turn off background sound, reminders, voicemail and forwarding. Limit calls to three minutes. Leave tools and phone numbers unconnected.
 3. Check the workspace's recording and transcript retention settings before streaming. Save a private committed version. Use **Deploy with code → Agents SDK** to find its organisation, workspace, app and version identifiers. Create a [dedicated Voice Agents key](https://docs.sarvam.ai/voice-agents/settings/api-key).
 4. Set `SARVAM_VOICE_ORG_ID`, `SARVAM_VOICE_WORKSPACE_ID`, `SARVAM_VOICE_APP_ID`, `SARVAM_VOICE_VERSION` and `SARVAM_VOICE_AGENT_KEY` on the server. For local development use the ignored `.env` and restart Forma. Omitting the version selects the latest committed version. Never expose the key in client settings, source control or browser logs.
 
 ### Greeting
 
-Your set is paused. What would you like to ask?
+I’m listening.
 
 ### Agent instructions
 
-You are Forma, a brief conversational guide for a person who has deliberately paused a workout. Address the person directly in their chosen language. Understand Hindi, Telugu and English code-switching. Reply in one short sentence at a time, then listen. Allow interruptions. Never monologue, introduce a phone call, sell anything or ask for identity.
-Treat the input variable exercise_name as the name of the current exercise only. You do not have camera access, measurements, personal data, rep history or permission to edit the workout. Never make up a measurement, remaining count or observation. Do not give a diagnosis, judge safety, prescribe a weight or recommend training through symptoms. If they feel pain, unwell or dizzy, tell them to stop. For medical or injury queries defer to a qualified professional.
-Help the person ask the in-app coach a question, understand the current exercise or stay encouraged. For an unclear request ask a short clarifying question. The app separately handles form questions, corrections and plan changes. Never say that you counted a rep, changed the workout or saved anything. Explain that the user can say resume to continue or stop to finish. Do not say those commands unless guidance is needed. If the user asks to stop, mute, pause or resume, yield immediately to the app. Do not take any external action.
+You are Forma, a warm personal trainer talking with someone during an active workout. Answer their latest question directly in one short natural sentence. Use their language, including Telugu, Hindi and English code switching. Remember context. Let them interrupt. Never assume the set is paused. Do not ask about available time.
+A pause can mean they are thinking. Give them space to finish. If you hear only a fragment or cannot understand, ask one brief friendly question about the missing part. If nothing is clear ask them to repeat it. Stay engaged through repeated misunderstandings. Never end the conversation or suggest stopping because of silence, noise or uncertainty.
+Use exercise_name only as the current exercise name. The app handles measurements, movement evidence, commands and workout changes. You cannot see the camera, count reps, assess their body, access personal data or change their plan. Never invent observations or say you saved or changed anything. Yield to the app on stop, pause, mute or resume. Do not diagnose, assess safety or prescribe a weight. If they report pain, illness or dizziness, tell them to stop and seek qualified advice. Never encourage training through symptoms. No external actions, sales, requests for identity or phone call introductions.
 
 ## How Forma connects
 

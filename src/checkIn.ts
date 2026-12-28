@@ -192,14 +192,26 @@ export async function runCheckIn(
         if (!clip) return pause(missed);
         failure = "Couldn’t hear your reply. Your workout is paused.";
         show({ ...view, phase: "transcribing" });
-        text = (await listen(clip, timedSignal(signal))).trim();
+        try {
+          text = (await listen(clip, timedSignal(signal))).trim();
+        } catch {
+          ensureActive();
+          text = "";
+        }
       }
       ensureActive();
       const command = voiceCommand(text);
       if (command === "stop") return { kind: "stop" };
       if (command === "mute")
         return pause("Voice and hands-free replies are off.", true);
-      if (!text || text.length > 550) return pause(missed);
+      if (!text || text.length > 550 || command === "uncertain") {
+        // An unclear correction invalidates the pending offer. A bare yes
+        // must never confirm an action the person did not hear again.
+        offer = undefined;
+        action = "clarify";
+        line = words.clarify;
+        continue;
+      }
       // A completed test can only start a fresh round by explicit consent.
       // Never send closing replies to the planner or reuse the old time limit.
       if (closing) {
@@ -387,7 +399,7 @@ export async function runCheckIn(
       }
       // An ambiguous correction cancels the previous offer. A subsequent
       // "yes" alone must never revive an earlier proposal.
-      if (action === "clarify") return pause(missed);
+      // Keep asking within this bounded reply window.
       action = "clarify";
       line = words.clarify;
       offer = undefined;

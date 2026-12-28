@@ -331,3 +331,15 @@ test("a question or a mixed-language condition never confirms a change", () => {
     assert.equal(voiceCommand(line + ", no jumping"), null, line);
   }
 });
+
+test("asking why the coach stopped is distinct from issuing a command", () => {
+  for (const q of [
+    "Why did you stop?",
+    "Why do you stop when I pause?",
+    "Why did you stop listening?",
+    "Why did you pause?",
+  ])
+    assert.equal(voiceCommand(q), null);
+  assert.equal(voiceCommand("Why did you stop? Actually stop now."), "stop");
+  assert.equal(voiceCommand("Stop listening."), "mute");
+});

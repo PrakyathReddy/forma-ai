@@ -28,6 +28,7 @@ export function useHandsFreeWait(
   reps: number,
   onCheck: () => void,
   onTimeout: () => void,
+  voiceActivity = 0,
 ) {
   const latest = useRef({ onCheck, onTimeout });
   latest.current = { onCheck, onTimeout };
@@ -43,7 +44,7 @@ export function useHandsFreeWait(
       state === "paused" || state === "silent" ? 45000 : 15000,
     );
     return () => window.clearTimeout(timer);
-  }, [state, reps]);
+  }, [state, reps, voiceActivity]);
 }
 
 // Give immediate, eyes-free feedback without a network round trip per rep.
