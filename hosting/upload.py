@@ -11,13 +11,13 @@ from stack import REGION, STACK
 
 DIST = Path(__file__).resolve().parent.parent / "dist"
 TYPES = {
-    ".mp3": "audio/mpeg", ".json": "application/json; charset=utf-8",
+    ".mp3": "audio/mpeg", ".mp4": "video/mp4", ".json": "application/json; charset=utf-8",
     ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
     ".js": "application/javascript", ".woff2": "font/woff2", ".wasm": "application/wasm",
     ".bin": "application/octet-stream", ".txt": "text/plain; charset=utf-8",
     ".task": "application/octet-stream", ".jpg": "image/jpeg", ".svg": "image/svg+xml",
 }
-STATIC = {"index.html","privacy.html","pose.task","gesture.task","moves.jpg","strength.jpg","camera-gallery.jpg","forma.svg"}
+STATIC = {"index.html","privacy.html","pose.task","gesture.task","moves.jpg","strength.jpg","camera-gallery.jpg","forma.svg","forma-guided-workout.mp4"}
 
 
 def artifacts():

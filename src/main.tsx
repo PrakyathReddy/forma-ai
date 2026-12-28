@@ -1568,6 +1568,15 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
           <span>
             <ScanLine size={16} /> Camera tracking runs on your device
           </span>
+          {!running && (
+            <a
+              href="/forma-guided-workout.mp4"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Watch iPhone demo (57s)
+            </a>
+          )}
           <a href="/privacy.html" target="_blank" rel="noopener noreferrer">
             Privacy policy
           </a>

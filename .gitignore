@@ -12,3 +12,10 @@ public/pose.task
 public/gesture.task
 public/wasm/
 __pycache__/
+
+# iPhone build products and per-developer Xcode state
+ios/Generated/
+ios/DerivedData/
+ios/**/*.xcuserstate
+ios/**/xcuserdata/
+ios/**/project.xcworkspace/contents.xcworkspacedata

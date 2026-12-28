@@ -6,7 +6,9 @@ Forma sees how you move, listens to how you feel, and adapts to your goals. Powe
 
 Built from scratch for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon), **Hit the Gym** track.
 
-[Open Forma AI](https://forma.beyondmatter.ai/) · [Inspect a simulated cue](https://forma.beyondmatter.ai/?demo=cue) · [Sarvam integrations](#how-the-coach-works) · [Watch the one-minute coaching demo](https://cdn.jsdelivr.net/gh/PrakyathReddy/forma-ai@main/docs/forma-day-4.mp4) · [Try the three-rep hand test](https://forma.beyondmatter.ai/?test=hand) · [Test results](docs/validation.md)
+[Open Forma AI](https://forma.beyondmatter.ai/) · [Watch the iPhone demo (57s)](https://forma.beyondmatter.ai/forma-guided-workout.mp4) · [Try the hand test](https://forma.beyondmatter.ai/?test=hand) · [Inspect a simulated cue](https://forma.beyondmatter.ai/?demo=cue) · [Sarvam integrations](#how-the-coach-works) · [iPhone source and setup](ios/README.md) · [Test results](docs/validation.md)
+
+**“I only have 20 seconds left.”** In the [guided iPhone workout](public/forma-guided-workout.mp4), the athlete asks in Telugu why Forma gave a cue, then switches between Telugu and English to ask for a shorter finish. Forma keeps two completed reps, waits for agreement and compares the third push-up with the second at half speed. The simulator measures synthetic movement on-device. The recording pairs the screen capture with the same prerecorded Sarvam voices used by the app. [How the demo works](ios/README.md#try-it-in-the-simulator)
 
 **“How was that rep?”** In the [Day 4 demo](docs/forma-day-4.mp4), Forma measures the same 24° body-line shift on two push-ups and gives one cue. The third rep shows 0° of shift. Forma acknowledges the change, answers two questions and resumes with all three reps saved. This edited app recording uses simulated movement, gestures and microphone transcripts. Sarvam Bulbul voices the coach. [How we made the demo](docs/visuals.md#day-4-coaching-demo).
 

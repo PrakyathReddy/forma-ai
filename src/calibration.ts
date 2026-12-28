@@ -44,7 +44,11 @@ function upright(points: Point[], short: number) {
 // One instance per camera mode and set. No pose history is stored.
 // A set can only start in a stable neutral pose. After that the athlete
 // is free to move, including through the edges of the setup guide.
-export function calibratedTracker(id: number, counting = true) {
+export function calibratedTracker(
+  id: number,
+  counting = true,
+  previewSettleMs: 200 | 450 = settleMs,
+) {
   const family = familyOf(id);
   const strict = strictTracking(id);
   const pull = family === "row" || family === "pulldown";
@@ -235,7 +239,7 @@ export function calibratedTracker(id: number, counting = true) {
       neutralMs = now - since;
       const progress = Math.min(
         1,
-        neutralMs / (counting ? 120 : settleMs),
+        neutralMs / (counting ? 120 : previewSettleMs),
         frames / 3,
       );
       if (progress < 1) return waiting("steady", progress);
