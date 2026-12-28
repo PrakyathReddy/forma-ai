@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { segmentSpeech } from "../src/openMic.ts";
 import { liveSetStream } from "../src/liveSetStream.ts";
 import { handTestId, handTestName } from "../src/domain.ts";
 
@@ -252,4 +253,66 @@ test("warming a count never confirms it and stop wins during the quiet window", 
   f.quiet();
   assert.deepEqual(f.handled, ["Stop."]);
   assert.deepEqual(f.played, []);
+});
+
+test("microphone and player keep a single turn across thinking pauses and transcript delays", async (t) => {
+  const f = await fixture(t);
+  let clips = 0,
+    starts = 0;
+  const detect = segmentSpeech(
+    () => {
+      starts++;
+      f.stream.begin();
+    },
+    (frames) => {
+      clips++;
+      f.stream.finish(frames);
+    },
+    undefined,
+    () => f.stream.thinking(),
+  );
+  function feed(n, loud = false) {
+    for (let i = 0; i < n; i++) {
+      const frame = new Int16Array(640).fill(loud ? 3500 : 0).buffer;
+      detect(frame);
+      f.stream.observe(frame);
+    }
+  }
+  // Inject both early assistant text and audio, including when the first
+  // user transcript arrives after the usual short-turn cutoff.
+  for (const fragment of [
+    "How should I",
+    "Tell me about",
+    "Can you",
+    "What muscles do",
+    "అంటే",
+    "और फिर",
+    "ஆனால்",
+    "മറ്റും",
+  ]) {
+    for (const gap of [10, 15, 20, 25, 28]) {
+      for (const latency of [3, 9, 14]) {
+        if (latency >= gap) continue;
+        const before = clips;
+        feed(10, true);
+        feed(latency);
+        f.line("user", fragment);
+        f.line("bot", "Stale response");
+        f.chunk();
+        feed(gap - latency);
+        assert.equal(clips, before, fragment);
+        assert.equal(f.played.length, before, fragment);
+        feed(12, true);
+        f.line("user", fragment + " … finish?");
+        f.line("bot", "Revised response");
+        f.chunk();
+        feed(20);
+        assert.equal(clips, before + 1, fragment);
+        assert.equal(starts, clips, fragment);
+        assert.equal(f.played.length, clips, fragment);
+        assert.equal(f.history.at(-1)[1], "Revised response");
+      }
+    }
+  }
+  assert.equal(clips, 112);
 });

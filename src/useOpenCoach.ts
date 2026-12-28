@@ -80,7 +80,7 @@ export function useOpenCoach(options: Options) {
       const audio = prepareCount(
         line,
         lang,
-        AbortSignal.any([lifetime.signal, AbortSignal.timeout(650)]),
+        AbortSignal.any([lifetime.signal, AbortSignal.timeout(5000)]),
       ).catch(() => {
         if (preparedCount?.line === line) preparedCount = undefined;
         return undefined;
@@ -249,7 +249,14 @@ export function useOpenCoach(options: Options) {
           line = c.remaining(exercise(work).reps - work.count);
           if (transcript) anticipate(text);
           if (preparedCount?.line === line) {
-            audioReply = await preparedCount.audio;
+            // The background fetch can span the introduction. Bound only
+            // the time spent waiting after the question has been heard.
+            audioReply = await Promise.race([
+              preparedCount.audio,
+              new Promise<undefined>((resolve) =>
+                window.setTimeout(resolve, 320),
+              ),
+            ]);
             const current = latest.current.work;
             const updated = c.remaining(exercise(current).reps - current.count);
             if (updated !== line) {

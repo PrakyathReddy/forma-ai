@@ -69,6 +69,13 @@ try {
     );
   }
   let n = 0;
+  let stockRequests = 0;
+  if (streaming && !workout)
+    await p.route(/\.wav(?:\?.*)?$/, async (r) => {
+      stockRequests++;
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      await r.continue();
+    });
   await p.route(
     /\/(?:@mediapipe_tasks-vision|vision_bundle-[\w-]+)\.js(?:\?.*)?$/,
     (r) =>
@@ -335,6 +342,10 @@ try {
         window.sockets.every((s) => s.readyState === 3),
     );
 
+    if (!workout) {
+      assert.equal(stockRequests, 1);
+      assert.ok(!spoken.some((line) => line.includes("3 left in this set")));
+    }
     assert.equal(history.length, 0);
     assert.ok(await p.evaluate(() => window.transcripts >= 2));
   } else {
