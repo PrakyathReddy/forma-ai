@@ -6,6 +6,10 @@ Forma sees how you move, listens to how you feel, and adapts to your goals. Powe
 
 Built from scratch for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon), **Hit the Gym** track.
 
+**[Watch the two-minute Forma AI demo](https://cdn.jsdelivr.net/gh/PrakyathReddy/forma-ai@main/docs/forma-final-demo.mp4)** · [GitHub video file](docs/forma-final-demo.mp4)
+
+Watch a live five-rep hand workout with voice controls and questions mid-set. The separate push-up comparison uses simulated movement to illustrate a form correction.
+
 **[Try five reps from your chair](https://forma.beyondmatter.ai/?test=hand)** · Choose **Start hands-free**, show an open palm and ask the coach a question while you move.
 
 Without camera or mic access, choose **Explore a sample rep** on the same page. Open **Why this cue?** and compare the next simulated push-up. The example uses simulated body movement. The live hand exercise measures timing only.
