@@ -4,7 +4,7 @@ import { segmentSpeech } from "../src/openMic.ts";
 import { liveSetStream } from "../src/liveSetStream.ts";
 import { handTestId, handTestName } from "../src/domain.ts";
 
-async function fixture(t, anticipate) {
+async function fixture(t, anticipate, cancel) {
   let socket;
   const ac = new AbortController(),
     sent = [],
@@ -77,6 +77,8 @@ async function fixture(t, anticipate) {
     () => {},
     (...args) => history.push(args),
     anticipate,
+    undefined,
+    cancel,
   );
   await new Promise((resolve) => setImmediate(resolve));
   socket.onopen();
@@ -283,6 +285,10 @@ test("microphone and player keep a single turn across thinking pauses and transc
   for (const fragment of [
     "How should I",
     "Tell me about",
+    "Could you explain the difference between",
+    "What is the difference between running",
+    "How does this compare to",
+    "I was wondering whether",
     "Can you",
     "What muscles do",
     "అంటే",
@@ -303,7 +309,13 @@ test("microphone and player keep a single turn across thinking pauses and transc
         assert.equal(clips, before, fragment);
         assert.equal(f.played.length, before, fragment);
         feed(12, true);
-        f.line("user", fragment + " … finish?");
+        f.line(
+          "user",
+          fragment +
+            (fragment.includes("between")
+              ? " walking and cycling?"
+              : " … finish?"),
+        );
         f.line("bot", "Revised response");
         f.chunk();
         feed(20);
@@ -314,5 +326,19 @@ test("microphone and player keep a single turn across thinking pauses and transc
       }
     }
   }
-  assert.equal(clips, 112);
+  assert.equal(clips, 168);
+});
+
+test("resumed speech cancels a pending contextual reply during the silence gate", async (t) => {
+  let cancels = 0;
+  const f = await fixture(t, undefined, () => cancels++);
+  f.stream.begin();
+  f.line("user", "How many left?");
+  f.quiet();
+  assert.equal(cancels, 0);
+  f.stream.observe(new Int16Array(640).fill(3200).buffer);
+  assert.equal(cancels, 1);
+  f.line("user", "Stop.");
+  assert.deepEqual(f.handled, ["How many left?", "Stop."]);
+  assert.equal(f.played.length, 0);
 });

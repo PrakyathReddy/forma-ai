@@ -28,7 +28,65 @@ const prompts = [
   "What muscles do",
   "pull ups work?",
 ];
+const second = process.argv.includes("--second");
+const fresh = process.argv.includes("--fresh");
+const novel = process.argv.includes("--novel") || second || fresh;
+if (novel)
+  prompts.splice(
+    0,
+    prompts.length,
+    "Explain the difference between strength and endurance.",
+    "Why would someone use a resistance band?",
+    "Can you tell me what tempo means in lifting?",
+    "How does a reverse lunge differ from a split squat?",
+    "Where am I at with these reps, how many more till I'm through this set?",
+    "How many have I managed to do so far?",
+    "What have you got lined up for me after these?",
+    "Is there a simple way to remember what eccentric means?",
+    "Could you explain the difference between",
+    "mobility and flexibility?",
+    "Can you tell me about",
+    "the benefits of rowing?",
+  );
+if (second)
+  prompts.splice(
+    0,
+    prompts.length,
+    "How can a beginner practice balance at home?",
+    "Describe a suitcase carry in plain English.",
+    "Are resistance bands useful when traveling?",
+    "Why is grip strength important for climbing?",
+    "Do I still have many repetitions to go?",
+    "Remind me what number I'm on.",
+    "What's coming up after this exercise?",
+    "When would you use a neutral grip?",
+    "What's the difference between a squat",
+    "and a hip hinge?",
+    "How do I",
+    "warm up before a walk?",
+  );
+if (fresh)
+  prompts.splice(
+    0,
+    prompts.length,
+    "Why do some runners train on hills?",
+    "Teach me the basics of a farmer's walk.",
+    "What does time under tension mean?",
+    "Do swimmers benefit from strength training?",
+    "Where does that put me in the current set?",
+    "Could I get a quick update on my rep tally?",
+    "Do we move on to something else after this one?",
+    "How can I tell a push from a pull exercise?",
+    "Could you describe the difference between",
+    "isometric and dynamic exercise?",
+    "What are the benefits of",
+    "a slow walk after dinner?",
+  );
 const counts = process.argv.includes("--counts");
+assert.ok(
+  [fresh, second, counts, process.argv.includes("--novel")].filter(Boolean)
+    .length <= 1,
+);
 if (counts)
   prompts.splice(
     0,
@@ -66,7 +124,7 @@ const b = await chromium.launch({
 try {
   for (let round = 0; round < rounds; round++) {
     const p = await b.newPage({ viewport: { width: 390, height: 844 } });
-    p.setDefaultTimeout(9000);
+    p.setDefaultTimeout(16000);
     const errors = [];
     p.on("pageerror", (e) => errors.push(e.message));
     await p.route(
@@ -75,7 +133,29 @@ try {
     );
 
     await p.addInitScript(() => {
+      window.novel = location.hash === "#novel";
       window.tracks = [];
+      if (window.novel) {
+        const request = window.fetch;
+        window.fetch = async (...args) => {
+          const row = window.row;
+          const path = String(args[0]).split("/").pop();
+          if (!row || !["adjust", "speak", "listen"].includes(path))
+            return request(...args);
+          row[path] = Math.round(performance.now() - window.lastInputEnd);
+          const response = await request(...args);
+          row[path + "End"] = Math.round(
+            performance.now() - window.lastInputEnd,
+          );
+          if (path === "adjust")
+            response
+              .clone()
+              .json()
+              .then((r) => (row.intent = r.query ?? r.kind))
+              .catch(() => {});
+          return response;
+        };
+      }
 
       window.sockets = [];
       const Socket = window.WebSocket;
@@ -94,10 +174,14 @@ try {
               ) {
                 if (m.role === "user") {
                   window.row.user = ms;
+                  if (window.novel) window.row.heard = m.content;
                   delete window.row.bot;
                   delete window.row.packet;
                   delete window.row.signal;
-                } else if (m.role === "bot") window.row.bot ??= ms;
+                } else if (m.role === "bot") {
+                  window.row.bot ??= ms;
+                  if (window.novel) window.row.answer = m.content;
+                }
               }
               if (
                 m.type === "server.media.audio_chunk" &&
@@ -180,6 +264,13 @@ try {
             window.row.countConfirmed = document.body.textContent.includes(
               "You have 5 left in this set.",
             );
+            if (window.novel)
+              window.row.line = [
+                ...document.querySelectorAll('[role="status"]'),
+              ]
+                .map((e) => e.innerText)
+                .join(" ")
+                .slice(-210);
             window.row.html = Math.round(
               performance.now() - window.lastInputEnd,
             );
@@ -217,7 +308,7 @@ try {
       });
     });
 
-    await p.goto(root + "?test=hand");
+    await p.goto(root + "?test=hand" + (novel ? "#novel" : ""));
     await p.getByRole("button", { name: "Start hands-free" }).click();
     await p.waitForFunction(() =>
       window.sockets.some((s) => s.readyState === 1),

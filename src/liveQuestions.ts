@@ -34,6 +34,36 @@ export function liveQuestion(text: string): Lookup | undefined {
       "",
     )
     .replace(/(?: (?:please|coach|forma|again|right now))+$/, "");
+  // Keep the direction of a count question even when speech recognition
+  // revises the first clause. Require the entire turn to be about this set.
+  if (
+    /^(?:do (?:i|we) (?:still )?have (?:many |any )?(?:more )?(?:reps|repetitions) (?:left|to go|remaining)|how many (?:reps|repetitions) (?:do (?:i|we) (?:still )?have )?(?:left|to go|remaining))$/.test(
+      q,
+    )
+  )
+    return "remaining";
+  if (
+    /^(?:which|what) (?:number|rep|repetition) (?:im|i am|am i|are we|we are) (?:at|on|up to)$/.test(
+      q,
+    )
+  )
+    return "completed";
+  if (
+    /^(?:whats|what is|what comes) (?:coming |coming up |up )?after (?:this|these|the current)(?: exercise| move| rep| set| one)?$/.test(
+      q,
+    )
+  )
+    return "next";
+  const count = q.replace(
+    /^(?:(?:where )?am i (?:at )?(?:with|in) (?:these reps|this set)|whats my count|how far along am i) /,
+    "",
+  );
+  if (
+    /^how many (?:more|left|remaining)(?: reps| of these)?(?: do (?:i|we) (?:need|have))? (?:until|till|before|to) (?:(?:i|we|im|were|i am|we are) )?(?:finish|through|done with|complete|get through|end)(?: (?:this|the|my) set)?$/.test(
+      count,
+    )
+  )
+    return "remaining";
   if (
     /^(?:how many (?:more(?: (?:reps|of these))?(?: (?:do i|have i|have we) (?:need|got|have|gotta do|to do))?|(?:reps )?(?:(?:do i|do we) have |have i got |are )?(?:left|remaining))(?: (?:to go|in this set|for this set|to do))?|whats left in this set|whats (?:the |my )?remaining count|how many to go|inka enni (?:reps )?(?:unnayi|cheyali)|aur kitne (?:reps )?baaki hai)$/.test(
       q,
@@ -41,7 +71,7 @@ export function liveQuestion(text: string): Lookup | undefined {
   )
     return "remaining";
   if (
-    /^(?:how many (?:reps )?(?:did i do|have i (?:done|completed|finished)|did you (?:get|count)|have you counted)(?: so far)?|(?:how many )?(?:reps )?(?:so far|done already)|whats (?:the |my )?(?:rep )?count|what (?:number|rep) am i on|where am i in (?:this|the) set|enni reps chesanu|kitne reps ho gaye)$/.test(
+    /^(?:how many (?:reps )?(?:did i do|have i (?:managed to |already )?(?:do|done|completed|finished|got through|knocked out)|did you (?:get|count)|have you counted)(?: so far)?(?: in this set)?|(?:how many )?(?:reps )?(?:so far|done already)|whats (?:the |my )?(?:rep )?count|what (?:number|rep) am i on|where am i in (?:this|the) set|enni reps chesanu|kitne reps ho gaye)$/.test(
       q,
     )
   )
@@ -59,7 +89,7 @@ export function liveQuestion(text: string): Lookup | undefined {
   )
     return "target";
   if (
-    /^(?:whats (?:coming |up )?next|what (?:comes|is) (?:up )?next|what (?:comes |is )?after this(?: one| set)?|(?:which|what) (?:move|exercise) (?:is next|comes next|are we doing next)|whats (?:my |the )?next (?:exercise|move|set)|what (?:do i|do we) do next|next enti|ab kya hai|తర్వాత ఏంటి|आगे क्या है)$/.test(
+    /^(?:what(?:ve| have| do) you (?:got |have )?(?:planned|lined up|in store)(?: for me)? (?:next|after (?:these|this|this set))|whats (?:coming |up )?next|what (?:comes|is) (?:up )?next|what (?:comes |is )?after this(?: one| set)?|(?:which|what) (?:move|exercise) (?:is next|comes next|are we doing next)|whats (?:my |the )?next (?:exercise|move|set)|what (?:do i|do we) do next|next enti|ab kya hai|తర్వాత ఏంటి|आगे क्या है)$/.test(
       q,
     )
   )
@@ -162,20 +192,36 @@ export function liveAnswer(
   }
 }
 
-// A narrow fast path for small talk and general questions, not session data.
+// The live agent already has audio in flight for standalone knowledge
+// questions. Never let it answer for the camera, the plan, or the counter.
 export function generalConversation(text: string) {
+  if (!/^[\x00-\x7F’]*$/.test(text)) return false;
   const t = text
     .toLowerCase()
     .replace(/[’']/g, "")
-    .replace(/[^a-z0-9 ]/g, " ")
-    .trim();
-  return (
-    /^[\x00-\x7F’]*$/.test(text) &&
-    !/\b(?:i|me|my|mine|we|our|this|that|these|those|it|left|remaining|next|current|count|last|again|more|less|reps?|set|camera|replay|rest|switch|replace|move on|instead|done|today)\b/.test(
-      t,
-    ) &&
-    /^(?:hey|hi|hello|thanks|thank you|nice|great|who are you|how are you|what muscles? .+|which muscles? .+|what is .+|whats .+|who (?:is|was) .+|why (?:is|do|does) .+|how (?:do|does) .+)$/.test(
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(
+      /^(?:(?:hey |okay )?(?:coach|forma) |please |(?:can|would|could) you )+/,
+      "",
+    )
+    .replace(
+      /^(?:explain|describe|tell|teach|walk) (?:me |us )?(?:about |through )?/,
+      "explain ",
+    );
+  if (
+    /^(?:what|how) about |^(?:who|what) (?:did|do|should|would|will) you /.test(
       t,
     )
+  )
+    return false;
+  if (
+    /\b(?:i|im|ive|me|my|mine|we|our|this|that|these|those|it|left|remaining|next|current|count|last|again|more|less|reps?|set|camera|replay|rest|switch|replace|move on|instead|done|today|skip|change|avoid|plan|pause|stop|resume|mute|adjust|swap|easier|harder|break|feedback|progress|record|show|minutes?|seconds?)\b/.test(
+      t,
+    )
+  )
+    return false;
+  return /^(?:hey|hi|hello|thanks|thank you|nice|great|who are you|how are you|(?:explain|what|whats|which|why|when|how|where|who|is there|are there|does|do|can) .+)$/.test(
+    t,
   );
 }

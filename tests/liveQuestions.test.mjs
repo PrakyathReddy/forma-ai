@@ -147,3 +147,29 @@ test("server only returns allowlisted lookups, never model counts, timers or pla
     undefined,
   );
 });
+
+test("standalone information requests stay streamed while personal measurements and changes are protected", () => {
+  for (const line of [
+    "Could you explain how balance works?",
+    "Tell me about resistance training.",
+    "Why would someone train their grip?",
+    "Is there a reason for warming up?",
+    "Describe the difference between walking and hiking.",
+  ])
+    assert.ok(generalConversation(line), line);
+  for (const line of [
+    "Can you tell me my remaining reps?",
+    "Why was that counted?",
+    "What is my next exercise?",
+    "Can you skip jumping?",
+    "Please describe my form.",
+    "Tell me about my last set.",
+  ])
+    assert.ok(!generalConversation(line), line);
+  for (const [line, kind] of [
+    ["How many more until we finish the set?", "remaining"],
+    ["How many have I already done in this set?", "completed"],
+    ["What do you have planned after this?", "next"],
+  ])
+    assert.equal(liveQuestion(line), kind, line);
+});

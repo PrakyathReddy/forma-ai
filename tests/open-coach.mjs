@@ -450,9 +450,18 @@ try {
       );
       await p.waitForTimeout(i === 0 ? 4400 : 850);
     } else if (i < 3) {
-      if (!streaming)
+      const preparedLookup = mockStream && questions && i !== 1 && !workout;
+      if (!streaming && !preparedLookup)
         await expect.poll(() => spoken.length, { timeout: 12000 }).toBe(i + 1);
       await p.waitForFunction((n) => window.plays > n, plays);
+      if (preparedLookup) {
+        const line = await p
+          .getByRole("status")
+          .filter({ hasText: i === 0 ? /done 0 of 5/ : /5 left/ })
+          .innerText();
+        assert.equal(spoken.length, i);
+        spoken.push(line);
+      }
       if (streaming)
         await expect(
           p
@@ -491,7 +500,7 @@ try {
     );
 
     if (!workout) {
-      assert.equal(stockRequests, 1);
+      assert.equal(stockRequests, 3);
       assert.ok(!spoken.some((line) => line.includes("5 left in this set")));
     }
     assert.equal(history.length, 0);

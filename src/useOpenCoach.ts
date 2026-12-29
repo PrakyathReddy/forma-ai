@@ -20,7 +20,7 @@ import { currentVoice } from "./voicePreference.ts";
 import { prepareClip } from "./countAudio";
 import { useLayoutEffect, useRef, useState } from "react";
 import { handWelcome } from "./handWelcome";
-import { liveSetStream } from "./liveSetStream";
+import { liveSetStream, needsMoreSpeech } from "./liveSetStream";
 import { segmentSpeech } from "./openMic";
 import { wavClip } from "./interruptGuard";
 import {
@@ -152,32 +152,42 @@ export function useOpenCoach(options: Options) {
       }
       return line;
     }
-    // Overlap fetching a stock count clip with the quiet window. Keep at
-    // most one and recheck the actual tally when the turn is committed.
-    let preparedCount:
-      { line: string; audio: Promise<Blob | undefined> } | undefined;
-    function anticipate(text?: string) {
-      if (
-        closed ||
-        document.hidden ||
-        (text !== undefined && trainerQuestion(text, lang) !== "count")
-      )
-        return;
-      const { work } = latest.current;
-      const left = exercise(work).reps - work.count;
-      if (left < 1 || left > 12 || (lang !== "en-IN" && lang !== "te-IN"))
-        return;
-      const line = trainerCopy(lang).remaining(left);
-      if (preparedCount?.line === line) return;
-      const audio = prepareClip(
+    // Preload only public stock lines. Never send a predicted lookup or a
+    // transcript to the planner before the speaker finishes.
+    const prepared = new Map<string, Promise<Blob | undefined>>();
+    function warm(line: string) {
+      if (prepared.has(line)) return;
+      const clip = prepareClip(
         line,
         lang,
         AbortSignal.any([lifetime.signal, AbortSignal.timeout(5000)]),
       ).catch(() => {
-        if (preparedCount?.line === line) preparedCount = undefined;
+        prepared.delete(line);
         return undefined;
       });
-      preparedCount = { line, audio };
+      prepared.set(line, clip);
+    }
+    function anticipate(text?: string) {
+      if (closed || document.hidden) return;
+      const { work } = latest.current;
+      const query = text
+        ? trainerQuestion(text, lang) === "count"
+          ? "remaining"
+          : liveQuestion(text)
+        : undefined;
+      for (const kind of ["remaining", "completed", "next"] as const) {
+        if (text && query !== kind) continue;
+        const line = liveAnswer(kind, work, lang);
+        if (line) warm(line);
+      }
+    }
+    async function warmLookup(query: Lookup, line: string) {
+      if (!["remaining", "completed", "next"].includes(query)) return;
+      warm(line);
+      return Promise.race([
+        prepared.get(line),
+        new Promise<undefined>((resolve) => window.setTimeout(resolve, 280)),
+      ]);
     }
     let offerUntil = 0;
     const respondsToOffer = (text: string) =>
@@ -268,6 +278,46 @@ export function useOpenCoach(options: Options) {
         cameraCandidate(text),
       );
     }
+    // The stream can finalize text before the local silence gate closes.
+    // Overlap the slow interpreter only for non-streamed, complete turns.
+    // A revision must match exactly or this work cannot be consumed.
+    let speculative:
+      | {
+          text: string;
+          ac: AbortController;
+          reply: Promise<Awaited<ReturnType<typeof planReply>> | undefined>;
+        }
+      | undefined;
+    function discardPreview() {
+      speculative?.ac.abort();
+      speculative = undefined;
+    }
+    function previewText(text: string) {
+      discardPreview();
+      anticipate(text);
+      if (
+        closed ||
+        document.hidden ||
+        needsMoreSpeech(text) ||
+        (currentVoice() === "Shubh" && generalConversation(text)) ||
+        voiceCommand(text) ||
+        respondsToOffer(text) ||
+        liveQuestion(text) ||
+        trainerQuestion(text, lang) ||
+        zoomIntent(text) ||
+        conflictingZoom(text) ||
+        evidenceQuestion(text) ||
+        replayRequested(text) ||
+        (move === handTestId && handTimingQuestion(text))
+      )
+        return;
+      const ac = new AbortController();
+      speculative = {
+        text,
+        ac,
+        reply: planReply(text, ac.signal).catch(() => undefined),
+      };
+    }
     // Prepare the response during the remaining quiet window. No decisions,
     // history writes or playback until the full turn has been confirmed.
     async function recognize(
@@ -336,7 +386,13 @@ export function useOpenCoach(options: Options) {
       const started = onset;
       const early = pending;
       pending = undefined;
-      const ac = (request = early?.ac ?? new AbortController());
+      const exact =
+        transcript && speculative?.text === transcript
+          ? speculative
+          : undefined;
+      if (!exact) discardPreview();
+      speculative = undefined;
+      const ac = (request = exact?.ac ?? early?.ac ?? new AbortController());
       try {
         set("Listening…");
         const candidate = await early?.result;
@@ -418,26 +474,10 @@ export function useOpenCoach(options: Options) {
           set("Listening");
           return;
         }
+        let lookup: Lookup | undefined = query;
         if (question === "count") {
+          lookup = "remaining";
           line = c.remaining(exercise(work).reps - work.count);
-          if (transcript) anticipate(text);
-          if (preparedCount?.line === line) {
-            // The background fetch can span the introduction. Bound only
-            // the time spent waiting after the question has been heard.
-            audioReply = await Promise.race([
-              preparedCount.audio,
-              new Promise<undefined>((resolve) =>
-                window.setTimeout(resolve, 320),
-              ),
-            ]);
-            const current = latest.current.work;
-            const updated = c.remaining(exercise(current).reps - current.count);
-            if (updated !== line) {
-              line = updated;
-              audioReply = undefined;
-            }
-            if (closed || ac.signal.aborted || document.hidden) return;
-          }
         } else if (
           question === "form" ||
           (move === handTestId && handTimingQuestion(text))
@@ -446,7 +486,7 @@ export function useOpenCoach(options: Options) {
         else if (query) line = readWorkout(query);
         else {
           set("Thinking…");
-          const prepared = await candidate?.reply;
+          const prepared = await (exact?.reply ?? candidate?.reply);
           if (closed || ac.signal.aborted || document.hidden) return;
           const reply = prepared ?? (await planReply(text, ac.signal));
           if (closed || ac.signal.aborted || document.hidden) return;
@@ -468,6 +508,7 @@ export function useOpenCoach(options: Options) {
               latest.current.handoff(text, { result: reply, started });
               return;
             }
+            lookup = reply.query;
             line = readWorkout(reply.query);
           } else if (reply.kind === "answer") {
             line = reply.reply;
@@ -482,6 +523,18 @@ export function useOpenCoach(options: Options) {
           }
         }
         if (!line) return await clarify(ac);
+        if (
+          transcript &&
+          lookup &&
+          ["remaining", "completed", "next"].includes(lookup)
+        ) {
+          const clip = await warmLookup(lookup, line);
+          if (closed || ac.signal.aborted || document.hidden) return;
+          const updated = readWorkout(lookup);
+          if (!updated) return await clarify(ac);
+          audioReply = updated === line ? clip : undefined;
+          line = updated;
+        }
         if (
           question ||
           (!query && move === handTestId && handTimingQuestion(text))
@@ -509,7 +562,6 @@ export function useOpenCoach(options: Options) {
         // but synthesize other voices via the same contextual answer path.
         currentVoice() !== "Shubh" ||
         liveQuestion(text) ||
-        lastTopic ||
         // Keep obvious general knowledge turns on the low-latency audio
         // stream. Contextual turns and unfamiliar requests get the full
         // interpreter so a paraphrase cannot bypass workout controls.
@@ -530,6 +582,7 @@ export function useOpenCoach(options: Options) {
         void answer([], text);
         return false;
       }
+      discardPreview();
       lastZoom = undefined;
       return true;
     }
@@ -578,6 +631,7 @@ export function useOpenCoach(options: Options) {
     const push = segmentSpeech(
       () => {
         interrupted = Date.now() - lastReply < 8000;
+        discardPreview();
         live?.begin();
         onset = Date.now() - 120;
         request?.abort();
@@ -636,8 +690,14 @@ export function useOpenCoach(options: Options) {
           lastReply = Date.now();
           remember(text, line);
         },
-        anticipate,
+        previewText,
         () => anticipate(),
+        () => {
+          discardPreview();
+          request?.abort();
+          quiet();
+          set("Listening…");
+        },
       );
       // Send 8 ms frames directly. The local fallback detector still uses 40 ms.
       const packet = new Uint8Array(1280);

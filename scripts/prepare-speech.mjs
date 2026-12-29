@@ -11,6 +11,7 @@ const client = new SarvamAIClient({
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { trainerCopy } from "../src/trainerCopy.ts";
 import { handWelcome } from "../src/handWelcome.ts";
+import { liveAnswer } from "../src/liveQuestions.ts";
 import { initial } from "../src/domain.ts";
 import { startWorkout } from "../src/workout.ts";
 import { prompts } from "../src/voicePrompts.ts";
@@ -64,6 +65,20 @@ for (const lang of Object.keys(handWelcome)) {
                 ]
               : []),
           ];
+    // Public stock phrases only. Never record a real user's plan or history.
+    if (lang === "en-IN") {
+      for (const reps of [5, 8, 10, 12]) {
+        const sample = startWorkout({
+          title: "",
+          rounds: 1,
+          items: [{ id: 0, reps }],
+        });
+        selected.push(liveAnswer("next", sample, lang));
+        for (let count = 0; count < reps; count++) {
+          selected.push(liveAnswer("completed", { ...sample, count }, lang));
+        }
+      }
+    }
     for (const text of new Set(selected)) {
       const key = clipKey(lang, text, voice);
       const cached = !process.argv.includes("--refresh") && prior[key];
