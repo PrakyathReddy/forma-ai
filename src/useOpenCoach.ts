@@ -1,4 +1,10 @@
-import { zoomRequest } from "./cameraZoom";
+import {
+  zoomRequest,
+  conflictingZoom,
+  cameraCandidate,
+  validZoom,
+  type ZoomAction,
+} from "./cameraZoom";
 import type { ZoomHandle } from "./useCameraZoom";
 import { maxFrameGapMs } from "./tracker";
 import { movementCheck } from "./movementCheck";
@@ -194,6 +200,23 @@ export function useOpenCoach(options: Options) {
         AbortSignal.any([lifetime.signal, signal, AbortSignal.timeout(8000)]),
       );
     }
+    let lastZoom: { action: ZoomAction; at: number } | undefined;
+    function zoomIntent(text: string) {
+      return zoomRequest(
+        text,
+        lastZoom && performance.now() - lastZoom.at < 8000
+          ? lastZoom.action
+          : undefined,
+      );
+    }
+    function applyZoom(action: ZoomAction) {
+      const control = latest.current.zoomHandle.current;
+      if (control) {
+        control(action);
+        lastZoom = { action, at: performance.now() };
+      }
+      set("Listening");
+    }
     function planReply(text: string, signal: AbortSignal) {
       return adjust(
         text,
@@ -204,6 +227,7 @@ export function useOpenCoach(options: Options) {
         true,
         recent,
         true,
+        cameraCandidate(text),
       );
     }
     // Prepare the response during the remaining quiet window. No decisions,
@@ -220,7 +244,7 @@ export function useOpenCoach(options: Options) {
         !/[?？]$|^(?:what|why|where|when|who|how|can you|could you)\b/iu.test(
           text,
         ) ||
-        zoomRequest(text) ||
+        zoomIntent(text) ||
         respondsToOffer(text) ||
         voiceCommand(text) ||
         trainerQuestion(text, lang) ||
@@ -306,12 +330,10 @@ export function useOpenCoach(options: Options) {
           return;
         }
         if (ac.signal.aborted) return;
-        const zoom = zoomRequest(text);
-        if (zoom) {
-          latest.current.zoomHandle.current?.(zoom);
-          set("Listening");
-          return;
-        }
+        const zoom = zoomIntent(text);
+        lastZoom = undefined;
+        if (!command && zoom) return applyZoom(zoom);
+        if (!command && conflictingZoom(text)) return await clarify(ac);
         if (
           offered &&
           yes &&
@@ -382,6 +404,11 @@ export function useOpenCoach(options: Options) {
             decide({ kind: "stop" });
             return;
           }
+          if (reply.kind === "camera") {
+            if (cameraCandidate(text) && validZoom(reply.zoom))
+              return applyZoom(reply.zoom);
+            return await clarify(ac);
+          }
           if (reply.kind === "clarify") return await clarify(ac);
           if (reply.kind === "answer") {
             line = reply.reply;
@@ -416,7 +443,9 @@ export function useOpenCoach(options: Options) {
         // The live agent streams Shubh only. Keep streaming recognition,
         // but synthesize other voices via the same contextual answer path.
         currentVoice() !== "Shubh" ||
-        zoomRequest(text) ||
+        zoomIntent(text) ||
+        conflictingZoom(text) ||
+        cameraCandidate(text) ||
         respondsToOffer(text) ||
         voiceCommand(text) ||
         trainerQuestion(text, lang) ||
@@ -430,6 +459,7 @@ export function useOpenCoach(options: Options) {
         void answer([], text);
         return false;
       }
+      lastZoom = undefined;
       return true;
     }
     // During barge-in the remote transcript may concatenate two turns or

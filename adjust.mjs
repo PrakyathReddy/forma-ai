@@ -1,3 +1,4 @@
+import { cameraCandidate, validZoom } from "./src/cameraZoom.ts";
 import { voices, isVoice } from "./src/coachVoices.ts";
 import { coachVoice } from "./coach-voice.mjs";
 import { handTestId, handTestName, languages, moves } from "./src/domain.ts";
@@ -105,7 +106,7 @@ const menu = moves.map((move, id) => [id, move.name]);
 const voiceRules = `An explicit pause or rest by itself is rest, never a new time budget. A requested break longer than 30 seconds means rest without a timer.
 - For a remaining workout budget together with tiredness or a short break, use adjust. Keep the full remaining budget in limits.seconds and put the break separately in breakSeconds. Use 10 seconds for tiredness, the exact requested break if specified, or 0 if the user requests no break. Example: "కొంచెం tired గా ఉంది. ఇంకో minute మాత్రమే ఉంది." -> {"kind":"adjust","limits":{"seconds":60},"breakSeconds":10}. No pain or illness overrides are allowed.
 - Never approve, accept, resume, or start. For an ambiguous answer, clarify.`;
-function prompt(handsFree, currentId, chat) {
+function prompt(handsFree, currentId, chat, camera) {
   const catalog =
     currentId === handTestId ? [[handTestId, handTestName]] : menu;
   const conversation = chat
@@ -117,6 +118,7 @@ function prompt(handsFree, currentId, chat) {
 In order:
 - Pain, illness, dizziness, injury, or ending the workout: stop. Never propose exercise in this case.
 - ${handsFree ? voiceRules : "A pause, rest or break: rest. Never propose exercise in this case."}
+${camera ? '- Only for a clear request to change the camera preview now, return {"kind":"camera","zoom":"in|out|fit|reset"} with one value. More space, a wider shot or stepping the camera back is out. A tighter shot is in. Centering the person or framing their body is fit. Original view is reset. This cannot physically move or tilt a camera. Never act on questions about technique, hypothetical statements, negations, mixed or ambiguous requests, or previous turns. Ask for clarification when unsure.' : ""}
 - Changes to the remaining workout: adjust. Include ONLY explicit changes in limits. Convert a NEW time budget to integer "seconds" (15-900); omit seconds if no duration was given. "quiet":true for silence, sleeping household or no noise. "standing":true for no floor or standing only. "avoid":[ids] for excluded movements. Use currentId for "skip this one". No jumping means avoid [2] and does not imply quiet. For no weights or no equipment add "noEquipment":true inside limits. For broad exclusions like no squats, include all matching variants in avoid. Example: "ఇంకా 90 seconds మాత్రమే, jumping వద్దు" -> {"kind":"adjust","limits":{"seconds":90,"avoid":[2]}}.
 ${conversation}
 - Unclear or incompatible requests: clarify. Exercise IDs: ${JSON.stringify(catalog)}`;
@@ -347,12 +349,16 @@ export function addAdjustment(app, client, opts) {
       if (kind)
         return res.json({ ...response(lang, kind, limits), source: "prism" });
     }
+    const camera = chat && req.body.camera === true && cameraCandidate(raw);
     const result = await client.chat.completions(
       {
         model: "sarvam-105b-conversations",
         response_format: { type: "json_object" },
         messages: [
-          { role: "system", content: prompt(handsFree, currentId, chat) },
+          {
+            role: "system",
+            content: prompt(handsFree, currentId, chat, camera),
+          },
           {
             role: "user",
             content: JSON.stringify({
@@ -378,6 +384,17 @@ export function addAdjustment(app, client, opts) {
       try {
         turn = JSON.parse(result.choices?.[0]?.message?.content);
       } catch {}
+      if (turn?.kind === "camera") {
+        if (camera && validZoom(turn.zoom) && Object.keys(turn).length === 2)
+          return res.json({
+            kind: "camera",
+            zoom: turn.zoom,
+            limits,
+            timed: false,
+            reply: "",
+          });
+        return res.json(response(lang, "clarify", limits));
+      }
       // Text can only be spoken. Never consume control fields from an answer.
       if (turn?.kind === "observation")
         return res.json({

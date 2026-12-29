@@ -392,3 +392,40 @@ test("voice choices keep prepared previews distinct and route custom speech safe
     Object.values(voices).flatMap((v) => [v, v]),
   );
 });
+
+test("camera intent requires a live camera request and only accepts an exact action", async () => {
+  let turn = { kind: "camera", zoom: "out" };
+  const handle = createHandler(async () => ({
+    chat: {
+      async completions() {
+        return { choices: [{ message: { content: JSON.stringify(turn) } }] };
+      },
+    },
+  }));
+  const ask = async (text, camera = true) =>
+    JSON.parse(
+      (
+        await handle(
+          post("adjust", {
+            text,
+            camera,
+            handsFree: true,
+            dialogue: [],
+            currentId: 0,
+            lang: "en-IN",
+            prior: { seconds: 300, quiet: false, standing: false, avoid: [] },
+          }),
+        )
+      ).body,
+    );
+  const request = "Give me some extra room in the frame please";
+  assert.equal((await ask(request)).zoom, "out");
+  assert.equal((await ask(request, false)).kind, "clarify");
+  assert.equal((await ask("Can I move closer to the camera?")).kind, "clarify");
+  assert.equal((await ask("Do not change the camera")).kind, "clarify");
+  assert.equal((await ask("Stop")).kind, "stop");
+  turn = { kind: "camera", zoom: "out", seconds: 100 };
+  assert.equal((await ask(request)).kind, "clarify");
+  turn = { kind: "camera", zoom: "move" };
+  assert.equal((await ask(request)).kind, "clarify");
+});

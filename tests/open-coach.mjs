@@ -79,10 +79,13 @@ try {
     replies.splice(
       0,
       4,
-      "Zoom in.",
-      "Zoom out.",
-      "Fit me in frame.",
-      "Reset zoom.",
+      "Can you come a little closer?",
+      "A bit more.",
+      "The other way.",
+      "You need to go back a little.",
+      "Adjust camera.",
+      "Restore the original view.",
+      "Can you make the camera shot tighter around me?",
       "Stop.",
     );
   }
@@ -143,6 +146,11 @@ try {
     }
     if (path === "/api/adjust") {
       assert.equal(data.spoken, true);
+      if (zoom) {
+        assert.equal(data.camera, true);
+        assert.match(data.text, /tighter/);
+        return r.fulfill({ json: { kind: "camera", zoom: "in" } });
+      }
       history.push(data.dialogue);
       if (retry)
         return r.fulfill({ status: 503, json: { error: "Temporary failure" } });
@@ -402,10 +410,9 @@ try {
       }
     }
     if (zoom) {
-      if (i < 4) {
+      if (i < replies.length - 1) {
         if (!mockStream) await expect.poll(() => n).toBe(i + 1);
-        if (workout && i === 2) await checkZoom(1);
-        else await checkZoom([1.25, 1, 1.7, 1][i]);
+        await checkZoom([1.25, 1.5, 1.25, 1, workout ? 1 : 1.7, 1, 1.25][i]);
       }
       continue;
     }
@@ -442,8 +449,9 @@ try {
   if (zoom) {
     assert.equal(history.length, 0);
     assert.equal(await p.evaluate(() => window.agentPlays), 0);
-    if (mockStream) assert.equal(await p.evaluate(() => window.transcripts), 5);
-    else assert.equal(n, 5);
+    if (mockStream)
+      assert.equal(await p.evaluate(() => window.transcripts), replies.length);
+    else assert.equal(n, replies.length);
   } else if (streaming) {
     console.log(
       "transcripts",

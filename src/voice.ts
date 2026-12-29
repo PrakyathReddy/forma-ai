@@ -71,7 +71,15 @@ export async function listen(
 
 export type Adjustment = {
   audio?: string;
-  kind: "adjust" | "rest" | "stop" | "clarify" | "answer" | "observation";
+  zoom?: import("./cameraZoom").ZoomAction;
+  kind:
+    | "camera"
+    | "adjust"
+    | "rest"
+    | "stop"
+    | "clarify"
+    | "answer"
+    | "observation";
   breakSeconds?: number;
   limits: Limits;
   timed: boolean;
@@ -86,6 +94,7 @@ export async function adjust(
   handsFree = false,
   dialogue?: [string, string][],
   spoken = false,
+  camera = false,
 ): Promise<Adjustment> {
   return (
     await send(
@@ -98,6 +107,7 @@ export async function adjust(
         handsFree,
         dialogue,
         ...(spoken ? { spoken } : {}),
+        ...(camera ? { camera } : {}),
       },
       signal,
     )
