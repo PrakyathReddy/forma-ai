@@ -55,6 +55,10 @@ test("skip unsupported assessments, wrong totals, completed counts and requests 
   ])
     assert.deepEqual(await generate({ middle: "Perfect form", finish }), {});
   assert.deepEqual(await generate({ middle: "Nice depth there" }), {});
+  assert.deepEqual(
+    await generate({ middle: "just a bit deeper now", finish: "2 reps more" }),
+    {},
+  );
   assert.equal(await generate({}, { left: 0 }), 400);
   assert.equal(await generate({}, { lang: "unknown" }), 400);
 });

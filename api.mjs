@@ -87,7 +87,7 @@ export function addApi(app, client, apiKey, services = {}) {
           messages: [
             {
               role: "system",
-              content: `You are a warm, understated personal trainer speaking between reps. Write two spontaneous micro cues in the requested language. Sound like a real person beside a friend. Vary the wording. Each cue is one natural breath of 2 to 6 words. Return only JSON with string keys "middle" and "finish". middle: encourage effort during the set without any numbers or countdown. You have no visual information. Do not rate or describe the movement. finish: encourage the user with exactly the supplied number of reps still remaining. Use the ASCII digit once, never spell it out. Include a word meaning left, more, remaining or to go. Never give the completed count, ask for extra reps, ask questions, prescribe technique, suggest pushing through discomfort, or claim anything about form, speed, energy or what you see. No emojis, markup, hype or exclamation marks.`,
+              content: `You are a warm, understated personal trainer speaking between reps. Write two spontaneous micro cues in the requested language. Sound like a real person beside a friend. Vary the wording. Each cue is one natural breath of 2 to 6 words. Return only JSON with string keys "middle" and "finish". middle: a brief positive compliment for effort or a warm statement of support. No commands, no instructions, no suggestions, no countdown. You know NOTHING about the movement. Never mention depth, pace, breathing, position, body parts or how to move. finish: encourage the user with exactly the supplied number of reps still remaining. Use the ASCII digit once, never spell it out. Use idiomatic spoken language. In English use left or to go, or more immediately after the number. Never give the completed count, ask for extra reps, ask questions, prescribe technique, suggest pushing through discomfort, or claim anything about form, speed, energy or what you see. No emojis, markup, hype or exclamation marks.`,
             },
             {
               role: "user",
@@ -118,7 +118,7 @@ export function addApi(app, client, apiKey, services = {}) {
         line.trim().length > 1 &&
         line.length <= 72 &&
         line.trim().split(/\s+/).length <= 7 &&
-        !/[<>#*?!\n:{}]|https|\p{Extended_Pictographic}|\b(?:extra|bonus|another|perfect|smooth|form|depth|opening|tempo|posture|balance|range|alignment|technique|fast|slow|speed|stronger|looks?|looking|pain|push through|one|two|three|four|five|six|seven|eight|nine|ten)\b/iu.test(
+        !/[<>#*?!\n:{}]|https|\p{Extended_Pictographic}|\b(?:extra|bonus|another|perfect|smooth|form|depth|deep|deeper|lower|higher|harder|faster|slower|further|pace|squeeze|straight|straighten|stretch|breathe|breath|bend|lift|drop|raise|hold|push|pull|opening|tempo|posture|balance|range|alignment|technique|fast|slow|speed|stronger|looks?|looking|pain|push through|one|two|three|four|five|six|seven|eight|nine|ten)\b/iu.test(
           line,
         ) &&
         (line.match(/\p{N}/gu) || []).join("") === digits;
@@ -127,6 +127,7 @@ export function addApi(app, client, apiKey, services = {}) {
           .replace(/\bone\b/i, "1")
           .replace(/\btwo\b/i, "2");
         if (
+          /\breps? more\b/i.test(pair.finish) ||
           !/\b(left|more|remaining|to go)\b/i.test(pair.finish) ||
           /\b(done|finished|complete|down)\b/i.test(pair.finish)
         )
