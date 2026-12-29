@@ -1,3 +1,4 @@
+import { repSweep } from "./repLoop";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MotionRep } from "./motion";
 import { calibratedTracker, type Alignment } from "./calibration";
@@ -43,6 +44,7 @@ export function Camera({
   cueStatus,
   voiceQuestions,
   resetKey,
+  onProgress,
   onRep,
   onAlignment,
   mode = "preview",
@@ -60,6 +62,7 @@ export function Camera({
   cueStatus?: CueStatus;
   voiceQuestions?: boolean;
   resetKey: string;
+  onProgress?: (value: number) => void;
   onRep: (
     sample?: MotionRep,
     metrics?: RepMetrics,
@@ -109,6 +112,7 @@ export function Camera({
         return frame;
       },
       meter: formMeter(id),
+      sweep: repSweep(id),
       finish: gestureReturn<{ sample?: MotionRep; metrics?: RepMetrics }>(),
       checkHeight: createHeightCheck(),
       plotted: -Infinity,
@@ -126,6 +130,7 @@ export function Camera({
     resetKey,
     cueCheck,
     track,
+    onProgress,
     onRep,
     onAlignment,
     mode,
@@ -136,6 +141,7 @@ export function Camera({
   const current = useRef(props);
   current.current = props;
   useEffect(() => {
+    current.current.onProgress?.(0);
     setPlot(undefined);
     calibratable(false);
   }, [track]);
@@ -171,8 +177,10 @@ export function Camera({
     }
     function report(next: Alignment | null) {
       if (next === null) {
+        current.current.onProgress?.(0);
         current.current.track.finish.clear();
         current.current.track.meter.reset();
+        current.current.track.sweep();
         current.current.track.placement.reset();
         calibratable(false);
         setPlot(undefined);
@@ -367,8 +375,10 @@ export function Camera({
             const command =
               !hand && counting && held?.action === "resume" ? undefined : held;
             if (command && (hand || !counting || command.latched)) {
-              if (hand) track.hand(undefined, undefined, t);
-              else {
+              if (hand) {
+                current.current.onProgress?.(0);
+                track.hand(undefined, undefined, t);
+              } else {
                 track.draw(
                   ctx,
                   [],
@@ -392,6 +402,13 @@ export function Camera({
                 gesture,
                 result.handedness[0]?.[0]?.categoryName,
                 t,
+              );
+              current.current.onProgress?.(
+                !counting || !visible || frame.step === "open"
+                  ? 0
+                  : frame.step === "close"
+                    ? 12
+                    : 58,
               );
               if (counting && frame.rep)
                 onRep(undefined, undefined, frame.durationMs);
@@ -462,6 +479,14 @@ export function Camera({
                   c.height,
                   status === "ok" ? scale.current : undefined,
                   scale.current === undefined || status === "ok",
+                );
+                current.current.onProgress?.(
+                  track.sweep(
+                    ready && !command && !result.projectionLost
+                      ? result.plot
+                      : undefined,
+                    t,
+                  ),
                 );
                 if (continuity?.checking && ready) {
                   if (

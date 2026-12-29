@@ -448,3 +448,10 @@ export function cueOutcome(cue: Trial, next: Trial) {
     return "inconclusive";
   return "unavailable";
 }
+
+// Keep a single-rep celebration conservative even before a repeated cue.
+export function clearMechanics(trial: Trial) {
+  if (!mechanicsKey(trial.id)) return true;
+  const evidence = validEvidence(trial);
+  return !!evidence && evidence.degrees < checks[evidence.key][2];
+}

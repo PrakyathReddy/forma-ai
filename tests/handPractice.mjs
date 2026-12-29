@@ -56,9 +56,14 @@ export async function checkHandPractice(browser, app, viewport) {
   async function squeeze(n) {
     await hold("Open_Palm");
     await hold("Closed_Fist");
+    await expect(page.locator(".rep-orbit")).toHaveAttribute("data-gap", "42");
     await expect(count).toHaveText(String(n - 1));
     await show("Open_Palm");
     await expect(count).toHaveText(String(n));
+    await expect(page.locator(".rep-orbit")).toHaveAttribute(
+      "data-result",
+      "hand",
+    );
   }
   async function answer(n) {
     await listening.waitFor();
@@ -142,7 +147,9 @@ export async function checkHandPractice(browser, app, viewport) {
       };
     });
     // Exercise short reply windows on browsers without AudioWorklet support.
-    await page.addInitScript(() => {window.AudioWorkletNode = undefined;});
+    await page.addInitScript(() => {
+      window.AudioWorkletNode = undefined;
+    });
     await page.goto(app);
     const invite = page.getByRole("button", { name: /Try the hand workout/ });
     await expect(invite).toBeInViewport({ ratio: 1 });

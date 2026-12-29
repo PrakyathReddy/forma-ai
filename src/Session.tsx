@@ -1,3 +1,6 @@
+import { cleanRep } from "./repLoop";
+import { handTestId } from "./domain";
+import { useRepOrbit } from "./RepOrbit";
 import { supportsConversation, useOpenCoach } from "./useOpenCoach";
 import { SetEditor } from "./SetEditor";
 import { captureForm } from "./movementHistory";
@@ -319,6 +322,7 @@ export function Session({
     return () => window.clearTimeout(timer);
   }, [autoCamera, setup, waiting]);
   useKeepAwake(autoCamera);
+  const orbit = useRepOrbit();
   const tick = useRepSound(controls && stage !== "done");
   useHandsFreeWait(
     !autoCamera
@@ -762,7 +766,12 @@ export function Session({
       const response = responseToCue(trial, spoken.current, followUp);
       const heard = response !== undefined;
       const resolved = response === "improved";
-      tick(!metrics ? "unclear" : resolved ? "changed" : "count");
+      const clean =
+        cleanRep(current) && followUp?.mechanics?.state !== "repeated";
+      orbit.finish(clean ? "clean" : "count");
+      tick(
+        !metrics ? "unclear" : resolved ? "changed" : clean ? "clean" : "count",
+      );
       setAttempts(reviewed);
       if (keepForm && next.training && metrics) {
         try {
@@ -771,7 +780,10 @@ export function Session({
           historyError(true);
         }
       }
-    } else if (source === "camera") tick();
+    } else if (source === "camera") {
+      orbit.finish(item.id === handTestId ? "hand" : "count");
+      tick(item.id === handTestId ? "clean" : "count");
+    }
     completions.current =
       sample && !next.rest
         ? [...completions.current.slice(-3), performance.now()]
@@ -863,6 +875,7 @@ export function Session({
     return (
       <div className="panel finish">
         <div className="badge">
+          {orbit.view(false)}
           <Check />
         </div>
         <h1>
@@ -1033,6 +1046,7 @@ export function Session({
               active={showCamera}
               counting={stage === "go"}
               resetKey={[index, work.banked, total - work.camera].join("-")}
+              onProgress={orbit.progress}
               onRep={(sample, metrics) => add("camera", sample, metrics)}
               onAlignment={onAlignment}
               mode={
@@ -1064,6 +1078,7 @@ export function Session({
           ) : (
             <MovementGuide key={item.id} id={item.id} compact />
           )}
+          {orbit.view(showCamera && stage === "go")}
           {showCamera && stage === "go" && (
             <div className="frame-count" aria-hidden="true">
               <b key={count}>{count}</b> / {item.reps}

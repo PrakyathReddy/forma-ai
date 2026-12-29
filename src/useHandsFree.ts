@@ -58,13 +58,14 @@ export function useRepSound(enabled: boolean) {
       void audio.resume().catch(() => {});
       return () => {
         context.current = undefined;
-        void audio.close().catch(() => {});
+        // Let the final short decay finish when the summary replaces the set.
+        setTimeout(() => void audio.close().catch(() => {}), 240);
       };
     } catch {
       // Optional feedback. Keep the counter usable without an audio device.
     }
   }, [enabled]);
-  return (kind: "count" | "changed" | "unclear" = "count") => {
+  return (kind: "clean" | "count" | "changed" | "unclear" = "count") => {
     const audio = context.current;
     if (audio?.state !== "running") return;
     // Same pitch on the double tick. A short, distinct signal avoids
@@ -76,10 +77,16 @@ export function useRepSound(enabled: boolean) {
       const t = audio.currentTime + delay;
       tick.frequency.value = kind === "unclear" ? 392 : 880;
       volume.gain.setValueAtTime(0, t);
-      volume.gain.linearRampToValueAtTime(0.08, t + 0.006);
-      volume.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+      const accent = kind === "clean" || kind === "changed";
+      volume.gain.linearRampToValueAtTime(accent ? 0.018 : 0.009, t + 0.009);
+      if (kind === "clean")
+        tick.frequency.exponentialRampToValueAtTime(660, t + 0.12);
+      volume.gain.exponentialRampToValueAtTime(
+        0.0001,
+        t + (accent ? 0.12 : 0.08),
+      );
       tick.start(t);
-      tick.stop(t + 0.1);
+      tick.stop(t + 0.13);
     }
   };
 }

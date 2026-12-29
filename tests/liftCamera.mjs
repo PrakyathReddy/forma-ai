@@ -348,6 +348,19 @@ async function checkCalibratedCurls(browser, app, drift) {
     assert.deepEqual(await storage(), initial);
 
     await click("Begin set");
+    await page.evaluate(() => {
+      window.results = [];
+      new MutationObserver(() => {
+        const kind = document.querySelector(".rep-orbit")?.dataset.result;
+        if (kind && kind !== window.lastKind) window.results.push(kind);
+        window.lastKind = kind;
+      }).observe(document.body, {
+        attributes: true,
+        attributeFilter: ["data-result"],
+        childList: true,
+        subtree: true,
+      });
+    });
     await advance(640);
     if (drift) {
       await checkDistanceChange(page);
@@ -389,10 +402,18 @@ async function checkCalibratedCurls(browser, app, drift) {
       );
       await advance(1120);
       assert.equal(await phase.textContent(), "Hold");
+      assert.equal(
+        await page.locator(".rep-orbit").getAttribute("data-gap"),
+        "50",
+      );
       assert.match(await trace.getAttribute("aria-label"), /52 degrees/);
       await advance(810);
       assert.equal(await phase.textContent(), "Lower");
       await advance(1680);
+      assert.deepEqual(
+        await page.evaluate(() => window.results),
+        Array(i).fill("clean"),
+      );
       if (i === 3) break;
       assert.equal(await tally(), String(i));
       const score = await page.locator(".live-form .form-score").innerText();

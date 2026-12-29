@@ -1,3 +1,4 @@
+import { useRepOrbit } from "./RepOrbit";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -77,6 +78,7 @@ export function HandPractice({
     observation: () => handAnswer(lang, times),
     handoff: (text, prepared) => ask("handContinue", times, text, prepared),
   });
+  const orbit = useRepOrbit();
   const tick = useRepSound(enabled);
   useKeepAwake(enabled);
   // A long spoken prompt can scroll the preview away on a short screen.
@@ -178,7 +180,8 @@ export function HandPractice({
     const next = record(work, "camera");
     const readings = durationMs ? [...times, durationMs] : times;
     setTimes(readings);
-    tick();
+    orbit.finish("hand");
+    tick("clean");
     setWork(next);
     if (finished(next)) {
       if (enabled && !open) ask("handAgain");
@@ -255,12 +258,14 @@ export function HandPractice({
       </div>
       <div className="layout">
         <div className="frame" ref={frame}>
+          {orbit.view(counting)}
           {active ? (
             <Camera
               id={handTestId}
               active
               counting={counting}
               resetKey={work.id}
+              onProgress={orbit.progress}
               onRep={(_sample, _metrics, ms) => count(ms)}
               onControl={control}
               onReady={() => {
