@@ -105,3 +105,33 @@ test("PCM reader keeps split samples intact, starts before EOF and fails on inco
     /Incomplete/,
   );
 });
+
+test("hosted streaming rejection flushes its status before the handler resolves", async (t) => {
+  const { Writable } = await import("node:stream");
+  let meta,
+    finished = false;
+  globalThis.awslambda = {
+    streamifyResponse: (fn) => fn,
+    HttpResponseStream: {
+      from: (out, info) => {
+        meta = info;
+        return out;
+      },
+    },
+  };
+  t.after(() => delete globalThis.awslambda);
+  const { handler } = await import("../hosting/stream.mjs?test-runtime");
+  const output = new Writable({
+    write(chunk, enc, cb) {
+      assert.equal(chunk.toString(), "Unavailable");
+      setImmediate(() => {
+        finished = true;
+        cb();
+      });
+    },
+  });
+  assert.equal(await handler({ ...event, body: "{}" }, output), undefined);
+  assert.equal(meta.statusCode, 400);
+  assert.equal(meta.headers["content-type"], "text/plain");
+  assert.ok(finished);
+});

@@ -38,9 +38,11 @@ export const handler = globalThis.awslambda?.streamifyResponse(
     const { statusCode, stream } = await openSpeech(event);
     const response = awslambda.HttpResponseStream.from(output, {
       statusCode,
-      headers: pcmHeaders,
+      headers: stream
+        ? pcmHeaders
+        : { "cache-control": "no-store", "content-type": "text/plain" },
     });
-    if (!stream) return response.end("Unavailable");
-    await pipeline(stream, response);
+    // Await the error body too. Returning a writable drops the status on Lambda.
+    await pipeline(stream ?? [Buffer.from("Unavailable")], response);
   },
 );
