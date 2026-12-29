@@ -179,3 +179,49 @@ test("standalone information requests stay streamed while personal measurements 
   ])
     assert.equal(liveQuestion(line), kind, line);
 });
+
+test("references need an agent explanation and never override workout context", () => {
+  for (const q of [
+    "Can you give me an example of that?",
+    "Explain that in simple terms",
+    "How does that work?",
+    "Why is that?",
+  ]) {
+    assert.equal(generalConversation(q), false, q);
+    assert.equal(generalConversation(q, true), true, q);
+  }
+  for (const q of [
+    "Help me understand my last rep",
+    "Give me an example of that and pause",
+    "Why is that not counted?",
+    "Help me understand your plan",
+    "In simple terms, what is my target?",
+    "I am curious about my progress",
+  ]) {
+    assert.equal(generalConversation(q, true), false, q);
+  }
+  for (const q of [
+    "In plain English, what does cadence mean?",
+    "I am curious about rowing",
+    "Help me understand how balance works",
+    "What is a hinge?",
+    "Thank you",
+  ])
+    assert.ok(generalConversation(q), q);
+  for (const q of [
+    "Give me a quick update on my rep tally",
+    "Where do I stand in this set?",
+    "Where does that put me in the current set?",
+  ])
+    assert.equal(liveQuestion(q), "completed", q);
+  assert.equal(
+    liveQuestion("Do we move on to something else after this one?"),
+    "next",
+  );
+  assert.equal(
+    liveQuestion(
+      "Do we move on to something else after this one or can I stop?",
+    ),
+    undefined,
+  );
+});

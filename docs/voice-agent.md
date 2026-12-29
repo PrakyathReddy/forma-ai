@@ -1,6 +1,6 @@
 # Interruptible live coaching
 
-See [the conversational latency tests](conversation-latency.md) for measurements on unfamiliar requests and mid-sentence pauses.
+See [the upstream timing experiments](upstream-latency.md) and [the earlier hosted tests](conversation-latency.md) for measurements on unfamiliar requests and mid-sentence pauses.
 
 Choose **Start hands-free** with voice on. After the camera is ready, the web app streams mono 16 kHz audio in 8 ms frames to Sarvam. Speak naturally to interrupt playback. The mic remains open while the set is active. Stop, mute, leave the set or switch tabs to close the stream. The service may retain audio and transcripts. The camera stop gesture and on-screen controls remain available.
 

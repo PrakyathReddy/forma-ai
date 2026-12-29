@@ -131,7 +131,9 @@ export function useOpenCoach(options: Options) {
     const recent: [string, string][] = [];
     let lastAnswer: string | undefined;
     let lastTopic: Lookup | undefined;
+    let hasAgentContext = false;
     function remember(text: string, line: string) {
+      hasAgentContext = false;
       lastAnswer = line;
       lastTopic = undefined;
       recent.push([text, line]);
@@ -299,7 +301,8 @@ export function useOpenCoach(options: Options) {
         closed ||
         document.hidden ||
         needsMoreSpeech(text) ||
-        (currentVoice() === "Shubh" && generalConversation(text)) ||
+        (currentVoice() === "Shubh" &&
+          generalConversation(text, hasAgentContext)) ||
         voiceCommand(text) ||
         respondsToOffer(text) ||
         liveQuestion(text) ||
@@ -379,6 +382,7 @@ export function useOpenCoach(options: Options) {
     let onset = 0;
     async function answer(frames: ArrayBuffer[] | null, transcript?: string) {
       if (closed) return;
+      hasAgentContext = false;
       if (!frames) {
         await clarify((request = new AbortController()));
         return;
@@ -565,7 +569,7 @@ export function useOpenCoach(options: Options) {
         // Keep obvious general knowledge turns on the low-latency audio
         // stream. Contextual turns and unfamiliar requests get the full
         // interpreter so a paraphrase cannot bypass workout controls.
-        !generalConversation(text) ||
+        !generalConversation(text, hasAgentContext) ||
         zoomIntent(text) ||
         conflictingZoom(text) ||
         cameraCandidate(text) ||
@@ -579,9 +583,11 @@ export function useOpenCoach(options: Options) {
           text,
         )
       ) {
+        hasAgentContext = false;
         void answer([], text);
         return false;
       }
+      hasAgentContext = false;
       discardPreview();
       lastZoom = undefined;
       return true;
@@ -689,9 +695,13 @@ export function useOpenCoach(options: Options) {
         (text, line) => {
           lastReply = Date.now();
           remember(text, line);
+          hasAgentContext = true;
         },
         previewText,
-        () => anticipate(),
+        () => {
+          hasAgentContext = false;
+          anticipate();
+        },
         () => {
           discardPreview();
           request?.abort();

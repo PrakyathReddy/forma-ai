@@ -54,6 +54,18 @@ export function liveQuestion(text: string): Lookup | undefined {
     )
   )
     return "next";
+  if (
+    /^(?:where (?:does that put me|am i|do i stand) (?:in|on|with) (?:the current|this|my current) set|(?:(?:can|could) i (?:get|have) |give me )?(?:a (?:quick )?update on )?(?:my |the )?(?:current )?rep (?:tally|count)(?: for this set)?)$/.test(
+      q,
+    )
+  )
+    return "completed";
+  if (
+    /^(?:do|will) (?:we|i) (?:move on to|do|have) (?:anything|something) else after (?:this|this one|this set|these)$/.test(
+      q,
+    )
+  )
+    return "next";
   const count = q.replace(
     /^(?:(?:where )?am i (?:at )?(?:with|in) (?:these reps|this set)|whats my count|how far along am i) /,
     "",
@@ -194,9 +206,9 @@ export function liveAnswer(
 
 // The live agent already has audio in flight for standalone knowledge
 // questions. Never let it answer for the camera, the plan, or the counter.
-export function generalConversation(text: string) {
+export function generalConversation(text: string, hasAgentContext = false) {
   if (!/^[\x00-\x7F’]*$/.test(text)) return false;
-  const t = text
+  const normalized = text
     .toLowerCase()
     .replace(/[’']/g, "")
     .replace(/[^a-z0-9]+/g, " ")
@@ -204,6 +216,30 @@ export function generalConversation(text: string) {
     .replace(
       /^(?:(?:hey |okay )?(?:coach|forma) |please |(?:can|would|could) you )+/,
       "",
+    );
+  // A reference to the last answer is only safe on the same connection
+  // immediately after a streamed explanation, never after a local action.
+  if (
+    hasAgentContext &&
+    /^(?:give me (?:an|another|a simple) example(?: of (?:that|it))?|(?:explain|say) that (?:more simply|in plain english|in simple terms)|why is that|how does that work|tell me more about that)$/.test(
+      normalized,
+    )
+  )
+    return true;
+  const t = normalized
+    .replace(
+      /^(?:in (?:simple terms|plain english)|out of curiosity|i was wondering|im curious|i am curious) /,
+      "",
+    )
+    .replace(
+      /^(?:help me understand|id like to understand|i want to understand|how would you explain|give me an overview of|about) /,
+      "explain ",
+    )
+    .replace(/^is it true that /, "is ")
+
+    .replace(
+      /^(why|when|how) is it (useful|important|helpful|better|beneficial) to /,
+      "$1 is $2 to ",
     )
     .replace(
       /^(?:explain|describe|tell|teach|walk) (?:me |us )?(?:about |through )?/,
@@ -211,10 +247,10 @@ export function generalConversation(text: string) {
     )
     // A general technique tutorial is independent of the last measured rep.
     .replace(
-      /^how (?:do|can|should) i (?=(?:warm up|cool down|learn|practice|perform|train for|prepare for|breathe during|build|do a|do an)\b)/,
+      /^how (?:do|can|should) i (?=(?:tell a|tell an|distinguish|warm up|cool down|learn|practice|perform|train for|prepare for|breathe during|build|do a|do an)\b)/,
       "how to ",
     );
-  if (/^(?:who|how) are you$/.test(t)) return true;
+  if (/^(?:(?:who|how) are you|thank you)$/.test(t)) return true;
   if (/^(?:are|can|do|did|would|could) you /.test(t)) return false;
   if (
     /^(?:what|how) about |^(?:who|what) (?:did|do|should|would|will) you /.test(
@@ -223,7 +259,7 @@ export function generalConversation(text: string) {
   )
     return false;
   if (
-    /\b(?:i|im|ive|me|my|mine|we|our|your|this|that|these|those|it|left|remaining|next|current|count|last|again|more|less|reps?|set|camera|replay|rest|switch|replace|move on|instead|done|today|skip|change|avoid|plan|pause|stop|resume|mute|adjust|swap|easier|harder|break|feedback|progress|record|show|minutes?|seconds?)\b/.test(
+    /\b(?:you|us|ours|mine|id|im|ive|i|me|my|we|our|your|this|that|these|those|it|left|remaining|next|current|count|last|again|more|less|reps?|set|camera|replay|rest|switch|replace|move on|instead|done|today|skip|change|avoid|plan|pause|stop|resume|mute|adjust|swap|easier|harder|break|feedback|progress|record|show|minutes?|seconds?)\b/.test(
       t,
     )
   )

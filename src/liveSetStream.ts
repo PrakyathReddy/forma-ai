@@ -18,6 +18,12 @@ export function needsMoreSpeech(text: string) {
   )
     return true;
   if (
+    /\b(?:i was wondering|i(?: am|['’]?m) curious|help me understand|give me an example of|the purpose of|is it true that|how would you describe|how can i distinguish|in simple terms|out of curiosity)$/.test(
+      tail,
+    )
+  )
+    return true;
+  if (
     /\b(?:difference|differences|comparison) between\b(?!.*\b(?:and|versus|vs)\b)/.test(
       tail,
     )
@@ -51,6 +57,7 @@ export function liveSetStream(
     received = false;
   let previous = "",
     draft = "",
+    rejected = false,
     quietPackets = 0;
   let question = "",
     reply = "",
@@ -77,6 +84,7 @@ export function liveSetStream(
     queued = [];
     silence();
     frames = undefined;
+    rejected = false;
     claimed = received = started = false;
     draft = question = reply = "";
     quietPackets = 0;
@@ -143,6 +151,14 @@ export function liveSetStream(
   }
   // Streaming recognizers can revise a phrase as more words arrive. Wait
   // for local quiet and strip only a complete previous question on barge-in.
+  function retryConfirmedQuestion() {
+    if (!question || !rejected) return;
+    const text = question;
+    clearTimeout(deadline);
+    question = reply = "";
+    queued = [];
+    fallback(frames ?? [], text);
+  }
   function commit() {
     if (
       !claimed ||
@@ -161,6 +177,7 @@ export function liveSetStream(
       return;
     }
     question = text;
+    if (rejected) return retryConfirmedQuestion();
     deadline = window.setTimeout(recoverTurn, 2500);
     const early = queued;
     queued = [];
@@ -196,12 +213,7 @@ export function liveSetStream(
     }
     if (!started && onset === channel.length) return;
     const offset = started ? 0 : Math.max(0, onset / rate - 0.008);
-    if (!started) {
-      started = true;
-      clearTimeout(deadline);
-      remember(question, reply);
-      status(reply);
-    }
+
     const source = audio.createBufferSource();
     source.buffer = buffer;
     source.connect(audio.destination);
@@ -210,9 +222,21 @@ export function liveSetStream(
       source.disconnect();
       if (!playing.size && !ended) status("Listening");
     };
-    playing.add(source);
     next = Math.max(next, audio.currentTime + 0.004);
-    source.start(next, offset);
+    // A rejected start must never leave an unstarted node in silence().
+    try {
+      source.start(next, offset);
+    } catch (error) {
+      source.disconnect();
+      throw error;
+    }
+    playing.add(source);
+    if (!started) {
+      started = true;
+      clearTimeout(deadline);
+      remember(question, reply);
+      status(reply);
+    }
     next += buffer.duration - offset;
   }
   function message(e: MessageEvent) {
@@ -265,17 +289,24 @@ export function liveSetStream(
             queued = [];
             reply = question = "";
             received = false;
+            rejected = false;
             draft = text;
             if (quietPackets < 10) anticipate?.(text);
           }
           commit();
-        } else if (m.role === "bot" && draft && !started) {
+        } else if (m.role === "bot" && draft && !started && !rejected) {
+          // Never let an early bot transcript bypass the user's quiet window.
+          // Route unsupported guarantees back through the contextual coach.
           if (
-            /\b(?:set is paused|workout is paused|say resume|how much time)\b/i.test(
+            /\b(?:set is paused|workout is paused|say resume|how much time|prevents injuries|guarantees? (?:safety|results)|completely safe|no risk of injury)\b/i.test(
               text,
             )
-          )
-            return recoverTurn();
+          ) {
+            rejected = true;
+            reply = "";
+            queued = [];
+            return retryConfirmedQuestion();
+          }
           reply = text;
         }
       }

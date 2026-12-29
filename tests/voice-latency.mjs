@@ -30,7 +30,10 @@ const prompts = [
 ];
 const second = process.argv.includes("--second");
 const fresh = process.argv.includes("--fresh");
-const novel = process.argv.includes("--novel") || second || fresh;
+const unseen = process.argv.includes("--unseen");
+const holdout = process.argv.includes("--holdout");
+const novel =
+  holdout || unseen || process.argv.includes("--novel") || second || fresh;
 if (novel)
   prompts.splice(
     0,
@@ -82,10 +85,50 @@ if (fresh)
     "What are the benefits of",
     "a slow walk after dinner?",
   );
+if (unseen)
+  prompts.splice(
+    0,
+    prompts.length,
+    "Help me understand how a deadlift differs from a squat.",
+    "Could you give me an example of that?",
+    "I am curious about the purpose of a rowing machine.",
+    "Why is it useful to practice balance?",
+    "How can I distinguish a hinge from a squat?",
+    "What is the role of the calves in running?",
+    "Is it true that walking uphill takes more effort?",
+    "In simple terms, what does cadence mean?",
+    "I was wondering about",
+    "the difference between a sprint and a jog?",
+    "How would you explain",
+    "the purpose of a cool down?",
+  );
+if (holdout)
+  prompts.splice(
+    0,
+    prompts.length,
+    "What makes a chin up different from a pull up?",
+    "Can you explain that in simple terms?",
+    "How would you describe a goblet squat to a beginner?",
+    "Why do sprinters use starting blocks?",
+    "What does a spotter do in a gym?",
+    "Can cycling help build stamina?",
+    "Which muscles are involved in a calf raise?",
+    "What is the point of keeping a training diary?",
+    "What is the difference between",
+    "a static stretch and a dynamic stretch?",
+    "Could you tell me about",
+    "the role of the arms in a sprint?",
+  );
 const counts = process.argv.includes("--counts");
 assert.ok(
-  [fresh, second, counts, process.argv.includes("--novel")].filter(Boolean)
-    .length <= 1,
+  [
+    holdout,
+    unseen,
+    fresh,
+    second,
+    counts,
+    process.argv.includes("--novel"),
+  ].filter(Boolean).length <= 1,
 );
 if (counts)
   prompts.splice(

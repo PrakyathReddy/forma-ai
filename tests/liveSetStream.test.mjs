@@ -4,7 +4,7 @@ import { segmentSpeech } from "../src/openMic.ts";
 import { liveSetStream } from "../src/liveSetStream.ts";
 import { handTestId, handTestName } from "../src/domain.ts";
 
-async function fixture(t, anticipate, cancel) {
+async function fixture(t, anticipate, cancel, rejectStart = false) {
   let socket;
   const ac = new AbortController(),
     sent = [],
@@ -55,9 +55,11 @@ async function fixture(t, anticipate, cancel) {
         connect() {},
         disconnect() {},
         stop() {
+          assert.ok(this.when, "only stop sources that started");
           this.stopped = true;
         },
         start(when) {
+          if (rejectStart) throw Error("Playback unavailable");
           this.when = when;
           played.push(this);
         },
@@ -289,6 +291,14 @@ test("microphone and player keep a single turn across thinking pauses and transc
     "What is the difference between running",
     "How does this compare to",
     "I was wondering whether",
+    "I was wondering",
+    "I'm curious",
+    "Help me understand",
+    "Is it true that",
+    "In simple terms",
+    "How would you describe",
+    "How can I distinguish",
+    "Out of curiosity",
     "Where does that",
     "Why would you",
     "What are the benefits of",
@@ -332,7 +342,7 @@ test("microphone and player keep a single turn across thinking pauses and transc
       }
     }
   }
-  assert.equal(clips, 252);
+  assert.equal(clips, 364);
 });
 
 test("resumed speech cancels a pending contextual reply during the silence gate", async (t) => {
@@ -347,4 +357,42 @@ test("resumed speech cancels a pending contextual reply during the silence gate"
   f.line("user", "Stop.");
   assert.deepEqual(f.handled, ["How many left?", "Stop."]);
   assert.equal(f.played.length, 0);
+});
+
+test("a failed start does not commit an unheard response or stop an unstarted source", async (t) => {
+  const f = await fixture(t, undefined, undefined, true);
+  f.stream.begin();
+  f.line("user", "What does cadence mean?");
+  f.quiet();
+  const clip = [new ArrayBuffer(1280)];
+  f.stream.finish(clip);
+  f.line("bot", "Steps per minute.");
+  f.chunk();
+  assert.deepEqual(f.history, []);
+  assert.deepEqual(f.retries, [[clip, "What does cadence mean?"]]);
+});
+
+test("unsupported claims wait for quiet, retry once with text, and yield to a revision", async (t) => {
+  const f = await fixture(t);
+  f.stream.begin();
+  const q = "Why practice balance?";
+  f.line("user", q);
+  f.line("bot", "It prevents injuries.");
+  f.chunk();
+  assert.deepEqual(f.retries, []);
+  f.quiet();
+  f.line("bot", "Completely safe.");
+  f.chunk();
+  f.stream.finish([new ArrayBuffer(1280)]);
+  assert.deepEqual(f.retries, [[[], q]]);
+  assert.equal(f.played.length, 0);
+  f.stream.begin();
+  f.line("user", "Can you tell me about");
+  f.line("bot", "Your workout is paused.");
+  f.quiet();
+  f.line("user", "Can you tell me about skipping?");
+  f.line("bot", "It is a jumping exercise.");
+  f.chunk();
+  assert.equal(f.retries.length, 1);
+  assert.equal(f.played.length, 1);
 });
