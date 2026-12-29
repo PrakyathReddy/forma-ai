@@ -83,6 +83,23 @@ export function useOpenCoach(options: Options) {
   const speakingAllowed = useRef<(() => boolean) | undefined>(undefined);
   const lastCamera = useRef(work.camera);
   const move = exercise(work).id;
+  // Start downloading only the selected public welcome while the camera
+  // warms up. Never request media or synthesize speech from this effect.
+  const voice = currentVoice();
+  const welcomeClip = useRef<Promise<Blob | undefined> | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (move !== handTestId) return;
+    const job = new AbortController();
+    welcomeClip.current = prepareClip(
+      handWelcome[lang],
+      lang,
+      AbortSignal.any([job.signal, AbortSignal.timeout(4000)]),
+    ).catch(() => undefined);
+    return () => {
+      job.abort();
+      welcomeClip.current = undefined;
+    };
+  }, [move, lang, voice]);
   const left = exercise(work).reps - work.count;
   useLayoutEffect(() => {
     const counted = work.camera === lastCamera.current + 1;
@@ -861,13 +878,7 @@ export function useOpenCoach(options: Options) {
         lastAnswer = line;
         lastReply = Date.now();
         const welcome =
-          move === handTestId
-            ? await prepareClip(
-                line,
-                lang,
-                AbortSignal.any([intro.signal, AbortSignal.timeout(700)]),
-              ).catch(() => undefined)
-            : undefined;
+          move === handTestId ? await welcomeClip.current : undefined;
         if (closed || intro.signal.aborted || latest.current.work.count) return;
         await speakAndWait(line, lang, intro.signal, 1600, welcome);
       } catch {
