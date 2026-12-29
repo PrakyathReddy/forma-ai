@@ -1,0 +1,61 @@
+suite,index,gap_ms,user_text_ms,bot_text_ms,agent_packet_ms,agent_signal_ms,request_ms,headers_ms,stream_start_ms,html_start_ms,source
+previous,0,0,67,268,422,695,,,745,,agent
+previous,1,0,475,614,776,1118,,,1176,,agent
+previous,2,0,165,468,489,993,,,1043,,agent
+previous,3,0,-44,359,459,831,,,,1492,clip
+previous,4,0,218,1743,1844,2347,,,2401,,agent
+previous,5,0,267,774,874,1277,,,1331,,agent
+previous,6,0,228,328,429,833,,,,1482,clip
+previous,7,0,254,354,508,756,,,801,,agent
+previous,8,450,341,720,744,1149,,,1204,,agent
+previous,10,750,254,455,606,858,,,912,,agent
+early A,0,0,124,240,325,764,433,,817,,unknown
+early A,1,0,322,942,1046,,943,1134,1201,,unknown
+early A,2,0,204,989,1090,,989,1232,1289,,unknown
+early A,3,0,-45,360,461,1014,,,,1450,clip
+early A,4,0,182,410,565,,418,634,687,,unknown
+early A,5,0,313,514,647,,514,704,760,,unknown
+early A,6,0,302,378,478,828,,,,1202,clip
+early A,7,0,164,367,488,,412,679,736,,unknown
+early A,8,450,354,459,560,,459,695,750,,unknown
+early A,10,750,331,451,627,,451,643,698,,unknown
+early B,0,0,152,662,684,,663,847,908,,unknown
+early B,1,0,367,467,569,972,,,1267,,unknown
+early B,2,0,357,1060,1185,1566,,,,1571,clip
+early B,3,0,61,564,730,,564,795,854,,unknown
+early B,4,0,317,567,667,,567,850,904,,unknown
+early B,5,0,392,493,595,,493,850,907,,unknown
+early B,6,0,420,522,623,,522,828,889,,unknown
+early B,7,0,321,625,727,,625,820,878,,unknown
+early B,8,450,317,420,522,,422,644,711,,unknown
+early B,10,750,41,282,383,,419,607,666,,unknown
+local A,0,0,33,236,359,,239,611,672,,dedicated
+local A,1,0,401,794,809,,794,978,1039,,dedicated
+local A,2,0,283,484,614,,484,645,701,,dedicated
+local A,3,0,288,376,476,812,,,,1462,clip
+local A,4,0,162,866,968,,866,1062,1118,,dedicated
+local A,5,0,432,725,740,,725,899,956,,dedicated
+local A,6,0,193,215,316,720,,,,1312,clip
+local A,7,0,287,465,566,,465,631,688,,dedicated
+local A,8,450,274,628,649,1155,,,,1522,clip
+local A,10,750,305,505,673,,505,706,761,,dedicated
+local B,0,0,176,478,578,,478,707,763,,dedicated
+local B,1,0,381,783,883,,783,966,1033,,dedicated
+local B,2,0,318,422,523,824,,,,1422,clip
+local B,3,0,519,568,668,,568,755,812,,dedicated
+local B,4,0,315,415,515,,416,669,730,,dedicated
+local B,5,0,402,503,603,,503,726,782,,dedicated
+local B,6,0,335,435,537,,435,682,736,,dedicated
+local B,7,0,295,822,865,,822,984,1042,,dedicated
+local B,8,450,413,580,681,,580,761,813,,dedicated
+local B,10,750,155,392,495,,392,576,632,,dedicated
+hosted A,0,0,113,261,362,665,267,,719,,agent
+hosted A,1,0,321,1111,1212,1613,1112,,1681,,agent
+hosted A,2,0,208,438,538,941,,,994,,agent
+hosted A,3,0,182,792,893,1198,,,,,none
+hosted A,4,0,143,244,344,848,,,902,,agent
+hosted A,5,0,322,756,856,1371,,,1427,,agent
+hosted A,6,0,190,361,392,796,,,,,none
+hosted A,7,0,140,544,645,947,,,1001,,agent
+hosted A,8,450,427,666,766,1069,,,1122,,agent
+hosted A,10,750,290,492,592,995,492,,1048,,agent
