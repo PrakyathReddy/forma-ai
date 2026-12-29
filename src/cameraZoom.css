@@ -1,0 +1,66 @@
+.camera-image {
+  --ratio: 1;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  container-type: size;
+  pointer-events: none;
+}
+/* Pan in the contained image, independent of black bars. Mirror once. */
+.camera .camera-image :is(video, canvas) {
+  transform: translate(
+      calc(var(--pan-x) * min(100cqw, 100cqh * var(--ratio))),
+      calc(var(--pan-y) * min(100cqh, 100cqw / var(--ratio)))
+    )
+    scale(calc(-1 * var(--magnify)), var(--magnify));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .camera .camera-image :is(video, canvas) {
+    transition: transform 0.18s ease-out;
+  }
+}
+.camera-zoom {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  background: #101310ec;
+  color: white;
+  border-radius: 22px;
+  border: 1px solid #ffffff36;
+}
+.camera-zoom button {
+  border: 0;
+  background: none;
+  min-width: 42px;
+  min-height: 42px;
+  color: inherit;
+  font-size: 14px;
+  font-weight: 750;
+  padding: 0 9px;
+  border-radius: 22px;
+}
+.camera-zoom button:hover,
+.camera-zoom button:focus-visible {
+  background: var(--tint);
+  color: var(--accent);
+}
+.camera-zoom output {
+  position: absolute;
+  bottom: 48px;
+  right: 0;
+  width: max-content;
+  max-width: 230px;
+  background: #101310ed;
+  border-radius: 12px;
+  padding: 8px;
+  font-size: 13px;
+}
+.camera:has(.camera-zoom) > span {
+  max-width: calc(100% - 145px);
+}
+.frame:has(> .height-scale[data-guides]) .camera-zoom {
+  display: none;
+}

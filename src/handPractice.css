@@ -207,9 +207,7 @@
     min-height: 0;
     height: min(36svh, 68vw);
   }
-  .hand-test.checking .frame {
-    height: min(19svh, 36vw);
-  }
+
   .hand-test .hand-details .player {
     gap: 11px;
     padding: 18px;

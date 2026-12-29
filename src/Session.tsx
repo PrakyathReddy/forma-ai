@@ -31,6 +31,7 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
+import type { ZoomHandle } from "./useCameraZoom";
 import { Camera } from "./Camera";
 import type { Alignment } from "./calibration";
 import { framingSpeech } from "./framingCopy";
@@ -273,12 +274,14 @@ export function Session({
   const controls = handsFree && canReply && cam;
   const openCoach = supportsConversation();
   const listening = openCoach && controls && stage === "go";
+  const zoomHandle: ZoomHandle = useRef(null);
   const {
     conversation,
     activity: voiceActivity,
     observeMotion,
     canPrompt,
   } = useOpenCoach({
+    zoomHandle,
     active: listening,
     slower: signal === "pace",
     suppressCheck: !!signal && signal !== "pace",
@@ -1102,6 +1105,7 @@ export function Session({
         <div className="frame" ref={frame}>
           {showCamera ? (
             <Camera
+              zoomHandle={zoomHandle}
               id={item.id}
               lang={lang}
               trial={trial === visibleTrial.current ? trial : undefined}

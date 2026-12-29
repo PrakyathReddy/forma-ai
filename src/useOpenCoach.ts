@@ -1,3 +1,5 @@
+import { zoomRequest } from "./cameraZoom";
+import type { ZoomHandle } from "./useCameraZoom";
 import { maxFrameGapMs } from "./tracker";
 import { movementCheck } from "./movementCheck";
 import { prompts } from "./voicePrompts";
@@ -38,6 +40,7 @@ export function supportsConversation() {
 }
 
 type Options = {
+  zoomHandle: ZoomHandle;
   active: boolean;
   encourage?: boolean;
   slower?: boolean;
@@ -217,6 +220,7 @@ export function useOpenCoach(options: Options) {
         !/[?？]$|^(?:what|why|where|when|who|how|can you|could you)\b/iu.test(
           text,
         ) ||
+        zoomRequest(text) ||
         respondsToOffer(text) ||
         voiceCommand(text) ||
         trainerQuestion(text, lang) ||
@@ -302,6 +306,12 @@ export function useOpenCoach(options: Options) {
           return;
         }
         if (ac.signal.aborted) return;
+        const zoom = zoomRequest(text);
+        if (zoom) {
+          latest.current.zoomHandle.current?.(zoom);
+          set("Listening");
+          return;
+        }
         if (
           offered &&
           yes &&
@@ -406,6 +416,7 @@ export function useOpenCoach(options: Options) {
         // The live agent streams Shubh only. Keep streaming recognition,
         // but synthesize other voices via the same contextual answer path.
         currentVoice() !== "Shubh" ||
+        zoomRequest(text) ||
         respondsToOffer(text) ||
         voiceCommand(text) ||
         trainerQuestion(text, lang) ||

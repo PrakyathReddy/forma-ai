@@ -1,3 +1,5 @@
+import { useCameraZoom, type ZoomHandle } from "./useCameraZoom";
+import { subjectBounds } from "./cameraZoom";
 import { repSweep } from "./repLoop";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MotionRep } from "./motion";
@@ -34,6 +36,7 @@ import type { GestureRecognizer as HandDetector } from "@mediapipe/tasks-vision"
 import { CameraOff, ScanLine, CircleCheck } from "lucide-react";
 type Detector = import("@mediapipe/tasks-vision").PoseLandmarker | HandDetector;
 export function Camera({
+  zoomHandle,
   id,
   lang = "en-IN",
   trial,
@@ -53,6 +56,7 @@ export function Camera({
   onReady,
   onFailure,
 }: {
+  zoomHandle?: ZoomHandle;
   id: number;
   lang?: Lang;
   trial?: Trial;
@@ -79,6 +83,7 @@ export function Camera({
   const video = useRef<HTMLVideoElement>(null),
     canvas = useRef<HTMLCanvasElement>(null);
   const hand = id === handTestId;
+  const zoom = useCameraZoom(id, hand, zoomHandle);
   const detailed = !hand && measuresForm(id);
   const lines = useRef<[number, number] | null>(null);
   const scale = useRef<number | undefined>(undefined);
@@ -228,7 +233,12 @@ export function Camera({
     async function run() {
       try {
         stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "user", width: { ideal: 960 } },
+          video: {
+            facingMode: "user",
+            width: { ideal: 960 },
+            resizeMode: { ideal: "none" },
+            faceFraming: { ideal: false },
+          } as MediaTrackConstraints,
           audio: false,
         });
         if (done) return release();
@@ -317,6 +327,10 @@ export function Camera({
               setResolution(v.videoWidth + "x" + v.videoHeight);
               track.meter.reset();
               track.finish.clear();
+              c.parentElement!.style.setProperty(
+                "--ratio",
+                String(v.videoWidth / v.videoHeight),
+              );
               c.width = v.videoWidth;
               c.height = v.videoHeight;
             } else ctx.clearRect(0, 0, c.width, c.height);
@@ -362,6 +376,10 @@ export function Camera({
                 x: k.x * c.width,
                 y: k.y * c.height,
               })) || [];
+            zoom.recent.current = {
+              at: performance.now(),
+              subject: subjectBounds(pts, c.width, c.height, hand),
+            };
             const { resetKey, cueCheck } = current.current;
             if (continuity) {
               if (
@@ -664,8 +682,11 @@ export function Camera({
   return (
     <>
       <div className="camera" data-alignment={alignment ?? undefined}>
-        <video muted playsInline ref={video} />
-        <canvas ref={canvas} />
+        <div className="camera-image" style={zoom.style}>
+          <video muted playsInline ref={video} />
+          <canvas ref={canvas} />
+        </div>
+        {!bad && zoom.controls}
         <span aria-hidden="true">
           {bad && <CameraOff size={16} />}
           {alignment &&
@@ -695,6 +716,7 @@ export function Camera({
             scale.current = cm;
           }}
           onLines={(value) => {
+            if (value) zoomHandle?.current?.("reset");
             lines.current = value;
             reference.current = [];
             calibratable(false);

@@ -19,6 +19,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { supportsConversation, useOpenCoach } from "./useOpenCoach";
+import type { ZoomHandle } from "./useCameraZoom";
 import { Camera } from "./Camera";
 import { GestureHelp, HandsFree } from "./HandsFree";
 import { handTestReps, handTestId, type Lang } from "./domain";
@@ -74,12 +75,14 @@ export function HandPractice({
   const counting =
     active && !check && !work.rest && (mode === "go" || mode === "camera");
   const listening = enabled && open && counting;
+  const zoomHandle: ZoomHandle = useRef(null);
   const {
     conversation,
     activity: voiceActivity,
     observeMotion,
     canPrompt,
   } = useOpenCoach({
+    zoomHandle,
     active: listening,
     slower: handSlowing(times),
     work,
@@ -344,6 +347,7 @@ export function HandPractice({
           {orbit.view(counting)}
           {active ? (
             <Camera
+              zoomHandle={zoomHandle}
               id={handTestId}
               active
               counting={counting}

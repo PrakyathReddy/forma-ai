@@ -6,7 +6,7 @@
 }
 .session .frame:has(> .height-scale) > .camera {
   position: relative;
-  height: min(62svh, 560px);
+  height: clamp(248px, 52svh, 560px);
 }
 .session .frame:has(> .height-scale[data-guides]) > .camera {
   height: clamp(175px, 100svh - 330px, 520px);
@@ -89,7 +89,7 @@
 }
 @media (max-width: 850px) {
   .session .frame:has(> .height-scale) > .camera {
-    height: min(42svh, 78vw);
+    height: min(38svh, 76vw);
   }
   .height-scale {
     padding-inline: 12px;

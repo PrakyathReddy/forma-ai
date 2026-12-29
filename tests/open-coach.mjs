@@ -73,9 +73,22 @@ try {
       "Stop.",
     );
   }
+  const zoom = process.argv.includes("--zoom");
+  if (zoom) {
+    assert.ok(!live && !alternate && !streaming);
+    replies.splice(
+      0,
+      4,
+      "Zoom in.",
+      "Zoom out.",
+      "Fit me in frame.",
+      "Reset zoom.",
+      "Stop.",
+    );
+  }
   let socket;
   const mockStream =
-    alternate && !live && process.argv.includes("--mock-stream");
+    (alternate || zoom) && !live && process.argv.includes("--mock-stream");
   if (mockStream)
     await p.routeWebSocket("wss://apps.sarvam.ai/**", (ws) => {
       socket = ws;
@@ -143,7 +156,8 @@ try {
           });
     }
     if (path === "/api/speak") {
-      if (n || streaming || (mockStream && history.length)) spoken.push(data.text);
+      if (n || streaming || (mockStream && history.length))
+        spoken.push(data.text);
       else if (!workout && !live) assert.match(data.text, /Let’s get started/);
       if (live) return r.continue();
       const b = Buffer.alloc(44 + 16000 * 2 * 6);
@@ -304,7 +318,44 @@ try {
     await expect(p.locator(".tally b")).toHaveText("1");
     await p.waitForTimeout(350);
   }
-  for (let i = 0; i < 4; i++) {
+  const zoomBtn = p.getByRole("button", { name: "Camera zoom", exact: true });
+  async function checkZoom(scale) {
+    await expect(zoomBtn).toHaveText(scale + "×");
+    await p.waitForTimeout(310);
+    const [video, overlay] = await p
+      .locator(".camera video,.camera canvas")
+      .evaluateAll((nodes) =>
+        nodes.map((el) => {
+          const m = new DOMMatrix(getComputedStyle(el).transform);
+          return [m.a, m.d, m.e, m.f, el.clientWidth, el.clientHeight];
+        }),
+      );
+    assert.deepEqual(video, overlay);
+    assert.ok(
+      Math.abs(video[0] + scale) < 0.01 && Math.abs(video[1] - scale) < 0.01,
+      JSON.stringify(video),
+    );
+  }
+  if (zoom) {
+    await checkZoom(1);
+    const h = (await p.locator(".camera").boundingBox()).height;
+    await p
+      .locator("main.session")
+      .evaluate((el) => el.classList.add("checking"));
+    assert.equal((await p.locator(".camera").boundingBox()).height, h);
+    await p
+      .locator("main.session")
+      .evaluate((el) => el.classList.remove("checking"));
+    for (const [label, scale] of [
+      ["Zoom in", 1.25],
+      ["Reset zoom", 1],
+    ]) {
+      await zoomBtn.click();
+      await p.getByRole("button", { name: label, exact: true }).click();
+      await checkZoom(scale);
+    }
+  }
+  for (let i = 0; i < replies.length; i++) {
     const plays = await p.evaluate(() => window.plays);
     await p.evaluate(async (i) => {
       const a = window.source;
@@ -350,6 +401,14 @@ try {
         });
       }
     }
+    if (zoom) {
+      if (i < 4) {
+        if (!mockStream) await expect.poll(() => n).toBe(i + 1);
+        if (workout && i === 2) await checkZoom(1);
+        else await checkZoom([1.25, 1, 1.7, 1][i]);
+      }
+      continue;
+    }
     if (streaming && i < 2) {
       await p.waitForFunction((i) => window.streamTimes.length > i, i);
       console.log(
@@ -380,7 +439,12 @@ try {
   await p.waitForFunction(() =>
     window.tracks.every((t) => t.readyState === "ended"),
   );
-  if (streaming) {
+  if (zoom) {
+    assert.equal(history.length, 0);
+    assert.equal(await p.evaluate(() => window.agentPlays), 0);
+    if (mockStream) assert.equal(await p.evaluate(() => window.transcripts), 5);
+    else assert.equal(n, 5);
+  } else if (streaming) {
     console.log(
       "transcripts",
       await p.evaluate(() => window.transcripts),
@@ -417,12 +481,14 @@ try {
     assert.match(spoken[2], workout ? /11 left/ : /5 left/);
   }
   assert.equal(await p.evaluate(() => window.tracks.length), 2);
-  assert.ok(await p.evaluate(() => window.cuts >= 2));
+  if (!zoom) assert.ok(await p.evaluate(() => window.cuts >= 2));
   assert.deepEqual(errors, []);
   console.log(
-    retry
-      ? "Unclear speech and network failure recovered, then answered count and released the mic on stop."
-      : "Open mic passed: one audio track, two questions with context, interrupted speech, local count, stop and cleanup.",
+    zoom
+      ? "Camera zoom passed: stable frame, matched overlay, voice commands and cleanup."
+      : retry
+        ? "Unclear speech and network failure recovered, then answered count and released the mic on stop."
+        : "Open mic passed: one audio track, two questions with context, interrupted speech, local count, stop and cleanup.",
     live ? "Live synthetic input" : "Mock",
   );
 } finally {

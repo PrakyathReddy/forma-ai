@@ -329,7 +329,7 @@
   font-size: 20px;
 }
 @media (max-width: 850px) {
-  .session.checking .frame,
+  .session.checking .frame:not(:has(.camera)),
   .session.checking .frame > .photo {
     height: min(21svh, 40vw);
   }
@@ -357,7 +357,7 @@
     font-size: 14px;
     line-height: 1.45;
   }
-  .session:not(.checking) .frame:has(.camera) {
+  .session .frame:has(.camera) {
     height: min(30svh, 68vw);
   }
   .session .voice-check {
@@ -515,9 +515,7 @@
   .hand-test .frame {
     height: min(33svh, 60vw);
   }
-  .hand-test.checking .frame {
-    height: min(17svh, 38vw);
-  }
+
   .hand-count {
     padding: 8px 17px;
     border-radius: 16px;
