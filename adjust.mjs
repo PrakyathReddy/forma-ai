@@ -1,3 +1,4 @@
+import { voices, isVoice } from "./src/coachVoices.ts";
 import { coachVoice } from "./coach-voice.mjs";
 import { handTestId, handTestName, languages, moves } from "./src/domain.ts";
 import { validLimits } from "./src/backup.ts";
@@ -272,8 +273,16 @@ function interpret({ text, lang, currentId, prior, handsFree }, content) {
 
 export function addAdjustment(app, client, opts) {
   app.post("/api/adjust", async (req, res) => {
-    const { text, lang, currentId, prior, handsFree = false } = req.body ?? {};
+    const {
+      text,
+      lang,
+      currentId,
+      prior,
+      handsFree = false,
+      voice = "Shubh",
+    } = req.body ?? {};
     if (
+      !isVoice(voice) ||
       typeof handsFree !== "boolean" ||
       typeof text !== "string" ||
       !text.trim() ||
@@ -391,7 +400,12 @@ export function addAdjustment(app, client, opts) {
         if (req.body.spoken === true && !res.destroyed) {
           try {
             const result = await client.textToSpeech.convert(
-              { text: reply, language_code: lang, ...coachVoice },
+              {
+                text: reply,
+                language_code: lang,
+                ...coachVoice,
+                speaker: voices[voice],
+              },
               { ...opts, timeoutInSeconds: 3 },
             );
             const clip = result.audios[0];

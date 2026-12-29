@@ -18,6 +18,9 @@ const browser = await chromium.launch({
 });
 try {
   const p = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const alternate = process.argv.includes("--alternate");
+  if (alternate)
+    await p.addInitScript(() => localStorage.setItem("forma.coachVoice", "Dev"));
   p.setDefaultTimeout(14000);
   const errors = [],
     history = [],
@@ -97,6 +100,8 @@ try {
       return live ? r.continue() : r.fulfill({ json: { text } });
     }
     const data = req.postDataJSON();
+    if (alternate && ["/api/speak", "/api/adjust"].includes(path))
+      assert.equal(data.voice, "Dev");
     if (path === "/api/coach" && data.kind === "encouragement")
       return r.fulfill({ json: {} });
     if (path === "/api/coach" && data.kind === "opening") {

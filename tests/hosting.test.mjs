@@ -320,3 +320,68 @@ test("live answers bundle speech, preserve text on failure and never synthesize 
   assert.equal((await ask()).kind, "stop");
   assert.equal(calls, 2);
 });
+
+test("voice choices keep prepared previews distinct and route custom speech safely", async () => {
+  const { handWelcome } = await import("../src/handWelcome.ts");
+  const { voices } = await import("../src/coachVoices.ts");
+  const speakers = [];
+  const handle = createHandler(async () => ({
+    textToSpeech: {
+      async convert({ speaker }) {
+        speakers.push(speaker);
+        return { audios: ["UklGRg=="] };
+      },
+    },
+    chat: {
+      async completions() {
+        return {
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  kind: "answer",
+                  reply: "Simple answer.",
+                }),
+              },
+            },
+          ],
+        };
+      },
+    },
+  }));
+  for (const [lang, text] of Object.entries(handWelcome)) {
+    const samples = new Set();
+    for (const voice of Object.keys(voices)) {
+      const r = await handle(post("speak", { lang, text, voice }));
+      assert.equal(r.statusCode, 200);
+      samples.add(r.body);
+    }
+    assert.equal(samples.size, 4);
+  }
+  assert.deepEqual(speakers, []);
+  for (const voice of ["__proto__", "toString", "other", null, ["Dev"]]) {
+    assert.equal(
+      (await handle(post("speak", { voice, lang: "en-IN", text: "Test" })))
+        .statusCode,
+      400,
+    );
+  }
+  for (const voice of Object.keys(voices)) {
+    const data = { voice, lang: "en-IN", text: "Why is the sky blue?" };
+    assert.equal((await handle(post("speak", data))).statusCode, 200);
+    await handle(
+      post("adjust", {
+        ...data,
+        handsFree: true,
+        spoken: true,
+        dialogue: [],
+        currentId: 0,
+        prior: { seconds: 300, quiet: false, standing: false, avoid: [] },
+      }),
+    );
+  }
+  assert.deepEqual(
+    speakers,
+    Object.values(voices).flatMap((v) => [v, v]),
+  );
+});

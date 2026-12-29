@@ -1,3 +1,4 @@
+import {VoicePicker} from "./VoicePicker";
 import { handTestReps } from "./domain";
 import { lazy, Suspense, useEffect, useMemo, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -1697,6 +1698,7 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
                 </p>
               )}
               <div className="row option">Coaching language{langSelect}</div>
+              <VoicePicker lang={lang} running={running} />
               <div className="row option">
                 Voice guidance
                 <button

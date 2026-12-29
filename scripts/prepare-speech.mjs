@@ -18,6 +18,7 @@ import { createHash } from "node:crypto";
 const dir = new URL("../hosting/speech/", import.meta.url);
 await mkdir(dir, { recursive: true });
 const manifest = {};
+import { voices, clipKey } from "../src/coachVoices.ts";
 const prior = JSON.parse(
   await readFile(new URL("index.json", dir), "utf8").catch(() => "{}"),
 );
@@ -47,30 +48,47 @@ for (const lang of Object.keys(handWelcome)) {
     p.clarify,
     ...Object.values(handCoaching[lang]),
   );
-  for (const text of new Set(lines)) {
-    const key = lang + ":" + text;
-    const cached = !process.argv.includes("--refresh") && prior[key];
-    if (/^[a-f0-9]{64}\.wav$/.test(cached)) {
-      const bytes = await readFile(new URL(cached, dir)).catch(() => null);
-      if (
-        bytes &&
-        createHash("sha256").update(bytes).digest("hex") + ".wav" === cached
-      ) {
-        manifest[key] = cached;
-        continue;
+  for (const [voice, speaker] of Object.entries(voices)) {
+    const selected =
+      voice === "Shubh"
+        ? lines
+        : [
+            handWelcome[lang],
+            ...(["en-IN", "te-IN"].includes(lang)
+              ? Object.values(handCoaching[lang])
+              : []),
+            ...(lang === "en-IN"
+              ? [
+                  ...Object.values(trainerCopy(lang).fix),
+                  ...Object.values(trainerCopy(lang).better),
+                ]
+              : []),
+          ];
+    for (const text of new Set(selected)) {
+      const key = clipKey(lang, text, voice);
+      const cached = !process.argv.includes("--refresh") && prior[key];
+      if (/^[a-f0-9]{64}\.wav$/.test(cached)) {
+        const bytes = await readFile(new URL(cached, dir)).catch(() => null);
+        if (
+          bytes &&
+          createHash("sha256").update(bytes).digest("hex") + ".wav" === cached
+        ) {
+          manifest[key] = cached;
+          continue;
+        }
       }
+      const result = await client.textToSpeech.convert(
+        { text, language_code: lang, ...coachVoice, speaker },
+        { maxRetries: 2, timeoutInSeconds: 10 },
+      );
+      const wav = Buffer.from(result.audios[0], "base64");
+      if (wav.toString("ascii", 0, 4) !== "RIFF" || wav.length < 1024)
+        throw Error("Invalid speech");
+      const name = createHash("sha256").update(wav).digest("hex") + ".wav";
+      await writeFile(new URL(name, dir), wav);
+      manifest[key] = name;
+      console.log(voice, lang, lines.indexOf(text), wav.length);
     }
-    const result = await client.textToSpeech.convert(
-      { text, language_code: lang, ...coachVoice },
-      { maxRetries: 2, timeoutInSeconds: 10 },
-    );
-    const wav = Buffer.from(result.audios[0], "base64");
-    if (wav.toString("ascii", 0, 4) !== "RIFF" || wav.length < 1024)
-      throw Error("Invalid speech");
-    const name = createHash("sha256").update(wav).digest("hex") + ".wav";
-    await writeFile(new URL(name, dir), wav);
-    manifest[lang + ":" + text] = name;
-    console.log(lang, lines.indexOf(text), wav.length);
   }
 }
 await writeFile(

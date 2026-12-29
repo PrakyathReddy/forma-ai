@@ -1,3 +1,5 @@
+import {currentVoice} from "./voicePreference.ts";
+import {clipKey} from "./coachVoices.ts";
 import type { Lang } from "./domain";
 import manifest from "../hosting/speech/index.json";
 
@@ -13,7 +15,7 @@ export async function prepareClip(
   lang: Lang,
   signal: AbortSignal,
 ) {
-  const key = lang + ":" + text;
+  const key = clipKey(lang,text,currentVoice());
   const file = manifest[key as keyof typeof manifest];
   const url = assets["../hosting/speech/" + file];
   if (!url) throw Error("No prepared clip");

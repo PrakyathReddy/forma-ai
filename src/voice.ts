@@ -1,3 +1,4 @@
+import { currentVoice } from "./voicePreference.ts";
 import type { CoachContext, CoachReply } from "./memory";
 import type { Lang, Plan } from "./domain";
 import type { Limits } from "./backup";
@@ -35,7 +36,12 @@ async function send(path: string, data: object, signal?: AbortSignal) {
           ),
         )
       : data;
-  const post = await apiPost(request);
+  const voice = currentVoice();
+  const post = await apiPost(
+    (path === "speak" || path === "adjust") && voice !== "Shubh"
+      ? { ...request, voice }
+      : request,
+  );
   signal?.throwIfAborted();
   const response = await fetch("/api/" + path, { ...post, signal });
   if (!response.ok)
