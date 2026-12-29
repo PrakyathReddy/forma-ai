@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Play, Square } from "lucide-react";
-import { voices, type Voice } from "./coachVoices";
+import type { Voice } from "./coachVoices";
 import { chooseVoice, currentVoice } from "./voicePreference";
 import { handWelcome } from "./handWelcome";
 import type { Lang } from "./domain";
@@ -74,56 +74,48 @@ export function VoicePicker({
       end(true);
     }
   }
-  if (running)
-    return (
-      <div className="row option">
-        Coach voice <span>{chosen} · Change after workout</span>
-      </div>
-    );
+  if (running) return null;
   return (
-    <fieldset className="voice-picker">
-      <legend>Coach voice</legend>
-      <div>
-        {(Object.keys(voices) as Voice[]).map((voice) => (
-          <div key={voice}>
-            <label>
-              <input
-                type="radio"
-                name="coach-voice"
-                checked={chosen === voice}
-                onChange={() => {
-                  pending.current?.abort();
-                  mark(undefined);
-                  fail(false);
-                  select(voice);
-                  persist(chooseVoice(voice));
-                }}
-              />
-              {voice}
-            </label>
-            <button
-              type="button"
-              aria-label={(playing === voice ? "Stop " : "Preview ") + voice}
-              onClick={() => void preview(voice)}
-            >
-              {playing === voice ? (
-                <Square size={14} fill="currentColor" />
-              ) : (
-                <Play size={15} fill="currentColor" />
-              )}
-            </button>
-          </div>
-        ))}
+    <div className="voice-picker">
+      <div className="row option">
+        <label>
+          <input
+            type="checkbox"
+            checked={chosen === "Ishita"}
+            onChange={(e) => {
+              const next = e.target.checked ? "Ishita" : "Shubh";
+              pending.current?.abort();
+              mark(undefined);
+              fail(false);
+              select(next);
+              persist(chooseVoice(next));
+            }}
+          />
+          Use female voice
+        </label>
+        <button
+          type="button"
+          className="secondary"
+          aria-label={playing ? "Stop voice preview" : "Preview coach voice"}
+          onClick={() => void preview(chosen)}
+        >
+          {playing ? (
+            <Square size={13} fill="currentColor" />
+          ) : (
+            <Play size={14} fill="currentColor" />
+          )}
+          {playing ? "Stop" : "Preview"}
+        </button>
       </div>
-      <small aria-live="polite">
+      <small role="status">
         {error
           ? "Preview unavailable. Try again."
           : !saved
             ? "Saved for this tab only."
-            : chosen === "Shubh"
-              ? "Shubh has the fastest live replies."
-              : "Live replies may take a little longer with " + chosen + "."}
+            : chosen === "Ishita"
+              ? "Live replies may take a little longer."
+              : ""}
       </small>
-    </fieldset>
+    </div>
   );
 }

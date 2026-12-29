@@ -1,7 +1,7 @@
 import { maxFrameGapMs } from "./tracker";
 import { movementCheck } from "./movementCheck";
 import { prompts } from "./voicePrompts";
-import {currentVoice} from "./voicePreference.ts";
+import { currentVoice } from "./voicePreference.ts";
 import { prepareClip } from "./countAudio";
 import { useLayoutEffect, useRef, useState } from "react";
 import { handWelcome } from "./handWelcome";
@@ -217,9 +217,6 @@ export function useOpenCoach(options: Options) {
         !/[?？]$|^(?:what|why|where|when|who|how|can you|could you)\b/iu.test(
           text,
         ) ||
-        // The live agent streams Shubh only. Keep streaming recognition,
-        // but synthesize other voices via the same contextual answer path.
-        currentVoice() !== "Shubh" ||
         respondsToOffer(text) ||
         voiceCommand(text) ||
         trainerQuestion(text, lang) ||
@@ -406,6 +403,9 @@ export function useOpenCoach(options: Options) {
       touch((n) => n + 1);
       // A generated voice never reports a measurement or changes a set.
       if (
+        // The live agent streams Shubh only. Keep streaming recognition,
+        // but synthesize other voices via the same contextual answer path.
+        currentVoice() !== "Shubh" ||
         respondsToOffer(text) ||
         voiceCommand(text) ||
         trainerQuestion(text, lang) ||

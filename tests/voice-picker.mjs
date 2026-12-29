@@ -18,7 +18,9 @@ try {
     const btn = (name) => p.getByRole("button", { name, exact: true });
     await p.goto(base);
     await btn("Settings").click();
-    await expect(p.getByRole("radio", { name: "Shubh" })).toBeChecked();
+    const female = p.getByRole("checkbox", { name: "Use female voice" });
+    await expect(female).not.toBeChecked();
+    await expect(p.locator(".voice-picker input")).toHaveCount(1);
     assert.ok(
       await p.evaluate(
         () =>
@@ -27,8 +29,11 @@ try {
       ),
     );
     let n = 0;
-    for (const voice of ["Shubh", "Dev", "Ishita", "Roopa"]) {
-      await btn("Preview " + voice).click();
+    for (const voice of ["Shubh", "Ishita"]) {
+      if (voice === "Ishita") await female.check();
+      const request = p.waitForRequest((r) => r.url().endsWith("/api/speak"));
+      await btn("Preview coach voice").click();
+      assert.equal((await request).postDataJSON().voice, voice);
       await p.waitForFunction((n) => window.samples.length === n, ++n);
       assert.ok(
         await p.evaluate(
@@ -38,11 +43,15 @@ try {
         ),
       );
     }
-    await btn("Stop Roopa").click();
-    await p.getByRole("radio", { name: "Ishita" }).check();
+    await btn("Stop voice preview").click();
     await p.reload();
     await btn("Settings").click();
-    await expect(p.getByRole("radio", { name: "Ishita" })).toBeChecked();
+    await expect(female).toBeChecked();
+    await female.uncheck();
+    await p.evaluate(() => localStorage.setItem("forma.coachVoice", "Dev"));
+    await p.reload();
+    await btn("Settings").click();
+    await expect(female).not.toBeChecked();
     await p.close();
     console.log("Voice picker passed", width);
   }

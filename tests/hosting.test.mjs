@@ -356,10 +356,17 @@ test("voice choices keep prepared previews distinct and route custom speech safe
       assert.equal(r.statusCode, 200);
       samples.add(r.body);
     }
-    assert.equal(samples.size, 4);
+    assert.equal(samples.size, 2);
   }
   assert.deepEqual(speakers, []);
-  for (const voice of ["__proto__", "toString", "other", null, ["Dev"]]) {
+  for (const voice of [
+    "__proto__",
+    "toString",
+    "Dev",
+    "Roopa",
+    null,
+    ["Ishita"],
+  ]) {
     assert.equal(
       (await handle(post("speak", { voice, lang: "en-IN", text: "Test" })))
         .statusCode,

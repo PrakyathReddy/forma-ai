@@ -1,61 +1,18 @@
-.voice-picker {
-  margin: 14px 0 6px;
-  padding: 0 0 14px;
-  min-width: 0;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-}
-.voice-picker legend {
-  padding: 0;
-  margin-bottom: 10px;
-  font-weight: 700;
-}
-.voice-picker > div {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(136px, 100%), 1fr));
+.voice-picker label {
+  display: flex;
+  align-items: center;
   gap: 8px;
-}
-.voice-picker > div > div {
-  display: flex;
-  align-items: center;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--raised);
-}
-.voice-picker > div > div:has(:checked) {
-  border-color: var(--accent);
-  background: var(--tint);
-  color: var(--accent);
-}
-.voice-picker label,
-.voice-picker button {
-  display: flex;
   min-height: 44px;
-  align-items: center;
   cursor: pointer;
 }
-.voice-picker label {
-  flex: 1;
-  padding-left: 10px;
-  gap: 7px;
-  font-size: 14px;
+.voice-picker .secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
 }
-.voice-picker input {
-  margin: 0;
-  accent-color: var(--accent);
-}
-.voice-picker button {
-  justify-content: center;
-  width: 44px;
-  color: inherit;
-  background: transparent;
-  border: 0;
-}
-.voice-picker button:hover {
-  color: var(--accent);
-}
-.voice-picker small {
+.voice-picker small:not(:empty) {
   display: block;
-  margin-top: 9px;
   color: var(--muted);
+  margin: 6px 0;
 }

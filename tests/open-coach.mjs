@@ -20,7 +20,9 @@ try {
   const p = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const alternate = process.argv.includes("--alternate");
   if (alternate)
-    await p.addInitScript(() => localStorage.setItem("forma.coachVoice", "Dev"));
+    await p.addInitScript(() =>
+      localStorage.setItem("forma.coachVoice", "Ishita"),
+    );
   p.setDefaultTimeout(14000);
   const errors = [],
     history = [],
@@ -71,6 +73,19 @@ try {
       "Stop.",
     );
   }
+  let socket;
+  const mockStream =
+    alternate && !live && process.argv.includes("--mock-stream");
+  if (mockStream)
+    await p.routeWebSocket("wss://apps.sarvam.ai/**", (ws) => {
+      socket = ws;
+      ws.onMessage((raw) => {
+        if (JSON.parse(raw).type === "client.action.interaction_start")
+          ws.send(
+            JSON.stringify({ type: "server.action.interaction_connected" }),
+          );
+      });
+    });
   let n = 0;
   let stockRequests = 0;
   if (streaming && !workout)
@@ -90,18 +105,22 @@ try {
   await p.route("**/api/**", (r) => {
     const req = r.request(),
       path = new URL(req.url()).pathname;
+    if (mockStream && path === "/api/voice-agent")
+      return r.fulfill({ json: { url: "wss://apps.sarvam.ai/mock?test=1" } });
     if (path === "/api/voice-agent")
       return streaming && live
         ? r.continue()
         : r.fulfill({ status: 503, json: {} });
     if (path === "/api/listen") {
       assert.equal(req.postDataBuffer().toString("ascii", 0, 4), "RIFF");
+      // The interruption guard may recheck short clips independently.
+      if (mockStream) return r.fulfill({ json: { text: "" } });
       const text = replies[n++];
       return live ? r.continue() : r.fulfill({ json: { text } });
     }
     const data = req.postDataJSON();
     if (alternate && ["/api/speak", "/api/adjust"].includes(path))
-      assert.equal(data.voice, "Dev");
+      assert.equal(data.voice, "Ishita");
     if (path === "/api/coach" && data.kind === "encouragement")
       return r.fulfill({ json: {} });
     if (path === "/api/coach" && data.kind === "opening") {
@@ -124,7 +143,7 @@ try {
           });
     }
     if (path === "/api/speak") {
-      if (n || streaming) spoken.push(data.text);
+      if (n || streaming || (mockStream && history.length)) spoken.push(data.text);
       else if (!workout && !live) assert.match(data.text, /Let’s get started/);
       if (live) return r.continue();
       const b = Buffer.alloc(44 + 16000 * 2 * 6);
@@ -148,6 +167,7 @@ try {
   await p.addInitScript(() => {
     window.tracks = [];
     window.streamTimes = [];
+    window.agentPlays = 0;
     window.sockets = [];
     const Socket = window.WebSocket;
     window.WebSocket = class extends Socket {
@@ -173,6 +193,7 @@ try {
       offset = 0,
       ...rest
     ) {
+      if (this.context !== window.source) window.agentPlays++;
       if (
         this.context !== window.source &&
         window.lastInputEnd &&
@@ -306,6 +327,29 @@ try {
         src.stop(a.currentTime + 0.4);
       }
     }, i);
+    if (mockStream) {
+      await p.waitForTimeout(360);
+      const send = (data) => socket.send(JSON.stringify(data));
+      send({
+        type: "server.event.transcription",
+        role: "user",
+        content: replies[i],
+        status: "final",
+      });
+      if (i < 2) {
+        send({
+          type: "server.event.transcription",
+          role: "bot",
+          content: "Wrong speaker",
+          status: "final",
+        });
+        send({
+          type: "server.media.audio_chunk",
+          audio_base64: Buffer.alloc(1600, 60).toString("base64"),
+          sample_rate: 16000,
+        });
+      }
+    }
     if (streaming && i < 2) {
       await p.waitForFunction((i) => window.streamTimes.length > i, i);
       console.log(
@@ -356,7 +400,10 @@ try {
     assert.equal(history.length, 0);
     assert.ok(await p.evaluate(() => window.transcripts >= 2));
   } else {
-    assert.equal(n, 4);
+    if (mockStream) {
+      assert.equal(await p.evaluate(() => window.agentPlays), 0);
+      assert.equal(await p.evaluate(() => window.transcripts), 4);
+    } else assert.equal(n, 4);
     if (live) console.log("Bundled audio replies", bundled);
     if (retry) {
       assert.ok(history.length >= 1);
