@@ -29,8 +29,9 @@ export function counters(ip, now, table) {
   }
   return [
     count("minute/" + minute + "/" + viewer, 30, (minute + 1) * 60),
-    count("day/" + day + "/" + viewer, 300, (day + 1) * 86400),
-    count("total/" + day, 1000, (day + 1) * 86400),
+    // Several judges can share one public IP. Keep the burst cap independent.
+    count("day/" + day + "/" + viewer, 1200, (day + 1) * 86400),
+    count("total/" + day, 5000, (day + 1) * 86400),
   ];
 }
 

@@ -124,13 +124,17 @@ test("public counters rotate, expire and never contain the raw viewer address", 
   const request = counters(ip, 86401, "Usage").map((x) => x.Update);
   assert.deepEqual(
     request.map((x) => x.ExpressionAttributeValues[":limit"].N),
-    ["30", "300", "1000"],
+    ["30", "1200", "5000"],
   );
   assert.deepEqual(
     request.map((x) => x.ExpressionAttributeValues[":ttl"].N),
     ["86460", "172800", "172800"],
   );
   assert.ok(!JSON.stringify(request).includes(ip));
+  const later = counters(ip, 86460, "Usage");
+  assert.notDeepEqual(request[0].Key, later[0].Update.Key);
+  assert.deepEqual(request[1].Key, later[1].Update.Key);
+  assert.deepEqual(request[2].Key, later[2].Update.Key);
   const other = counters("192.0.2.1", 86401, "Usage");
   assert.notDeepEqual(request[0].Key, other[0].Update.Key);
   assert.deepEqual(request[2].Key, other[2].Update.Key);
