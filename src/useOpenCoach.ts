@@ -25,6 +25,7 @@ import { liveSetStream, needsMoreSpeech } from "./liveSetStream";
 import { segmentSpeech } from "./openMic";
 import { wavClip } from "./interruptGuard";
 import {
+  VoiceLimitError,
   prepareEncouragement,
   adjust,
   listen,
@@ -228,13 +229,18 @@ export function useOpenCoach(options: Options) {
     function hidden() {
       if (document.hidden) close();
     }
-    function unavailable() {
+    function unavailable(error?: unknown) {
       if (closed) return;
       close();
       latest.current.decide({
         kind: "pause",
         off: true,
-        message: "Conversation interrupted. Mic off. Your set is paused.",
+        message:
+          error instanceof VoiceLimitError
+            ? "Voice request limit reached. Mic and camera off. Try again later or use camera only."
+            : error instanceof DOMException && error.name === "NotAllowedError"
+              ? "Microphone access blocked. Allow microphone access for Forma in site settings, then retry."
+              : "Conversation interrupted. Mic off. Your set is paused.",
       });
     }
     function transcribe(frames: ArrayBuffer[], signal: AbortSignal) {
@@ -553,6 +559,7 @@ export function useOpenCoach(options: Options) {
         if (!closed && !ac.signal.aborted) set("Listening");
       } catch (e) {
         if (!closed && !ac.signal.aborted) {
+          if (e instanceof VoiceLimitError) return unavailable(e);
           if (e instanceof Error && e.name === "AbortError") set("Listening");
           else await clarify(ac);
         }
@@ -714,6 +721,7 @@ export function useOpenCoach(options: Options) {
         },
         streamShubh,
         mayStream,
+        unavailable,
       );
       // Send 8 ms frames directly. The local fallback detector still uses 40 ms.
       const packet = new Uint8Array(1280);
@@ -736,11 +744,19 @@ export function useOpenCoach(options: Options) {
       audio.createMediaStreamSource(mic).connect(node);
       node.connect(audio.destination);
       set("Listening");
-      const { take, question, busy } = prepareEncouragement(
+      const {
+        prepare: warmPraise,
+        take,
+        question,
+        busy,
+      } = prepareEncouragement(
         lang,
         exercise(work).reps - work.count,
         lifetime.signal,
       );
+      // Opening a hand test should only require the live voice connection.
+      // Generate optional interjections once the first rep shows activity.
+      if (move !== handTestId) warmPraise();
       speakingAllowed.current = () => available && !closed;
       const check = movementCheck(work.count);
       let previousFrame = -Infinity;
@@ -792,6 +808,7 @@ export function useOpenCoach(options: Options) {
           });
       };
       onCount.current = (remaining, signal) => {
+        warmPraise();
         // Let the new rep's corrective coaching take priority. Skip any
         // missed opportunity instead of queuing speech behind a conversation.
         const timer = setTimeout(() => {
@@ -843,7 +860,16 @@ export function useOpenCoach(options: Options) {
           return;
         lastAnswer = line;
         lastReply = Date.now();
-        await speakAndWait(line, lang, intro.signal, 1600);
+        const welcome =
+          move === handTestId
+            ? await prepareClip(
+                line,
+                lang,
+                AbortSignal.any([intro.signal, AbortSignal.timeout(700)]),
+              ).catch(() => undefined)
+            : undefined;
+        if (closed || intro.signal.aborted || latest.current.work.count) return;
+        await speakAndWait(line, lang, intro.signal, 1600, welcome);
       } catch {
         /* A late introduction must never block listening. */
       }

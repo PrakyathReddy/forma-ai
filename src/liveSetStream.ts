@@ -1,3 +1,4 @@
+import { VoiceLimitError } from "./voice.ts";
 import type { SpeechPipe } from "./fastSpeech.ts";
 import { names, ticket } from "./VoiceAgentStream.ts";
 import { handTestId, handTestName, moves, type Lang } from "./domain.ts";
@@ -53,6 +54,7 @@ export function liveSetStream(
   cancelAnswer?: () => void,
   synthesize?: SpeechPipe,
   mayStream?: (text: string) => boolean,
+  onLimit?: (error: VoiceLimitError) => void,
 ) {
   let socket: WebSocket | undefined;
   let ready = false,
@@ -178,6 +180,13 @@ export function liveSetStream(
     if (retry && clip) fallback(clip, text || undefined);
     else if (speaking) status("Listening");
   }
+  function connectionFailed(error: unknown) {
+    if (ended || signal.aborted) return;
+    if (error instanceof VoiceLimitError && onLimit) {
+      close();
+      onLimit(error);
+    } else fail();
+  }
   function fail() {
     if (ended) return;
     const retrySocket =
@@ -189,7 +198,7 @@ export function liveSetStream(
     reconnects++;
     renewTimer = window.setTimeout(() => {
       if (ended || document.hidden || signal.aborted) return close();
-      void connect().catch(fail);
+      void connect().catch(connectionFailed);
     }, 1000 * reconnects);
   }
   function send(type: string, fields: object) {
@@ -446,13 +455,13 @@ export function liveSetStream(
         }
         disconnect();
         reset();
-        void connect().catch(fail);
+        void connect().catch(connectionFailed);
       };
       renewTimer = window.setTimeout(renew, 165000);
     };
   }
   signal.addEventListener("abort", close, { once: true });
-  void connect().catch(fail);
+  void connect().catch(connectionFailed);
   return {
     push(data: ArrayBuffer) {
       if (ended || !socket || socket.readyState !== WebSocket.OPEN) return;

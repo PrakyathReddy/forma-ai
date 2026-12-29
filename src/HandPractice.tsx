@@ -296,7 +296,7 @@ export function HandPractice({
     if (answer.kind === "pause") {
       if (answer.off || answer.mute) {
         setRetry(reps > 0);
-        setVoice(false);
+        if (answer.mute) setVoice(false);
         return stop(answer.message);
       }
       setCheck(undefined);

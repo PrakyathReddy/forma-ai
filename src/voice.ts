@@ -25,6 +25,12 @@ export async function apiPost(data: object, protocol = location.protocol) {
   return { method: "POST", headers, body };
 }
 
+export class VoiceLimitError extends Error {
+  constructor() {
+    super("Voice request limit reached. Try again later.");
+  }
+}
+
 async function send(path: string, data: object, signal?: AbortSignal) {
   signal?.throwIfAborted();
   // Keep personal lifting targets out of coaching and translation requests.
@@ -44,6 +50,7 @@ async function send(path: string, data: object, signal?: AbortSignal) {
   );
   signal?.throwIfAborted();
   const response = await fetch("/api/" + path, { ...post, signal });
+  if (response.status === 429) throw new VoiceLimitError();
   if (!response.ok)
     throw Error(
       (await response.json().catch(() => null))?.error ||
@@ -243,8 +250,9 @@ export function prepareEncouragement(
   type Clip = { line: string; audio: Blob };
   let question: string | undefined;
   const clips: { middle?: Clip; finish?: Clip } = {};
-  const limit = AbortSignal.any([signal, AbortSignal.timeout(7000)]);
+  let requested = false;
   async function load() {
+    const limit = AbortSignal.any([signal, AbortSignal.timeout(7000)]);
     const lines = await (
       await send("coach", { kind: "encouragement", lang, left }, limit)
     ).json();
@@ -265,7 +273,11 @@ export function prepareEncouragement(
       }),
     );
   }
-  if (remaining >= 2) void load().catch(() => {});
+  function prepare() {
+    if (requested || signal.aborted || remaining < 2) return;
+    requested = true;
+    void load().catch(() => {});
+  }
   const take = (repsLeft: number) => {
     const key =
       repsLeft === left
@@ -278,5 +290,5 @@ export function prepareEncouragement(
     delete clips[key];
     return clip;
   };
-  return { take, question: () => question, busy: () => !!controller };
+  return { prepare, take, question: () => question, busy: () => !!controller };
 }

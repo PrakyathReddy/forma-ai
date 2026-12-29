@@ -1,6 +1,6 @@
 import { interruptGuard } from "./interruptGuard.ts";
 import { moves, type Lang } from "./domain.ts";
-import { apiPost } from "./voice.ts";
+import { apiPost, VoiceLimitError } from "./voice.ts";
 import { trainerQuestion, replayRequested } from "./trainer.ts";
 import { evidenceQuestion } from "./evidenceVoice.ts";
 import { isCueQuestion } from "./cueQuestion.ts";
@@ -38,6 +38,7 @@ export async function ticket(action: "connect" | "status", signal: AbortSignal) 
     cache: "no-store",
     signal,
   });
+  if (response.status === 429) throw new VoiceLimitError();
   if (!response.ok) throw new Error("No live coach");
   return response.json();
 }
