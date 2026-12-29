@@ -141,6 +141,7 @@
   overflow: visible;
 }
 .meter-caption {
+  flex-wrap: wrap;
   font-size: 13px;
 }
 .meter-caption small,

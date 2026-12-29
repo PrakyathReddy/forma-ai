@@ -30,7 +30,7 @@ const variantProfiles = {
 };
 const selected = moves.find((m) => m.slug === move)?.slug;
 const coaching = move === "--coaching";
-if (coaching) assert.ok(file && !begin, "Use --coaching CLIPS_DIR.");
+if (coaching) assert.ok(file, "Use --coaching CLIPS_DIR [manifest.json].");
 const variants = move === "--variants";
 if (variants)
   assert.ok(
@@ -165,7 +165,9 @@ if (benchmark && !file) {
           const meter = profile
             ? (await import("/src/formMetrics.ts")).formMeter(exerciseId)
             : undefined;
-          let formScored = 0;
+          let formScored = 0,
+            plotted = 0,
+            speedFrames = 0;
           const blockedFrames = {};
           const coach = profile
             ? await import("/src/repInsights.ts")
@@ -234,12 +236,22 @@ if (benchmark && !file) {
                 blockedFrames[reading.status] =
                   (blockedFrames[reading.status] ?? 0) + 1;
               }
-              const metrics = meter?.frame(
+              const measuredFrame = meter?.frame(
                 points,
                 reading,
                 t * 1000,
                 canvas.height,
-              ).metrics;
+              );
+              const metrics = measuredFrame?.metrics;
+              if (measuredFrame?.plot) {
+                plotted++;
+                const rate = measuredFrame.plot.speed;
+                if (rate !== undefined) {
+                  if (!Number.isFinite(rate) || rate < 0)
+                    throw Error("Invalid speed");
+                  speedFrames++;
+                }
+              }
               if (reading.rep && coach) {
                 trials = coach.appendTrial(trials, {
                   id: exerciseId,
@@ -336,6 +348,8 @@ if (benchmark && !file) {
               ? {
                   profile,
                   formScored,
+                  plotted,
+                  speedFrames,
                   withMechanics,
                   evidenceWindows,
                   phasePairs,
@@ -408,6 +422,8 @@ if (benchmark && !file) {
             move,
             reps,
             formScored,
+            plotted,
+            speedFrames,
             withMechanics,
             evidenceWindows,
             phasePairs,
@@ -420,6 +436,8 @@ if (benchmark && !file) {
             move,
             reps,
             formScored,
+            plotted,
+            speedFrames,
             withMechanics,
             evidenceWindows,
             phasePairs,

@@ -1,3 +1,4 @@
+import { jointSpeed } from "./jointSpeed.ts";
 import {
   ascendingAngle,
   lowerFirst,
@@ -68,6 +69,7 @@ export type Trial = {
   settledAt?: number;
 };
 export type Plot = {
+  speed?: number;
   phase: LivePhase;
   joint: number;
   degrees: number;
@@ -181,6 +183,10 @@ function lean(id: number, p: Point[], shoulder: number) {
 // calibrated tracker. It can accept a rep we cannot split or score.
 export function formMeter(id: number) {
   const replay = replayBuffer(id);
+  const speed = jointSpeed();
+  const pulling = hasDrift(id);
+  let referenceLinks: number[] | undefined;
+  let waitForStart = false;
   const key = mechanicsKey(id);
   let cueFrom: symbol | undefined;
   let segment = Symbol(),
@@ -194,6 +200,9 @@ export function formMeter(id: number) {
   const trace: Plot["trace"] = [];
   function reset() {
     replay.reset();
+    speed.reset();
+    referenceLinks = undefined;
+    waitForStart = false;
     segment = Symbol();
     cueFrom = undefined;
     validScale = undefined;
@@ -211,7 +220,7 @@ export function formMeter(id: number) {
     height: number,
     scale?: number,
     comparableView = true,
-  ): { plot?: Plot; metrics?: RepMetrics } {
+  ): { plot?: Plot; metrics?: RepMetrics; projectionLost?: boolean } {
     if (
       reading.status !== "ready" ||
       !measuresForm(id) ||
@@ -261,6 +270,35 @@ export function formMeter(id: number) {
     const degrees = Math.round(measured);
     const travel = points[lowerFirst(id) ? joint : joint + 4];
     const neutral = reading.counterReady ?? bendPhase(id, measured) === "ready";
+    const [a, b, c] = links(id, joint).map((i) => points[i]);
+    const lengths = [apart(a, b), apart(b, c)];
+    // A high visibility score alone cannot rule out an arm pointing at
+    // the camera. Invalidate this cycle, without changing the rep counter.
+    if (pulling) {
+      if (waitForStart && !neutral) return { projectionLost: true };
+      waitForStart = false;
+      const baseline = referenceLinks;
+      if (
+        baseline &&
+        lengths.some(
+          (n, i) => Math.min(n, baseline[i]) < 0.55 * Math.max(n, baseline[i]),
+        )
+      ) {
+        reset();
+        last = t;
+        waitForStart = true;
+        return { projectionLost: true };
+      }
+      if (neutral) referenceLinks = lengths;
+    }
+    let rate: number | undefined;
+    if (
+      comparableView &&
+      Math.min(...lengths) >= 18 &&
+      [a, b, c].every((p) => (p.visibility ?? 0) >= 0.8)
+    ) {
+      rate = speed.read(angle(a, b, c), t);
+    } else speed.reset();
     const clip = replay.frame(points, joint, degrees, neutral, t, reading.rep);
     // A momentary loss of scale invalidates travel for the whole rep, even
     // when the camera regains a reference before the counter confirms.
@@ -309,7 +347,7 @@ export function formMeter(id: number) {
     }
     trace.push({ t, value: degrees });
     while (trace.length > 720 || trace[0].t < t - 6000) trace.shift();
-    const plot = { phase, joint, degrees, trace: trace.slice() };
+    const plot = { phase, joint, degrees, speed: rate, trace: trace.slice() };
     if (!reading.rep) return { plot };
     const priorCue = cueFrom;
     cueFrom = undefined;

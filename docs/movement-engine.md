@@ -88,7 +88,7 @@ A [voice check-in](../src/checkIn.ts) pauses counting and supports up to four re
 | --- | --- | --- |
 | [Synthetic landmark cycles](../tests/profile-tracking.test.mjs) | 50 profiles, both sides | Counts, known angles, timing, camera loss, false starts and unrelated movements |
 | [Projected 3D demos](../tests/profile-projections.test.mjs) | 100/100 counted and scored, 0 counts in 350 other-family tests | Original and mirrored projections of the local animations in recommended views |
-| Same demos turned by ±8° | 198/200 counted, 194/200 scored | View sensitivity, particularly neutral-grip pulldowns and standing neutral-grip dumbbell presses |
+| Same demos turned by ±8° | 198/200 counted, 189/200 scored | View sensitivity, particularly neutral-grip pulldowns and standing neutral-grip dumbbell presses |
 | [Original calibrated benchmark](benchmark.md#camera-calibration) | 117/150 labeled reps matched, 33 missed, 0 extra | 43 recordings covering six counting exercises, including four zero-rep controls |
 | [Beta replay](../tests/fixtures/variants.json) | 15/17 labeled reps matched, 2 missed, 0 extra, 15 scores produced | Eight clips reused from the 43, including four zero-rep controls |
 
@@ -114,3 +114,28 @@ Use any exact profile slug from the [registry](../src/movementProfiles.ts). The 
 ## Extending coverage
 
 Keep existing numerical IDs in place. Append profiles with a unique library slug, family, display name and equipment. Plan length stays capped at nine items. For a new family, define the camera view, landmark chain, start and turnaround conditions, direction, travel marker and tests for similar movements before exposing a score. Rebuild the thumbnail sheet with `node scripts/render-camera-gallery.mjs` from the included [MIT-licensed assets](../public/library/LICENSE.txt).
+
+## Projected joint speed and arm visibility
+
+The [reference demonstration](https://x.com/ronixtec/status/2137278739352535353) shows arm angles and hand speed. Forma estimates the speed of the plotted joint angle in the camera image, in degrees per second. A body landmark does not identify a cable or establish its distance from the camera. The speed is for the live display only. It has no effect on cues, scores or saved activity.
+
+A [BlazePose elbow study](https://pubmed.ncbi.nlm.nih.gov/40644081/) found that viewing orientation affected accuracy, with the best results for motion in the image plane. [A separate single-camera study](https://pubmed.ncbi.nlm.nih.gov/37943887/) found greater disagreement for occluded hip and knee angles. These studies motivate checking what the camera can see. Neither validates Forma's thresholds.
+
+- The [estimator](../src/jointSpeed.ts) uses the magnitude of the [median pairwise slope](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.mstats.theilslopes.html) over up to 240 ms of timestamped projected angles. It needs four samples spanning at least 120 ms, with no gap over 125 ms. The display can lag a change of direction. Low indicates less than 3° of fitted motion in the window. A dash means the estimate is unavailable.
+- On curls, rows and pulldowns, the [meter](../src/formMetrics.ts) compares the projected lengths of the upper arm and forearm with their lengths at the ready position. When either shorter-to-longer ratio falls below 0.55, it discards the partial measurement and asks for a fresh start. The counter runs separately. This heuristic can reject genuine movement. It cannot detect every off-axis view or a consistently poor starting position.
+- Across 200 shifted synthetic views, this change reduced scoring coverage from 194 to 189, with counts unchanged at 198. All 100 recommended views still produced scores. The [projection loss tests](../tests/jointSpeed.test.mjs) also inject a single high-visibility frame with a 65% shorter forearm and check that a clean subsequent rep can score.
+
+### Speed validation, 29 December 2026
+
+Run `node tests/speed-benchmark.mjs`. This compares the fitted speed with a two-frame difference on the same synthetic constant-speed ramps, including ±1.5° angle noise and ±3 ms timing jitter. Both errors are mean absolute error in °/s against the known speed. The two-frame calculation is a benchmark baseline. Earlier Forma builds did not display this speed.
+
+| Frames/s | Reported / eligible | Two-frame error | Median slope error |
+| ---: | ---: | ---: | ---: |
+| 15 | 700/700 | 15.98 | 4.89 |
+| 24 | 1100/1100 | 23.42 | 4.16 |
+| 30 | 1400/1400 | 30.24 | 3.28 |
+| 60 | 2800/2800 | 52.71 | 2.75 |
+
+These overlapping windows are correlated. Constant-speed ramps do not evaluate actual landmark errors, abrupt turns or anatomical angles.
+
+Running `node tests/recorded-movement.mjs --coaching /path/to/clips tests/fixtures/holdout.json` on the [nine development recordings](holdout.md) at 15 fps produced 1,240 frames with an angle and 1,128 with a speed estimate or low-motion indicator, out of 1,322 sampled frames. The counter matched 14/17 returns with no extras and 13 path scores. The three missed hand-release push-ups remain unresolved. This measures coverage. For physical accuracy, collect synchronized side and oblique videos of curls, rows and pulldowns with independent angle references, then report angular error, timing lag and the fraction withheld by view and exercise on unseen people.

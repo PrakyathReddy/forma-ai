@@ -384,6 +384,9 @@ async function checkCalibratedCurls(browser, app, drift) {
       const phase = page.locator(".live-form .meter-phase b");
       await advance(640);
       assert.equal(await phase.textContent(), "Lift");
+      await expect(page.locator(".meter-caption small")).toHaveText(
+        /2D speed [0-9]+°\/s/,
+      );
       await advance(1120);
       assert.equal(await phase.textContent(), "Hold");
       assert.match(await trace.getAttribute("aria-label"), /52 degrees/);

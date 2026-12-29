@@ -238,7 +238,15 @@ export function LiveForm({
             ? "Rep " + trial.number + (r ? "" : " · Unscored")
             : "Waiting for a full rep"}
         </b>
-        <small>Last 6 s</small>
+        <small title="Estimated joint speed in the camera view">
+          2D speed{" "}
+          {plot?.speed == null
+            ? "—"
+            : plot.speed === 0
+              ? "low"
+              : plot.speed + "°/s"}{" "}
+          · 6 s
+        </small>
       </div>
       <Breakdown id={id} r={r} />
       {trial && <RepAnalysis trial={trial} />}
@@ -331,6 +339,13 @@ export function ScoreHelp() {
         position outside the timed portion. Additional measurements describe
         joint motion in the image. An arm gap compares left and right angles.
         They do not grade alignment or safety.
+      </p>
+      <p>
+        2D speed estimates how fast the pictured joint angle changes over the
+        last 0.24 seconds. Low means less than 3° of fitted motion in the
+        window. Keep the moving limb parallel to the camera screen. It cannot
+        measure cable speed. A large change in apparent arm length can leave a
+        curl, row or pulldown unscored.
       </p>
       <p>
         Timing starts as you leave the ready position and ends when you return.

@@ -472,8 +472,9 @@ export function Camera({
                     track.meter.afterQuestion(continuity.segment);
                   continuity = undefined;
                 }
-                const overlay =
-                  familyOf(move) === "raise" && result.plot
+                const overlay = result.projectionLost
+                  ? { ...frame, angleDeg: undefined }
+                  : familyOf(move) === "raise" && result.plot
                     ? {
                         ...frame,
                         joint: result.plot.joint,
@@ -524,6 +525,10 @@ export function Camera({
                         }
                       : undefined;
                   onRep(completed.sample, m);
+                }
+                if (result.projectionLost) {
+                  setNote("Show your arm side-on and return to the start");
+                  return;
                 }
               }
               const extra = track.placement.read(
