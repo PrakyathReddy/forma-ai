@@ -167,10 +167,10 @@ export async function checkHandPractice(browser, app, viewport) {
     await page.getByRole("switch", { name: "Voice coach" }).uncheck();
     await btn("Start camera").click();
     await expect(count).toHaveText("0");
-    for (let n = 1; n <= 3; n++) await squeeze(n);
+    for (let n = 1; n <= 5; n++) await squeeze(n);
     await btn("Test again").waitFor();
     await release();
-    await expect(page.locator(".practice-summary .measured")).toHaveCount(3);
+    await expect(page.locator(".practice-summary .measured")).toHaveCount(5);
     assert.deepEqual(await snapshot(), initial);
     await btn("Test again").click();
     await expect(count).toHaveText("0");
@@ -235,7 +235,9 @@ export async function checkHandPractice(browser, app, viewport) {
         );
       }
       await squeeze(3);
-      await answer(3);
+      await squeeze(4);
+      await squeeze(5);
+      await answer(5);
     }
     await btn("Start hands-free").waitFor();
     await release();
@@ -311,9 +313,11 @@ export async function checkHandPractice(browser, app, viewport) {
     const beforeRetry = calls.length;
     await btn("Continue with camera").click();
     await squeeze(3);
+    await squeeze(4);
+    await squeeze(5);
     await btn("Test again").waitFor();
     await release();
-    await expect(page.locator(".practice-summary .measured")).toHaveCount(3);
+    await expect(page.locator(".practice-summary .measured")).toHaveCount(5);
     assert.equal(calls.length, beforeRetry);
     await page.goto(app + "/?test=hand");
     // A rejected permission must leave us idle, even after re-entering.

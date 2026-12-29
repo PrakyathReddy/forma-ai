@@ -114,7 +114,7 @@ try {
   });
   const started = performance.now();
   await start.click();
-  for (let n = 1; n <= 3; n++) {
+  for (let n = 1; n <= 5; n++) {
     await cue("Make a loose fist");
     await show("Closed_Fist");
     await cue("Open your hand again");
@@ -134,7 +134,7 @@ try {
   const times = await p
     .locator(".practice-summary .measured strong")
     .allTextContents();
-  assert.equal(times.length, 3);
+  assert.equal(times.length, 5);
   assert.ok(
     said.some((x) => x.includes("about " + times[1].slice(0, -1) + " seconds")),
   );

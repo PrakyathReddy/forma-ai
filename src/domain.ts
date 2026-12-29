@@ -27,6 +27,7 @@ export const standingMove = (id: number) =>
   !!moves[id] && !["pushup", "pulldown"].includes(familyOf(id));
 // This ID is deliberately outside the exercise catalog. Practice never
 // appears in generated plans, the editor, saved plans or a recovered session.
+export const handTestReps = 5;
 export const handTestId = moves.length;
 export const handTestName = "Open and close your hand";
 // Weight is an optional plan target. Actual load is always entered separately.

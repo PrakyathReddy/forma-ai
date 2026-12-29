@@ -1,3 +1,4 @@
+import { handTestReps } from "./domain";
 import { lazy, Suspense, useEffect, useMemo, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -1112,7 +1113,9 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
                 <Hand size={21} aria-hidden="true" />
                 <span>
                   <strong>Try the hand workout</strong>
-                  <small>3 seated reps · Live voice coaching</small>
+                  <small>
+                    {handTestReps} seated reps · Live voice coaching
+                  </small>
                 </span>
                 <ChevronRight size={20} aria-hidden="true" />
               </button>
@@ -1477,7 +1480,8 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
                     <span className="desc">
                       <b>Hand test</b>
                       <small>
-                        Try camera counting and voice coaching in 3 reps
+                        Try camera counting and voice coaching in {handTestReps}{" "}
+                        reps
                       </small>
                     </span>
                     <ChevronRight size={19} />

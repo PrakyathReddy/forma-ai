@@ -200,3 +200,49 @@ export async function speakAndWait(
 export async function preview(plan: Plan, lang: Lang): Promise<string> {
   return (await (await send("preview", { plan, lang })).json()).text;
 }
+
+// Keep optional interjections off the critical path for questions and cues.
+// Only the language and a hypothetical finish milestone go to the model.
+export function prepareEncouragement(
+  lang: Lang,
+  remaining: number,
+  signal: AbortSignal,
+) {
+  const left = remaining >= 4 && Math.random() < 0.5 ? 2 : 1;
+  type Clip = { line: string; audio: Blob };
+  const clips: { middle?: Clip; finish?: Clip } = {};
+  const limit = AbortSignal.any([signal, AbortSignal.timeout(7000)]);
+  async function load() {
+    const lines = await (
+      await send("coach", { kind: "encouragement", lang, left }, limit)
+    ).json();
+    await Promise.allSettled(
+      (["finish", "middle"] as const).map(async (key) => {
+        const line = lines[key];
+        if (!line || (key === "middle" && remaining < 5)) return;
+        const audio = await (
+          await send("speak", { text: line, lang }, limit)
+        ).blob();
+        if (
+          !limit.aborted &&
+          audio.type.startsWith("audio/") &&
+          audio.size > 44
+        )
+          clips[key] = { line, audio };
+      }),
+    );
+  }
+  if (remaining >= 2) void load().catch(() => {});
+  return (repsLeft: number) => {
+    const key =
+      repsLeft === left
+        ? "finish"
+        : repsLeft >= left + 2 && repsLeft <= Math.ceil(remaining * 0.65)
+          ? "middle"
+          : undefined;
+    if (!key || signal.aborted || controller) return;
+    const clip = clips[key];
+    delete clips[key];
+    return clip;
+  };
+}

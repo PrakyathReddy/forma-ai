@@ -240,3 +240,14 @@
     padding: 13px;
   }
 }
+/* Leave room for all five readings in a narrow phone or side panel. */
+.hand-test .hand-count {
+  flex-wrap: wrap;
+}
+.hand-test .hand-count .practice-times {
+  flex: 1 1 224px;
+  gap: 3px;
+}
+.hand-test .practice-times > span {
+  min-width: 0;
+}

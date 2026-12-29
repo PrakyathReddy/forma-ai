@@ -7,7 +7,7 @@ import { addDocument } from "./document.mjs";
 import { addExplain } from "./explain.mjs";
 import express from "express";
 import { languages, moves, handTestId, handTestName } from "./src/domain.ts";
-import { addPreview } from "./preview.mjs";
+import { addPreview, scripts } from "./preview.mjs";
 import { addAdjustment } from "./adjust.mjs";
 import { coachInput, completion, coachReply } from "./coach.mjs";
 import { weeklyReview } from "./weekly.mjs";
@@ -73,6 +73,72 @@ export function addApi(app, client, apiKey, services = {}) {
   addPreview(app, client, opts);
   addAdjustment(app, client, opts);
   app.post("/api/coach", async (req, res) => {
+    if (req.body?.kind === "encouragement") {
+      const { lang, left } = req.body;
+      if (
+        typeof lang !== "string" ||
+        !Object.hasOwn(languages, lang) ||
+        ![1, 2].includes(left)
+      )
+        return res.sendStatus(400);
+      const result = await client.chat.completions(
+        {
+          model: "sarvam-105b-conversations",
+          messages: [
+            {
+              role: "system",
+              content: `You are a warm, understated personal trainer speaking between reps. Write two spontaneous micro cues in the requested language. Sound like a real person beside a friend. Vary the wording. Each cue is one natural breath of 2 to 6 words. Return only JSON with string keys "middle" and "finish". middle: encourage effort during the set without any numbers or countdown. You have no visual information. Do not rate or describe the movement. finish: encourage the user with exactly the supplied number of reps still remaining. Use the ASCII digit once, never spell it out. Include a word meaning left, more, remaining or to go. Never give the completed count, ask for extra reps, ask questions, prescribe technique, suggest pushing through discomfort, or claim anything about form, speed, energy or what you see. No emojis, markup, hype or exclamation marks.`,
+            },
+            {
+              role: "user",
+              content: JSON.stringify({
+                language: lang,
+                repsLeftForFinish: left,
+              }),
+            },
+          ],
+          temperature: 0.85,
+          max_tokens: 150,
+        },
+        opts,
+      );
+      let pair;
+      try {
+        pair = JSON.parse(
+          result.choices[0].message.content
+            .trim()
+            .replace(/^```(?:json)?\s*|\s*```$/gi, ""),
+        );
+      } catch {
+        return res.sendStatus(502);
+      }
+      const valid = (line, digits) =>
+        typeof line === "string" &&
+        (lang === "en-IN" ? /[a-z]/i : scripts[lang]).test(line) &&
+        line.trim().length > 1 &&
+        line.length <= 72 &&
+        line.trim().split(/\s+/).length <= 7 &&
+        !/[<>#*?!\n:{}]|https|\p{Extended_Pictographic}|\b(?:extra|bonus|another|perfect|smooth|form|depth|opening|tempo|posture|balance|range|alignment|technique|fast|slow|speed|stronger|looks?|looking|pain|push through|one|two|three|four|five|six|seven|eight|nine|ten)\b/iu.test(
+          line,
+        ) &&
+        (line.match(/\p{N}/gu) || []).join("") === digits;
+      if (lang === "en-IN" && typeof pair?.finish === "string") {
+        pair.finish = pair.finish
+          .replace(/\bone\b/i, "1")
+          .replace(/\btwo\b/i, "2");
+        if (
+          !/\b(left|more|remaining|to go)\b/i.test(pair.finish) ||
+          /\b(done|finished|complete|down)\b/i.test(pair.finish)
+        )
+          delete pair.finish;
+      }
+      return res.json({
+        middle: valid(pair?.middle, "") ? pair.middle.trim() : undefined,
+        finish: valid(pair?.finish, String(left))
+          ? pair.finish.trim()
+          : undefined,
+      });
+    }
     if (req.body?.kind === "opening") {
       const { currentId, lang } = req.body;
       const hand = currentId === handTestId;

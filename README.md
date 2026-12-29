@@ -6,7 +6,7 @@ Forma sees how you move, listens to how you feel, and adapts to your goals. Powe
 
 Built from scratch for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon), **Hit the Gym** track.
 
-**[Try three reps from your chair](https://forma.beyondmatter.ai/?test=hand)** · Choose **Start hands-free**, show an open palm and ask the coach a question while you move.
+**[Try five reps from your chair](https://forma.beyondmatter.ai/?test=hand)** · Choose **Start hands-free**, show an open palm and ask the coach a question while you move.
 
 Without camera or mic access, choose **Explore a sample rep** on the same page. Open **Why this cue?** and compare the next simulated push-up. The example uses simulated body movement. The live hand exercise measures timing only.
 
@@ -26,7 +26,7 @@ Choose **Start hands-free workout** and grant camera and microphone access. Once
 
 **No camera or microphone needed.** [Open Studio](https://forma.beyondmatter.ai/), choose **తెలుగు** (Telugu) in the top bar and select **Plan a backup**. Set **Workout length** to **1 min 30 sec** and turn on **Quiet** and **Standing only**. With the default workout, expect seven squats, a 30-second rest and seven reverse lunges. That totals 86 seconds at four seconds per rep. Choose **Preview in తెలుగు** to check the instructions and tap the speaker to hear them.
 
-**Try the camera from your chair.** Open the [hand test](https://forma.beyondmatter.ai/?test=hand) and choose **Start hands-free**. For silent counting, switch off **Voice coach** and select **Start camera**. Show an open palm, make a loose fist and reopen your hand. Repeat for three reps. The silent option keeps the microphone off. Neither option changes your activity history.
+**Try the camera from your chair.** Open the [hand test](https://forma.beyondmatter.ai/?test=hand) and choose **Start hands-free**. For silent counting, switch off **Voice coach** and select **Start camera**. Show an open palm, make a loose fist and reopen your hand. Repeat for five reps. The silent option keeps the microphone off. Neither option changes your activity history.
 
 **Coaching in [10 Indian languages](docs/validation.md#speech-and-constraints) plus English.** Choose Telugu, Hindi, Tamil, Kannada, Bengali, Marathi, Gujarati, Malayalam, Punjabi or Odia for replies, spoken cues and translated instructions. The interface is in English.
 
@@ -107,7 +107,7 @@ For silent camera counting, turn off **Voice guidance** before starting. There a
 
 ## Test with one hand
 
-Start [hand practice](https://forma.beyondmatter.ai/?test=hand). Close and reopen your hand three times. After the first rep, ask about your squeeze time or ask a general question. Practice leaves workout history untouched.
+Start [hand practice](https://forma.beyondmatter.ai/?test=hand). Close and reopen your hand five times. After the first rep, ask about your squeeze time or ask a general question. Practice leaves workout history untouched.
 
 ## Talk while moving
 

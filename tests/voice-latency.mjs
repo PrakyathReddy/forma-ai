@@ -178,7 +178,7 @@ try {
         this.addEventListener("playing", () => {
           if (window.measure && window.row) {
             window.row.countConfirmed = document.body.textContent.includes(
-              "You have 3 left in this set.",
+              "You have 5 left in this set.",
             );
             window.row.html = Math.round(
               performance.now() - window.lastInputEnd,

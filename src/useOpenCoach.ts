@@ -4,7 +4,14 @@ import { handWelcome } from "./handWelcome";
 import { liveSetStream } from "./liveSetStream";
 import { segmentSpeech } from "./openMic";
 import { wavClip } from "./interruptGuard";
-import { adjust, listen, quiet, speakAndWait, opening } from "./voice";
+import {
+  prepareEncouragement,
+  adjust,
+  listen,
+  quiet,
+  speakAndWait,
+  opening,
+} from "./voice";
 import { voiceCommand, retryQuestion } from "./voiceIntent";
 import {
   trainerQuestion,
@@ -28,6 +35,7 @@ export function supportsConversation() {
 
 type Options = {
   active: boolean;
+  encourage?: boolean;
   work: Workout;
   lang: Lang;
   observation: () => string | undefined;
@@ -43,9 +51,44 @@ export function useOpenCoach(options: Options) {
   latest.current = options;
   const introduced = useRef("");
   const [activity, touch] = useState(0);
-  const [status, set] = useState("");
+  const [status, display] = useState("");
+  const onCount = useRef<
+    ((left: number, signal: AbortSignal) => void) | undefined
+  >(undefined);
+  const lastCamera = useRef(work.camera);
   const move = exercise(work).id;
+  const left = exercise(work).reps - work.count;
   useLayoutEffect(() => {
+    const counted = work.camera === lastCamera.current + 1;
+    lastCamera.current = work.camera;
+    if (
+      !active ||
+      !counted ||
+      !work.count ||
+      left < 1 ||
+      options.encourage === false
+    )
+      return;
+    const job = new AbortController();
+    onCount.current?.(left, job.signal);
+    return () => job.abort();
+  }, [
+    active,
+    work.camera,
+    work.count,
+    left,
+    work.id,
+    work.index,
+    move,
+    lang,
+    options.encourage,
+  ]);
+  useLayoutEffect(() => {
+    let available = false;
+    function set(line: string) {
+      available = line === "Listening";
+      display(line);
+    }
     if (!active || document.hidden) {
       set("");
       return;
@@ -90,6 +133,7 @@ export function useOpenCoach(options: Options) {
     function close() {
       if (closed) return;
       closed = true;
+      onCount.current = undefined;
       lifetime.abort();
       request?.abort();
       node?.port.close();
@@ -454,6 +498,41 @@ export function useOpenCoach(options: Options) {
       audio.createMediaStreamSource(mic).connect(node);
       node.connect(audio.destination);
       set("Listening");
+      const take = prepareEncouragement(
+        lang,
+        exercise(work).reps - work.count,
+        lifetime.signal,
+      );
+      onCount.current = (remaining, signal) => {
+        // Let the new rep's corrective coaching take priority. Skip any
+        // missed opportunity instead of queuing speech behind a conversation.
+        const timer = setTimeout(() => {
+          if (
+            closed ||
+            signal.aborted ||
+            document.hidden ||
+            !available ||
+            Date.now() - lastReply < 3500 ||
+            Date.now() - onset < 1800
+          )
+            return;
+          const clip = take(remaining);
+          if (!clip) return;
+          lastReply = Date.now();
+          display(clip.line);
+          // A nonnumeric acknowledgement can finish over the next rep.
+          // A count must stop the instant that count is stale.
+          const playback = remaining <= 2 ? signal : lifetime.signal;
+          void speakAndWait(clip.line, lang, playback, 320, clip.audio)
+            .catch(() => {})
+            .finally(() => {
+              if (!closed && available) display("Listening");
+            });
+        }, 120);
+        signal.addEventListener("abort", () => clearTimeout(timer), {
+          once: true,
+        });
+      };
       const key = work.id + "-" + work.index + "-" + move;
       if (introduced.current === key || work.count || work.banked) return;
       introduced.current = key;

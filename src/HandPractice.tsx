@@ -17,7 +17,7 @@ import {
 import { supportsConversation, useOpenCoach } from "./useOpenCoach";
 import { Camera } from "./Camera";
 import { GestureHelp, HandsFree } from "./HandsFree";
-import { handTestId, type Lang } from "./domain";
+import { handTestReps, handTestId, type Lang } from "./domain";
 import { handAnswer, squeezeTime } from "./handFeedback";
 import { PracticeReplay } from "./PracticeReplay";
 import "./handPractice.css";
@@ -31,7 +31,7 @@ function fresh() {
   return startWorkout({
     title: "Hand test",
     rounds: 1,
-    items: [{ id: handTestId, reps: 3 }],
+    items: [{ id: handTestId, reps: handTestReps }],
   });
 }
 
@@ -337,7 +337,7 @@ export function HandPractice({
                     : "CAMERA ONLY"
                   : done
                     ? "YOUR PRACTICE"
-                    : "QUICK PRACTICE · 3 REPS"}
+                    : `QUICK PRACTICE · ${handTestReps} REPS`}
               </span>
               <h1>
                 {done
@@ -407,7 +407,7 @@ export function HandPractice({
                         ? "Ask me anything while you move. Mic on during the set. Audio streams to Sarvam, including background voices. Command checks and fallback use clips up to 8 seconds."
                         : done || retry
                           ? "After each question, Sarvam processes up to 8 seconds of mic audio."
-                          : "Say “start”. After two reps, ask “How did I do?” or say “yes” to finish the set. Sarvam processes up to 8 seconds of mic audio after each question."
+                          : "Say “start”. After two reps, ask “How did I do?” or say “yes” to continue. Sarvam processes up to 8 seconds of mic audio after each question."
                       : "Only the camera is used. Hold a thumbs down to stop."}
                   </small>
                   <button

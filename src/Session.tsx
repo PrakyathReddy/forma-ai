@@ -268,6 +268,17 @@ export function Session({
   const listening = openCoach && controls && stage === "go";
   const { conversation, activity: voiceActivity } = useOpenCoach({
     active: listening,
+    encourage:
+      tracking &&
+      !signal &&
+      (!measuresForm(item.id) ||
+        !!(
+          trial?.metrics &&
+          trial.metrics.focus === "repeat" &&
+          (trial.metrics.visibility ?? 0) >= 80 &&
+          !trial.pathCue &&
+          guidance(trial, comparison, lang).kind === "wait"
+        )),
     work,
     lang,
     decide,

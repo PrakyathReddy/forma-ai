@@ -97,6 +97,8 @@ try {
       return live ? r.continue() : r.fulfill({ json: { text } });
     }
     const data = req.postDataJSON();
+    if (path === "/api/coach" && data.kind === "encouragement")
+      return r.fulfill({ json: {} });
     if (path === "/api/coach" && data.kind === "opening") {
       return live
         ? r.continue()
@@ -315,7 +317,7 @@ try {
         await expect(
           p
             .getByRole("status")
-            .filter({ hasText: workout ? /11 left/ : /3 left/ }),
+            .filter({ hasText: workout ? /11 left/ : /5 left/ }),
         ).toBeVisible();
       if (live)
         console.log(
@@ -344,7 +346,7 @@ try {
 
     if (!workout) {
       assert.equal(stockRequests, 1);
-      assert.ok(!spoken.some((line) => line.includes("3 left in this set")));
+      assert.ok(!spoken.some((line) => line.includes("5 left in this set")));
     }
     assert.equal(history.length, 0);
     assert.ok(await p.evaluate(() => window.transcripts >= 2));
@@ -360,7 +362,7 @@ try {
       assert.deepEqual(history[0], []);
       assert.equal(history[1][0][1], spoken[0]);
     }
-    assert.match(spoken[2], workout ? /11 left/ : /3 left/);
+    assert.match(spoken[2], workout ? /11 left/ : /5 left/);
   }
   assert.equal(await p.evaluate(() => window.tracks.length), 2);
   assert.ok(await p.evaluate(() => window.cuts >= 2));

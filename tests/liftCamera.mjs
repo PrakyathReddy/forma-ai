@@ -195,7 +195,9 @@ export async function checkExampleAndEyesFree(browser, app) {
     );
     const openings = [];
     await page.route("**/api/coach", (route) => {
-      openings.push(route.request().postDataJSON());
+      const data = route.request().postDataJSON();
+      if (data.kind === "encouragement") return route.fulfill({ json: {} });
+      openings.push(data);
       return route.fulfill({ json: { line: "Start at your pace." } });
     });
     await click("Back to exercise guide");
