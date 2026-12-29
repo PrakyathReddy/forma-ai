@@ -1,3 +1,4 @@
+import { handGuidance, handInstruction } from "./handGuidance";
 import { streamShubh } from "./fastSpeech";
 import {
   generalConversation,
@@ -335,6 +336,7 @@ export function useOpenCoach(options: Options) {
         conflictingZoom(text) ||
         evidenceQuestion(text) ||
         replayRequested(text) ||
+        handGuidance(move, text, lang) ||
         (move === handTestId && handTimingQuestion(text))
       )
         return;
@@ -364,6 +366,7 @@ export function useOpenCoach(options: Options) {
         respondsToOffer(text) ||
         voiceCommand(text) ||
         trainerQuestion(text, lang) ||
+        handGuidance(move, text, lang) ||
         (move === handTestId && handTimingQuestion(text)) ||
         evidenceQuestion(text) ||
         replayRequested(text)
@@ -498,12 +501,22 @@ export function useOpenCoach(options: Options) {
           if (!closed && !ac.signal.aborted) set("Listening");
           return;
         }
-        if (command) {
+        const guidance =
+          command === "resume" && move === handTestId
+            ? handInstruction(lang)
+            : !command
+              ? handGuidance(move, text, lang)
+              : undefined;
+        if (command && !guidance) {
           set("Listening");
           return;
         }
         let lookup: Lookup | undefined = query;
-        if (question === "count") {
+        if (guidance) {
+          lookup = undefined;
+          line = guidance;
+          remember(text, line);
+        } else if (question === "count") {
           lookup = "remaining";
           line = c.remaining(exercise(work).reps - work.count);
         } else if (
@@ -599,6 +612,7 @@ export function useOpenCoach(options: Options) {
         respondsToOffer(text) ||
         voiceCommand(text) ||
         trainerQuestion(text, lang) ||
+        handGuidance(move, text, lang) ||
         (move === handTestId && handTimingQuestion(text)) ||
         replayRequested(text) ||
         evidenceQuestion(text) ||

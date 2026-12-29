@@ -486,13 +486,81 @@ test("unclear speech asks for a repeat in every language without imposing a time
   const { languages } = await import("../src/domain.ts");
   const { prompts } = await import("../src/voicePrompts.ts");
   for (const lang of Object.keys(languages)) {
-    const { data, calls } = await run("Can you ...", { kind: "clarify" }, {
-      lang, handsFree: true, dialogue: [], currentId: handTestId,
-    });
+    const { data, calls } = await run(
+      "Can you ...",
+      { kind: "clarify" },
+      {
+        lang,
+        handsFree: true,
+        dialogue: [],
+        currentId: handTestId,
+      },
+    );
     assert.equal(data.kind, "clarify");
     assert.equal(data.timed, false);
     assert.equal(data.reply, prompts(lang).clarify);
-    assert.doesNotMatch(data.reply, /time|minutes|సమయం|समय|நேரம்|ಸಮಯ|সময়|वेळ|સમય|ਸਮਾਂ|സമയം|ସମୟ/iu);
+    assert.doesNotMatch(
+      data.reply,
+      /time|minutes|సమయం|समय|நேரம்|ಸಮಯ|সময়|वेळ|સમય|ਸਮਾਂ|സമയം|ସମୟ/iu,
+    );
     assert.match(calls.at(-1).messages[0].content, /Never ask how much time/);
+  }
+});
+
+test("hand practice answers actual setup and placement questions before the planner", async () => {
+  const body = { currentId: handTestId, handsFree: true, dialogue: [] };
+  for (const text of [
+    "Okay, can we get started?",
+    "What do I do next?",
+    "Sorry, I forgot. What should I do now?",
+    "How do I do this?",
+  ]) {
+    const { data, calls } = await run(text, {}, body);
+    assert.equal(calls.length, 0);
+    assert.equal(data.kind, "answer");
+    assert.match(data.reply, /open palm.*loose fist.*open your hand again/);
+  }
+  for (const text of [
+    "Should I keep my thumb outside the fist or like inside the fist, which is better?",
+    "Where do I put my thumb?",
+    "Inside or outside?",
+  ]) {
+    const { data, calls } = await run(text, {}, body);
+    assert.equal(calls.length, 0);
+    assert.match(data.reply, /thumb outside/);
+  }
+  assert.equal((await run("Stop, my thumb hurts", {}, body)).data.kind, "stop");
+  assert.equal(
+    (
+      await run(
+        "Where should I put my thumb?",
+        { kind: "answer", reply: "Which grip?" },
+        { ...body, currentId: 0 },
+      )
+    ).data.reply,
+    "Which grip?",
+  );
+  const { data } = await run(
+    "బొటనవేలు ఎక్కడ ఉంచాలి?",
+    {},
+    { ...body, lang: "te-IN" },
+  );
+  assert.match(data.reply, /బయట/);
+});
+
+test("the planner cannot leak an exercise ID or reverse the hand cue", async () => {
+  const body = { currentId: handTestId, handsFree: true, dialogue: [] };
+  for (const reply of [
+    "Keep your thumb wrapped inside the fist for a safer, stronger grip.",
+    "Let's keep going with exercise 53.",
+    "Try exercise #" + handTestId,
+  ]) {
+    const { data } = await run(
+      "Can you elaborate?",
+      { kind: "answer", reply },
+      body,
+    );
+    assert.match(data.reply, /loose fist/);
+    assert.doesNotMatch(data.reply, /inside|exercise|stronger/);
   }
 });

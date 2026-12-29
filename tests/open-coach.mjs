@@ -73,6 +73,18 @@ try {
       "Stop.",
     );
   }
+  const handHelp = process.argv.includes("--hand-help");
+  if (handHelp) {
+    assert.ok(!live && !workout && !retry);
+    replies.splice(
+      0,
+      4,
+      "Okay, can we get started?",
+      "Should I keep my thumb outside the fist or inside the fist, which is better?",
+      "What should I do now?",
+      "Stop.",
+    );
+  }
   const questions = process.argv.includes("--questions");
   if (questions) {
     assert.ok(!live && !streaming && !retry);
@@ -103,7 +115,7 @@ try {
   }
   let socket;
   const mockStream =
-    (alternate || zoom || questions) &&
+    (alternate || zoom || questions || handHelp) &&
     !live &&
     process.argv.includes("--mock-stream");
   if (mockStream)
@@ -187,7 +199,7 @@ try {
         n ||
         streaming ||
         (mockStream && history.length) ||
-        (questions && startedTurns)
+        ((questions || handHelp) && startedTurns)
       )
         spoken.push(data.text);
       else if (!workout && !live) assert.match(data.text, /Let’s get started/);
@@ -511,7 +523,15 @@ try {
       assert.equal(await p.evaluate(() => window.transcripts), 4);
     } else assert.equal(n, 4);
     if (live) console.log("Bundled audio replies", bundled);
-    if (questions) {
+    if (handHelp) {
+      assert.equal(history.length, 0);
+      assert.match(spoken[0], /open palm.*loose fist/);
+      assert.match(spoken[1], /thumb outside/);
+      assert.equal(spoken[2], spoken[0]);
+      console.log(
+        "Hand instructions, thumb position and repeat guidance passed",
+      );
+    } else if (questions) {
       assert.equal(history.length, 1);
       assert.match(spoken[0], workout ? /done 1 of 12/ : /done 0 of 5/);
       assert.match(spoken[1], workout ? /Total reps, 1/ : /Total reps, 0/);
@@ -524,7 +544,7 @@ try {
       assert.deepEqual(history[0], []);
       assert.equal(history[1][0][1], spoken[0]);
     }
-    assert.match(spoken[2], workout ? /11 left/ : /5 left/);
+    if (!handHelp) assert.match(spoken[2], workout ? /11 left/ : /5 left/);
   }
   assert.equal(await p.evaluate(() => window.tracks.length), 2);
   if (!zoom) assert.ok(await p.evaluate(() => window.cuts >= 2));

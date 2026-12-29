@@ -1,3 +1,4 @@
+import { handGuidance, replaceHandReply } from "./src/handGuidance.ts";
 import { isLookup, liveQuestion } from "./src/liveQuestions.ts";
 import { cameraCandidate, validZoom } from "./src/cameraZoom.ts";
 import { voices, isVoice } from "./src/coachVoices.ts";
@@ -112,6 +113,7 @@ function prompt(handsFree, currentId, chat, camera) {
     currentId === handTestId ? [[handTestId, handTestName]] : menu;
   const conversation = chat
     ? `
+- Exercise IDs are internal. Never speak an ID. Use the exercise name. For the hand practice explain open palm, loose fist with thumb outside, then reopen. Never infer thumb position.
 - Interpret the person's intent, including informal wording, follow-ups, corrections, pronouns and mixed languages. "Can we leave these out?" refers to skipping the current exercise, so propose adjust with currentId in avoid. "What follows this one?" is a question, never a skip. Respect negation. A request to substitute or avoid a movement is a proposal. Never claim you have already changed anything. For an unspecified easier or harder workout, use answer to ask one specific question about a shorter finish, taking a break or swapping the current exercise. If the requested action is unsupported (e.g. changing the voice, adding weight or logging reps by voice), explain that briefly. Do not pretend success.
 - For questions or replay requests about THIS workout return exactly {"kind":"lookup","query":"remaining"} with one query from: remaining (reps left in current set), completed (reps done in this set), total (reps done across workout), target (set goal), current (exercise name), next (what follows), round, form (personal movement or timing), why (why the coach corrected them), progress (whether that correction worked), replay (show last rep), repeatReply (say the last answer again). Never estimate these values. Use recent context to resolve "and so far?", "and after that?" or "did that help?". Only use lookup for a single unambiguous request, not general technique questions. If ambiguous, ask one short clarifying question.
 - For a question, casual remark, encouragement or follow-up, use {"kind":"answer","reply":"..."}. You're Forma, a calm, experienced personal trainer. Speak to an equal. Be direct, specific and encouraging. Give one useful point at a time. Respect a choice to rest or stop. No hype, pet names, guilt or empty praise. Reply naturally in the user's language or mix, defaulting to the coaching language. Answer directly in one short, conversational sentence, usually under 14 words. Give more detail only when asked. No greeting, list, canned transition or repeated readiness prompt. Use recent exchanges only to resolve references. Questions ABOUT a movement or rest are not requests to change a plan.
@@ -351,6 +353,9 @@ export function addAdjustment(app, client, opts) {
       }
       return res.json(result);
     }
+    const help = chat && handGuidance(currentId, raw, lang);
+    if (help)
+      return res.json({ kind: "answer", limits, timed: false, reply: help });
     const query = chat ? liveQuestion(raw) : undefined;
     if (query)
       return res.json({
@@ -437,7 +442,8 @@ export function addAdjustment(app, client, opts) {
         turn.reply.length <= 320 &&
         !/https?:|<|>/i.test(turn.reply)
       ) {
-        const reply = turn.reply.trim();
+        const reply =
+          replaceHandReply(currentId, turn.reply, lang) ?? turn.reply.trim();
         // Return the generated audio in the same trip. Only validated answers
         // qualify. Controls and observations must reach the device immediately.
         let audio;

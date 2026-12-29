@@ -533,3 +533,21 @@ test("the selected stream stays exclusive across different arrival orders", asyn
       f.ac.abort();
     }
 });
+
+test("rejected hand instructions never reach playback or turn history", async (t) => {
+  const f = await fixture(t);
+  for (const line of [
+    "Let's keep going with exercise 53.",
+    "Keep your thumb wrapped inside the fist for a safer, stronger grip.",
+  ]) {
+    f.stream.begin();
+    f.line("user", "Can you elaborate?");
+    f.line("bot", line);
+    f.chunk();
+    f.quiet();
+    f.stream.finish([new ArrayBuffer(1280)]);
+  }
+  assert.equal(f.retries.length, 2);
+  assert.deepEqual(f.history, []);
+  assert.equal(f.played.length, 0);
+});

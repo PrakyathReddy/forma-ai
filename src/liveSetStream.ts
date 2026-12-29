@@ -1,3 +1,4 @@
+import { replaceHandReply } from "./handGuidance.ts";
 import { VoiceLimitError } from "./voice.ts";
 import type { SpeechPipe } from "./fastSpeech.ts";
 import { names, ticket } from "./VoiceAgentStream.ts";
@@ -390,6 +391,7 @@ export function liveSetStream(
           // Never let an early bot transcript bypass the user's quiet window.
           // Route unsupported guarantees back through the contextual coach.
           if (
+            replaceHandReply(move, text, lang) ||
             /\b(?:set is paused|workout is paused|say resume|how much time|prevents injuries|guarantees? (?:safety|results)|completely safe|no risk of injury)\b/i.test(
               text,
             )

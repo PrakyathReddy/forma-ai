@@ -1,3 +1,4 @@
+import { handGuidance } from "./handGuidance.ts";
 import {
   liveAnswer,
   liveQuestion,
@@ -276,7 +277,10 @@ export async function runCheckIn(
         return liveAnswer(q, work, lang, repAnswer, line);
       }
       if (lookup === "repeatReply") continue;
-      if (lookup) answer = resolveLookup(lookup);
+      const help =
+        command === null ? handGuidance(move, text, lang) : undefined;
+      if (help) answer = help;
+      else if (lookup) answer = resolveLookup(lookup);
       else if (
         command === null &&
         move === handTestId &&
