@@ -1,3 +1,4 @@
+import { streamShubh } from "./fastSpeech";
 import {
   generalConversation,
   liveQuestion,
@@ -557,11 +558,9 @@ export function useOpenCoach(options: Options) {
         }
       }
     }
-    function route(text: string) {
-      if (closed || document.hidden) return false;
-      touch((n) => n + 1);
+    function mayStream(text: string) {
       // A generated voice never reports a measurement or changes a set.
-      if (
+      return !(
         // The live agent streams Shubh only. Keep streaming recognition,
         // but synthesize other voices via the same contextual answer path.
         currentVoice() !== "Shubh" ||
@@ -582,7 +581,12 @@ export function useOpenCoach(options: Options) {
         /\b(?:skip|rest|break|tired|instead|change|swap|avoid|no jumping|easier|harder|seconds?|minutes?|reps? left|my form|my last|did I|am I doing|have I)\b|నిమిష|విరామ|मिनट|सेकंड/iu.test(
           text,
         )
-      ) {
+      );
+    }
+    function route(text: string) {
+      if (closed || document.hidden) return false;
+      touch((n) => n + 1);
+      if (!mayStream(text)) {
         hasAgentContext = false;
         void answer([], text);
         return false;
@@ -708,6 +712,8 @@ export function useOpenCoach(options: Options) {
           quiet();
           set("Listening…");
         },
+        streamShubh,
+        mayStream,
       );
       // Send 8 ms frames directly. The local fallback detector still uses 40 ms.
       const packet = new Uint8Array(1280);

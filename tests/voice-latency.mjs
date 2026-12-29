@@ -183,7 +183,10 @@ try {
         window.fetch = async (...args) => {
           const row = window.row;
           const path = String(args[0]).split("/").pop();
-          if (!row || !["adjust", "speak", "listen"].includes(path))
+          if (
+            !row ||
+            !["adjust", "speak", "listen", "speech-stream"].includes(path)
+          )
             return request(...args);
           row[path] = Math.round(performance.now() - window.lastInputEnd);
           const response = await request(...args);
@@ -230,6 +233,7 @@ try {
                 m.type === "server.media.audio_chunk" &&
                 window.row.bot != null
               ) {
+                if (m.audio_base64) window.lastAgentPCM = atob(m.audio_base64);
                 window.row.packet ??= ms;
                 if (window.row.signal == null && m.audio_base64) {
                   const data = atob(m.audio_base64);
@@ -271,6 +275,17 @@ try {
           while (i < samples.length && Math.abs(samples[i]) < 0.02) i++;
           if (window.row) {
             const r = window.row;
+            r.path ??=
+              window.lastAgentPCM &&
+              samples.length * 2 === window.lastAgentPCM.length &&
+              samples.every(
+                (n, i) =>
+                  ((n * 32768) & 65535) ===
+                  (window.lastAgentPCM.charCodeAt(2 * i) |
+                    (window.lastAgentPCM.charCodeAt(2 * i + 1) << 8)),
+              )
+                ? "agent"
+                : "dedicated";
             r.scheduled ??= Math.round(performance.now() - window.lastInputEnd);
             r.hardware ??= Math.round(
               1000 * (this.context.baseLatency + this.context.outputLatency),

@@ -79,6 +79,21 @@ def add_delivery(r, outputs, code_key):
         dict(Effect="Allow", Action="dynamodb:UpdateItem", Resource=attr("Usage", "Arn")),
     ]
     variables = dict(KEY_PATH=PARAMETER, GATE=GATE, USAGE=ref("Usage"))
+    # The streaming worker has no account, voice-agent or workout access.
+    r["SpeechLogs"] = resource("Logs::LogGroup", LogGroupName="/aws/lambda/" + STACK + "Speech", RetentionInDays=7)
+    r["SpeechRole"] = resource(
+        "IAM::Role", AssumeRolePolicyDocument=dict(Version="2012-10-17", Statement=[
+            dict(Effect="Allow", Principal={"Service": "lambda.amazonaws.com"}, Action="sts:AssumeRole")]),
+        Policies=[dict(PolicyName="FormaSpeech", PolicyDocument=dict(Version="2012-10-17", Statement=[
+            dict(statements[0], Resource=attr("SpeechLogs", "Arn")), *statements[1:]]))],
+    )
+    r["SpeechWorker"] = resource(
+        "Lambda::Function", FunctionName=STACK+"Speech", Handler="hosting/stream.handler", Runtime="nodejs24.x",
+        MemorySize=512, Timeout=18, Role=attr("SpeechRole", "Arn"),
+        Code=dict(S3Bucket=ref("Files"), S3Key=code_key), Environment=dict(Variables=variables.copy()),
+    )
+    r["SpeechUrl"] = resource("Lambda::Url", TargetFunctionArn=attr("SpeechWorker", "Arn"),
+                              InvokeMode="RESPONSE_STREAM", AuthType="AWS_IAM")
     cowork = os.environ.get("SARVAM_COWORK_AGENT_ID", "").strip()
     if cowork:
         if not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", cowork):
@@ -134,6 +149,9 @@ def add_delivery(r, outputs, code_key):
     r["ApiUrl"] = resource("Lambda::Url", TargetFunctionArn=attr("Worker", "Arn"), AuthType="AWS_IAM")
     for action, condition in (("InvokeFunctionUrl", dict(FunctionUrlAuthType="AWS_IAM")),
                               ("InvokeFunction", dict(InvokedViaFunctionUrl=True))):
+        r["Speech"+action] = resource("Lambda::Permission", FunctionName=ref("SpeechWorker"),
+                             Action="lambda:" + action, Principal="cloudfront.amazonaws.com",
+                             SourceArn=source, **condition)
         r[action] = resource("Lambda::Permission", FunctionName=ref("Worker"),
                              Action="lambda:" + action, Principal="cloudfront.amazonaws.com",
                              SourceArn=source, **condition)
@@ -143,7 +161,7 @@ def add_delivery(r, outputs, code_key):
             Name=STACK + name, SigningBehavior="always", SigningProtocol="sigv4",
             OriginAccessControlOriginType=kind))
     cookies = dict(CookieBehavior="none")
-    paths = "speak|listen|coach|preview|adjust|explain|dictate|voice-agent|document|document[/]status|prepare"
+    paths = "speech-stream|speak|listen|coach|preview|adjust|explain|dictate|voice-agent|document|document[/]status|prepare"
     custom_headers = [dict(Header="Permissions-Policy",
         Value="camera=(self), microphone=(self), geolocation=()", Override=True)]
     script = style = connect = frame = ""
@@ -201,6 +219,7 @@ def add_delivery(r, outputs, code_key):
              OriginAccessControlId=ref("ApiAccess"),
              CustomOriginConfig=dict(OriginReadTimeout=35, OriginProtocolPolicy="https-only", OriginSSLProtocols=["TLSv1.2"])),
     ]
+    origins.append(dict(origins[1], Id="Speech", DomainName={"Fn::Select":[2,{"Fn::Split":["/",attr("SpeechUrl","FunctionUrl")]}]}))
     static = dict(TargetOriginId="Static", ViewerProtocolPolicy="redirect-to-https", AllowedMethods=["GET","HEAD"],
                   CachePolicyId="658327ea-f89d-4fab-a63d-7e88639e58f6", Compress=True, ResponseHeadersPolicyId=ref("Headers"))
     api = dict(PathPattern="/api/*", TargetOriginId="API", ViewerProtocolPolicy="https-only",
@@ -210,7 +229,7 @@ def add_delivery(r, outputs, code_key):
                FunctionAssociations=[dict(EventType="viewer-request",FunctionARN=attr("Gate","FunctionARN"))])
     r["Delivery"] = resource("CloudFront::Distribution", DistributionConfig=dict(
         Enabled=True, Aliases=[HOST], IPV6Enabled=True, HttpVersion="http2and3", DefaultRootObject="index.html",
-        Comment="Forma AI", Origins=origins, DefaultCacheBehavior=static, CacheBehaviors=[api],
+        Comment="Forma AI", Origins=origins, DefaultCacheBehavior=static, CacheBehaviors=[dict(api, PathPattern="/api/speech-stream", TargetOriginId="Speech"), api],
         ViewerCertificate=dict(AcmCertificateArn=ref("Certificate"), SslSupportMethod="sni-only",
                                MinimumProtocolVersion="TLSv1.2_2021")))
     r["Grant"] = resource("S3::BucketPolicy", Bucket=ref("Files"), PolicyDocument=dict(

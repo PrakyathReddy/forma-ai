@@ -1,3 +1,4 @@
+import type { SpeechPipe } from "./fastSpeech.ts";
 import { names, ticket } from "./VoiceAgentStream.ts";
 import { handTestId, handTestName, moves, type Lang } from "./domain.ts";
 import { voiceCommand } from "./voiceIntent.ts";
@@ -11,6 +12,7 @@ export function needsMoreSpeech(text: string) {
     .replace(/[.?!,।…]+$/u, "")
     .trim();
   // A recognizer may finalize only the subject of a question during a gap.
+  if (/^(?:in simple terms|in plain english)$/.test(tail)) return true;
   if (
     /\b(?:what|where|how|why|when) (?:does|did|would|should|can|could) (?:it|this|that|i|we|they|you)$/.test(
       tail,
@@ -18,7 +20,7 @@ export function needsMoreSpeech(text: string) {
   )
     return true;
   if (
-    /\b(?:i was wondering|i(?: am|['’]?m) curious|help me understand|give me an example of|the purpose of|is it true that|how would you describe|how can i distinguish|in simple terms|out of curiosity)$/.test(
+    /\b(?:i was wondering|i(?: am|['’]?m) curious|help me understand|give me an example of|the purpose of|is it true that|how would you describe|how can i distinguish|out of curiosity)$/.test(
       tail,
     )
   )
@@ -49,6 +51,8 @@ export function liveSetStream(
   anticipate?: (text: string) => void,
   connected?: () => void,
   cancelAnswer?: () => void,
+  synthesize?: SpeechPipe,
+  mayStream?: (text: string) => boolean,
 ) {
   let socket: WebSocket | undefined;
   let ready = false,
@@ -67,10 +71,69 @@ export function liveSetStream(
     connectTimer = 0,
     renewTimer = 0,
     next = 0;
-  let queued: [string, number][] = [];
+  let queued: [string | Uint8Array, number][] = [];
   let reconnects = 0;
   const playing = new Set<AudioBufferSourceNode>();
+  let attempt: AbortController | undefined;
+  let attempted = false;
+  let direct = false,
+    losses = 0,
+    cooldown = 0;
+  function cancelSpeech() {
+    attempted = false;
+    attempt?.abort();
+    attempt = undefined;
+  }
+  function raceSpeech() {
+    // Only prepare an eligible final transcript. The real route and quiet
+    // gate still run in commit before either stream may play.
+    // Avoid paying for a second path on every turn of a slow connection.
+    if (
+      !synthesize ||
+      (!question &&
+        (received ||
+          !draft ||
+          needsMoreSpeech(draft) ||
+          !mayStream?.(draft))) ||
+      !reply ||
+      started ||
+      attempted ||
+      lang !== "en-IN" ||
+      reply.length > 240 ||
+      /[^\x00-\x7f’‘“”–—…]/.test(reply)
+    )
+      return;
+    attempted = true;
+    if (cooldown > 0) {
+      cooldown--;
+      return;
+    }
+    const controller = (attempt = new AbortController());
+    const timeout = AbortSignal.timeout(12500);
+    const job = AbortSignal.any([controller.signal, timeout]);
+    void synthesize(reply, job, (bytes) => {
+      if (
+        job.aborted ||
+        attempt !== controller ||
+        ended ||
+        signal.aborted ||
+        document.hidden
+      )
+        return;
+      play(bytes, 16000);
+    })
+      .catch(() => {
+        if (attempt === controller) cooldown = 5;
+      })
+      .finally(() => {
+        if (attempt !== controller) return;
+        attempt = undefined;
+        if (direct) question = reply = "";
+      });
+  }
   function silence() {
+    cancelSpeech();
+    direct = false;
     for (const source of playing) {
       source.onended = null;
       source.stop();
@@ -172,6 +235,7 @@ export function liveSetStream(
     received = true;
     clearTimeout(deadline);
     if (!route(text)) {
+      cancelSpeech();
       queued = [];
       reply = "";
       return;
@@ -183,31 +247,37 @@ export function liveSetStream(
     queued = [];
     try {
       for (const [data, rate] of early) play(data, rate);
+      raceSpeech();
+      if (direct && !attempt) question = reply = "";
     } catch {
       fail();
     }
   }
-  function play(data: string, rate: number) {
+  function play(data: string | Uint8Array, rate: number) {
+    if (started && direct !== (typeof data !== "string")) return;
     if (!reply || !data) return;
     // Preserve the beginning of an eager reply while the caller may still
     // be thinking. Never play these packets if the utterance is revised.
     if (!question) {
-      if (!received && draft && queued.length < 16 && data.length <= 32000)
+      if (!received && draft && queued.length < 48 && data.length <= 32000)
         queued.push([data, rate]);
       return;
     }
     if (
       ![8000, 16000, 22050, 24000].includes(rate) ||
-      next - audio.currentTime > 10
+      next - audio.currentTime > (typeof data === "string" ? 10 : 30)
     )
       throw Error();
-    const raw = atob(data);
+    const raw =
+      typeof data === "string"
+        ? Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+        : data;
     if (!raw.length || raw.length % 2 || raw.length > 320000) throw Error();
     const buffer = audio.createBuffer(1, raw.length / 2, rate);
     const channel = buffer.getChannelData(0);
     let onset = channel.length;
     for (let i = 0; i < channel.length; i++) {
-      const word = raw.charCodeAt(i * 2) | (raw.charCodeAt(i * 2 + 1) << 8);
+      const word = raw[i * 2] | (raw[i * 2 + 1] << 8);
       channel[i] = ((word << 16) >> 16) / 32768;
       if (onset === channel.length && Math.abs(channel[i]) > 0.008) onset = i;
     }
@@ -232,6 +302,15 @@ export function liveSetStream(
     }
     playing.add(source);
     if (!started) {
+      direct = typeof data !== "string";
+      if (direct) losses = 0;
+      else if (attempt) {
+        cancelSpeech();
+        if (++losses >= 2) {
+          cooldown = 5;
+          losses = 0;
+        }
+      }
       started = true;
       clearTimeout(deadline);
       remember(question, reply);
@@ -259,7 +338,7 @@ export function liveSetStream(
         m.type === "server.event.user_interrupt" ||
         m.type === "server.event.user_speech_start"
       ) {
-        if (claimed && !frames) {
+        if (claimed && (!frames || direct || attempt)) {
           if (draft) cancelAnswer?.();
           clearTimeout(deadline);
           silence();
@@ -286,6 +365,7 @@ export function liveSetStream(
           }
           if (!claimed || started || (received && !question)) return;
           if (draft !== text) {
+            cancelSpeech();
             queued = [];
             reply = question = "";
             received = false;
@@ -295,6 +375,9 @@ export function liveSetStream(
           }
           commit();
         } else if (m.role === "bot" && draft && !started && !rejected) {
+          if (reply === text) return;
+          cancelSpeech();
+          queued = [];
           // Never let an early bot transcript bypass the user's quiet window.
           // Route unsupported guarantees back through the contextual coach.
           if (
@@ -308,6 +391,7 @@ export function liveSetStream(
             return retryConfirmedQuestion();
           }
           reply = text;
+          raceSpeech();
         }
       }
       if (
@@ -318,6 +402,7 @@ export function liveSetStream(
       if (
         m.type === "server.media.audio_chunk" &&
         m.status === "completed" &&
+        !direct &&
         started
       ) {
         question = reply = "";

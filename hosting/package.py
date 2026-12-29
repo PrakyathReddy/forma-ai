@@ -8,6 +8,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCES = (
+    "speech-stream.mjs", "hosting/stream.mjs",
     "hosting/access.mjs", "hosting/handler.mjs", "hosting/sessions.mjs", "hosting/workouts.mjs",
     "cowork.mjs", "api.mjs", "coach-voice.mjs", "adjust.mjs", "auth.mjs", "dictate.mjs", "explain.mjs", "document.mjs", "voice-agent.mjs",
     "src/liveQuestions.ts", "src/cameraZoom.ts", "src/coachVoices.ts", "src/preparation.ts", "src/cueQuestion.ts", "src/cueExplanations.ts", "src/trainerCopy.ts",

@@ -1,3 +1,4 @@
+import { addSpeechStream } from "./speech-stream.mjs";
 import { voices, isVoice, clipKey } from "./src/coachVoices.ts";
 import { coachVoice } from "./coach-voice.mjs";
 import { readFile } from "node:fs/promises";
@@ -43,6 +44,7 @@ export function addApi(app, client, apiKey, services = {}) {
       res.json({ text: result.transcript.trim() });
     },
   );
+  addSpeechStream(app,apiKey);
   app.post("/api/speak", async (req, res) => {
     const { text, lang, voice = "Shubh" } = req.body || {};
     if (

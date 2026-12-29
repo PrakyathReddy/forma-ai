@@ -4,7 +4,14 @@ import { segmentSpeech } from "../src/openMic.ts";
 import { liveSetStream } from "../src/liveSetStream.ts";
 import { handTestId, handTestName } from "../src/domain.ts";
 
-async function fixture(t, anticipate, cancel, rejectStart = false) {
+async function fixture(
+  t,
+  anticipate,
+  cancel,
+  rejectStart = false,
+  pipe,
+  eligible,
+) {
   let socket;
   const ac = new AbortController(),
     sent = [],
@@ -81,6 +88,8 @@ async function fixture(t, anticipate, cancel, rejectStart = false) {
     anticipate,
     undefined,
     cancel,
+    pipe,
+    eligible,
   );
   await new Promise((resolve) => setImmediate(resolve));
   socket.onopen();
@@ -395,4 +404,132 @@ test("unsupported claims wait for quiet, retry once with text, and yield to a re
   f.chunk();
   assert.equal(f.retries.length, 1);
   assert.equal(f.played.length, 1);
+});
+
+async function racing(t) {
+  const jobs = [];
+  const pipe = (text, signal, push) =>
+    new Promise((resolve, reject) =>
+      jobs.push({ text, signal, push, resolve, reject }),
+    );
+  const f = await fixture(
+    t,
+    undefined,
+    undefined,
+    false,
+    pipe,
+    (q) => q !== "How many left?",
+  );
+  const ask = (q = "Explain cadence.", a = "Steps per minute.") => {
+    f.stream.begin();
+    f.line("user", q);
+    f.line("bot", a);
+  };
+  return { ...f, jobs, ask, pcm: new Uint8Array(3200).fill(6) };
+}
+test("direct speech can prepare during quiet, never overlap or replay agent speech", async (t) => {
+  const f = await racing(t);
+  f.ask();
+  assert.equal(f.jobs[0].text, "Steps per minute.");
+  f.jobs[0].push(f.pcm);
+  f.chunk();
+  assert.equal(f.played.length, 0);
+  f.quiet();
+  assert.equal(f.played.length, 1);
+  f.chunk();
+  f.jobs[0].push(f.pcm);
+  assert.equal(f.played.length, 2);
+  assert.equal(f.history.length, 1);
+  f.emit("event.user_interrupt");
+  assert.ok(f.jobs[0].signal.aborted);
+  assert.ok(f.played.every((p) => p.stopped));
+  f.jobs[0].push(f.pcm);
+  assert.equal(f.played.length, 2);
+});
+test("agent speech wins against slow or failed synthesis and repeated losses back off", async (t) => {
+  const f = await racing(t);
+  for (let i = 0; i < 2; i++) {
+    f.ask();
+    f.quiet();
+    f.jobs[i].push(new Uint8Array(3200));
+    f.chunk();
+    assert.ok(f.jobs[i].signal.aborted);
+    f.jobs[i].push(f.pcm);
+    assert.equal(f.played.length, i + 1);
+  }
+  for (let i = 0; i < 5; i++) {
+    f.ask();
+    f.quiet();
+    f.chunk();
+  }
+  assert.equal(f.jobs.length, 2);
+  f.ask();
+  f.quiet();
+  f.jobs[2].reject(Error("offline"));
+  await new Promise((resolve) => setImmediate(resolve));
+  f.chunk();
+  assert.equal(f.played.length, 8);
+});
+test("no speculative audio for local facts, unfinished questions, unsafe claims or revised turns", async (t) => {
+  const f = await racing(t);
+  f.ask("How many left?");
+  f.quiet();
+  f.ask("Could you tell me about");
+  f.quiet();
+  f.ask("Why practice balance?", "It prevents injuries.");
+  f.quiet();
+  assert.equal(f.jobs.length, 0);
+  f.ask();
+  f.jobs[0].push(f.pcm);
+  f.line("user", "Explain stride length.");
+  assert.ok(f.jobs[0].signal.aborted);
+  f.line("bot", "The distance covered.");
+  f.jobs[1].push(f.pcm);
+  f.quiet();
+  assert.deepEqual(f.history, [
+    ["Explain stride length.", "The distance covered."],
+  ]);
+  f.ac.abort();
+  assert.ok(f.jobs[1].signal.aborted);
+});
+
+test("resuming before quiet cancels even fully synthesized audio, including late responses", async (t) => {
+  const f = await racing(t);
+  for (let gap = 0; gap < 10; gap++) {
+    f.ask();
+    const job = f.jobs.at(-1);
+    for (let j = 0; j < gap; j++) f.stream.observe(new ArrayBuffer(1280));
+    job.push(f.pcm);
+    job.resolve();
+    await new Promise((resolve) => setImmediate(resolve));
+    f.emit("event.user_speech_start");
+    job.push(f.pcm);
+    f.quiet();
+    assert.equal(f.played.length, 0);
+  }
+  f.ask("What is cadence?", "సమాధానం");
+  f.quiet();
+  f.chunk();
+  assert.equal(f.jobs.length, 10);
+  assert.equal(f.played.length, 1);
+});
+
+test("the selected stream stays exclusive across different arrival orders", async (t) => {
+  for (const directAt of [0, 4, 9, 10, 12, 15])
+    for (const agentAt of [0, 5, 8, 10, 13, 15]) {
+      const f = await racing(t);
+      f.ask();
+      const job = f.jobs[0];
+      for (let i = 0; i <= 16; i++) {
+        if (i === directAt) job.push(f.pcm);
+        if (i === agentAt) f.chunk();
+        f.stream.observe(new ArrayBuffer(1280));
+        assert.equal(
+          f.played.length,
+          i >= 9 && i >= Math.min(directAt, agentAt) ? 1 : 0,
+        );
+      }
+      assert.equal(f.history.length, 1);
+      f.ac.abort();
+    }
 });
