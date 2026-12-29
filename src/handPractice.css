@@ -249,3 +249,94 @@
 .hand-test .practice-times > span {
   min-width: 0;
 }
+
+.hand-test .pace-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0;
+  padding-block: 12px;
+  border-block: 1px solid var(--line);
+  text-align: center;
+}
+.pace-stats div + div {
+  border-left: 1px solid var(--line);
+}
+.pace-stats dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.pace-stats dd {
+  margin: 2px 0 0;
+  font-size: clamp(20px, 2vw, 26px);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.pace-stats div:first-child dd,
+.hand-test .player .question-hint {
+  color: var(--accent);
+}
+.set-seal {
+  justify-self: center;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #151814;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .set-seal {
+    animation: seal-set 0.65s ease-out;
+  }
+  .practice-summary .practice-times,
+  .pace-stats {
+    animation: reveal-pace 0.45s ease-out both;
+  }
+  @keyframes seal-set {
+    from {
+      transform: scale(0.6);
+      box-shadow: 0 0 0 0 #bbfc5866;
+    }
+    55% {
+      transform: scale(1.09);
+    }
+    to {
+      transform: scale(1);
+      box-shadow: 0 0 0 20px #bbfc5800;
+    }
+  }
+  @keyframes reveal-pace {
+    from {
+      opacity: 0;
+      transform: translateY(5px);
+    }
+  }
+}
+@media (max-width: 850px) {
+  .hand-test.is-idle .frame:has(.practice-summary) {
+    height: 214px;
+  }
+  .practice-summary {
+    gap: 5px;
+  }
+  .practice-summary .practice-times {
+    margin-top: 4px;
+    gap: 9px;
+  }
+  .set-seal {
+    height: 32px;
+    width: 32px;
+  }
+}
+.hand-test .hand-details .practice-sample.next-move {
+  background: #1d2317;
+  border: 1px solid #495631;
+  border-radius: 12px;
+  color: var(--accent);
+  padding: 12px;
+}
+.hand-test .next-move span {
+  display: grid;
+  gap: 3px;
+}

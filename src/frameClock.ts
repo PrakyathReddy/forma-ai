@@ -14,6 +14,7 @@ export function watchVideoFrames(
     request = 0,
     lastArrival = host.performance.now(),
     lastMedia: number | undefined,
+    lastPresented: number | undefined,
     timestamp = 0;
 
   function interrupt() {
@@ -48,7 +49,19 @@ export function watchVideoFrames(
     schedule();
     if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
 
-    const media = Math.round((metadata?.mediaTime ?? video.currentTime) * 1000);
+    // Some WebKit MediaStreams present fresh frames with mediaTime stuck
+    // at zero. Only use playback time when a new presentation is proven.
+    let seconds = metadata?.mediaTime ?? video.currentTime;
+    if (metadata && Number.isSafeInteger(metadata.presentedFrames)) {
+      const count = metadata.presentedFrames;
+      if (seconds === 0 && lastPresented !== undefined) {
+        if (count === lastPresented) return;
+        if (count > lastPresented && video.currentTime > 0)
+          seconds = video.currentTime;
+      }
+      lastPresented = metadata.mediaTime === 0 ? count : undefined;
+    }
+    const media = Math.round(seconds * 1000);
     if (!Number.isSafeInteger(media) || media < 0 || media === lastMedia)
       return;
     const wall = host.performance.now();

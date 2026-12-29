@@ -62,3 +62,31 @@ export function handTracker() {
     return rep ? { rep, step, durationMs } : { rep, step };
   };
 }
+
+// Check framing in the original camera image, independent of display zoom.
+// Only suggest moving closer before arming the first open palm. A closing
+// fist naturally gets smaller and must not invalidate an active cycle.
+export function handFraming(points: { x: number; y: number }[] = []) {
+  if (points.length !== 21) return "Show one whole hand";
+  if (
+    points.some(
+      ({ x, y }) =>
+        !Number.isFinite(x) ||
+        !Number.isFinite(y) ||
+        x < 0 ||
+        x > 1 ||
+        y < 0 ||
+        y > 1,
+    )
+  )
+    return "Move your hand toward the center";
+  const xs = points.map((p) => p.x),
+    ys = points.map((p) => p.y);
+  if (
+    Math.max(
+      Math.max(...xs) - Math.min(...xs),
+      Math.max(...ys) - Math.min(...ys),
+    ) < 0.12
+  )
+    return "Bring your palm closer";
+}

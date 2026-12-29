@@ -63,11 +63,12 @@ function camera(mode = "native") {
       callback();
     }
   }
-  function frame(mediaMs, elapsed = 33) {
+  function frame(mediaMs, elapsed = 33, presentedFrames) {
     wall += elapsed;
     const { callback, kind } = pending;
     pending = undefined;
-    if (kind === "native") callback(wall, { mediaTime: mediaMs / 1000 });
+    if (kind === "native")
+      callback(wall, { mediaTime: mediaMs / 1000, presentedFrames });
     else {
       video.currentTime = mediaMs / 1000;
       callback(wall);
@@ -163,4 +164,21 @@ test("backward jumps, forward gaps, and late watchdogs interrupt before inferenc
     assert.equal(events[3] - events[2], 40);
     cleanup();
   }
+});
+
+test("zero WebKit timestamps require both a new presentation and an advancing clock", () => {
+  const { frame, events, video, cleanup } = camera();
+  for (const [count, time] of [
+    [1, 0],
+    [2, 0.04],
+    [2, 0.07],
+    [3, 0.08],
+    [4, 0.08],
+    [5, 0.16],
+  ]) {
+    video.currentTime = time;
+    frame(0, 33, count);
+  }
+  assert.deepEqual(events, [0, 40, 80, 160]);
+  cleanup();
 });

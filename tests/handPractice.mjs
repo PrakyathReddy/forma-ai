@@ -151,7 +151,9 @@ export async function checkHandPractice(browser, app, viewport) {
       window.AudioWorkletNode = undefined;
     });
     await page.goto(app);
-    const invite = page.getByRole("button", { name: /Try the hand workout/ });
+    const invite = page.getByRole("button", {
+      name: /Try Forma in 30 seconds/,
+    });
     await expect(invite).toBeInViewport({ ratio: 1 });
     await invite.click();
     await btn("Start hands-free").waitFor();
@@ -171,6 +173,9 @@ export async function checkHandPractice(browser, app, viewport) {
     await btn("Test again").waitFor();
     await release();
     await expect(page.locator(".practice-summary .measured")).toHaveCount(5);
+    await expect(page.locator(".pace-stats dd")).toHaveCount(3);
+    await expect(btn("Explore full-body biomechanics")).toBeVisible();
+    assert.equal(spoken.length, 0);
     assert.deepEqual(await snapshot(), initial);
     await btn("Test again").click();
     await expect(count).toHaveText("0");

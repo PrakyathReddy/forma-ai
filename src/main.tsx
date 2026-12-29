@@ -1,4 +1,4 @@
-import {VoicePicker} from "./VoicePicker";
+import { VoicePicker } from "./VoicePicker";
 import { handTestReps } from "./domain";
 import { lazy, Suspense, useEffect, useMemo, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -1113,10 +1113,8 @@ function App({ account }: { account: ReturnType<typeof useAccount> }) {
               >
                 <Hand size={21} aria-hidden="true" />
                 <span>
-                  <strong>Try the hand workout</strong>
-                  <small>
-                    {handTestReps} seated reps · Live voice coaching
-                  </small>
+                  <strong>Try Forma in 30 seconds</strong>
+                  <small>Hand workout · No equipment or sign-up</small>
                 </span>
                 <ChevronRight size={20} aria-hidden="true" />
               </button>

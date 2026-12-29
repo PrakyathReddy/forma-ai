@@ -154,3 +154,34 @@ test("only a measured hand duration supplies a timing answer in each coaching la
     assert.doesNotMatch(answer, /0\.7|undefined|%/);
   }
 });
+
+import { handRecap, handSummary } from "../src/handFeedback.ts";
+import { handFraming } from "../src/hand.ts";
+
+test("framing distinguishes missing, small, clipped and usable hands", () => {
+  const points = Array.from({ length: 21 }, (_, i) => ({
+    x: 0.35 + i * 0.01,
+    y: 0.4,
+  }));
+  assert.equal(handFraming(), "Show one whole hand");
+  assert.equal(handFraming(points), undefined);
+  assert.match(handFraming(points.map((p) => ({ ...p, x: 0.4 }))), /closer/);
+  points[0].y = -0.1;
+  assert.match(handFraming(points), /center/);
+});
+test("practice recaps use only measured complete sets, in the chosen language", () => {
+  const readings = [1300, 1100, 1000, 900, 700];
+  assert.deepEqual(handSummary(readings, 5), {
+    average: "1.0",
+    fastest: "0.7",
+    slowest: "1.3",
+    insight: "Your last rep was 0.6 seconds quicker than your first.",
+  });
+  assert.match(handSummary([400, 450, 410], 3).insight, /tenth/);
+  assert.match(handSummary([400, 800, 400], 3).insight, /0.4 seconds apart/);
+  for (const lang of Object.keys(languages)) {
+    assert.match(handRecap(lang, readings, 5), /1\.0/);
+  }
+  for (const bad of [[], [100], [NaN, 800], [Infinity, 500], [0, 500]])
+    assert.equal(handRecap("en-IN", bad, 2), undefined);
+});

@@ -31,6 +31,8 @@ try {
       navigator.mediaDevices,
     );
     navigator.mediaDevices.getUserMedia = async (opts) => {
+      if (window.denyCam && opts.video)
+        throw new DOMException("Blocked", "NotAllowedError");
       if (window.denyMic && opts.audio)
         throw new DOMException("Blocked", "NotAllowedError");
       const stream = await get(opts);
@@ -46,6 +48,12 @@ try {
   await p.context().grantPermissions(["camera", "microphone"]);
   await p.goto(app + "/?test=hand");
   const start = p.getByRole("button", { name: "Start hands-free" });
+  await p.evaluate(() => (window.denyCam = true));
+  await start.click();
+  await expect(p.getByText(/Camera unavailable/)).toBeVisible();
+  assert.equal(await p.evaluate(() => window.tracks.length), 0);
+  assert.deepEqual(calls, []);
+  await p.evaluate(() => (window.denyCam = false));
   await start.click();
   await expect(p.getByText(/Voice request limit reached/)).toBeVisible({
     timeout: 10000,

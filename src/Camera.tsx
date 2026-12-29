@@ -26,7 +26,7 @@ import {
   type RepMetrics,
 } from "./formMetrics";
 import { LiveForm } from "./LiveForm";
-import { handTracker } from "./hand";
+import { handFraming, handTracker } from "./hand";
 import {
   gestureControl,
   gestureReturn,
@@ -419,6 +419,7 @@ export function Camera({
                   : "Hold to " + command.action,
               );
             } else if ("gestures" in result) {
+              const framing = handFraming(result.landmarks[0]);
               const visible =
                 pts.length === 21 && pts.every((p) => p.visibility > 0);
               const gesture = visible ? result.gestures[0]?.[0] : undefined;
@@ -456,8 +457,8 @@ export function Camera({
               setNote(
                 !counting
                   ? "Counting paused"
-                  : !visible
-                    ? "Show one whole hand"
+                  : framing && (!visible || frame.step === "open")
+                    ? framing
                     : {
                         open: "Show your open palm",
                         close: "Make a loose fist",

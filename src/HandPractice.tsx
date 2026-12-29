@@ -23,7 +23,12 @@ import type { ZoomHandle } from "./useCameraZoom";
 import { Camera } from "./Camera";
 import { GestureHelp, HandsFree } from "./HandsFree";
 import { handTestReps, handTestId, type Lang } from "./domain";
-import { handAnswer, squeezeTime } from "./handFeedback";
+import {
+  handAnswer,
+  handRecap,
+  handSummary,
+  squeezeTime,
+} from "./handFeedback";
 import { PracticeReplay } from "./PracticeReplay";
 import "./handPractice.css";
 import type { CheckIn, Decision } from "./checkIn";
@@ -69,6 +74,13 @@ export function HandPractice({
   const reps = totalReps(work);
   const target = work.banked + work.plan.items[0].reps;
   const done = finished(work);
+  const summary = done ? handSummary(times, reps) : undefined;
+  const recap = useRef<AbortController | undefined>(undefined);
+  function cancelRecap() {
+    recap.current?.abort();
+    recap.current = undefined;
+  }
+  useLayoutEffect(() => cancelRecap, [lang, blocked, sample, voice]);
   const active = mode !== "off" && !blocked;
   const enabled = active && mode !== "camera";
   const paused = mode === "paused" || mode === "checkBack";
@@ -161,6 +173,7 @@ export function HandPractice({
     work.deadline !== undefined && !timeLeft(work.deadline, Date.now());
 
   function stop(message = "") {
+    cancelRecap();
     quiet();
     setMode("off");
     setCheck(undefined);
@@ -235,6 +248,8 @@ export function HandPractice({
   }, [active, enabled, check, work, paused, done, lang]);
 
   function start(withVoice: boolean) {
+    cancelRecap();
+    lastHint.current = -Infinity;
     quiet();
     if (!retry || done || expired()) {
       setWork(fresh());
@@ -262,12 +277,22 @@ export function HandPractice({
     setWork(next);
     if (finished(next)) {
       if (enabled && !open) ask("handAgain");
-      else stop();
+      else {
+        stop();
+        const line = enabled && handRecap(lang, readings, totalReps(next));
+        if (line) {
+          const job = (recap.current = new AbortController());
+          void speakAndWait(line, lang, job.signal, 3500).catch(() => {
+            if (!job.signal.aborted && recap.current === job)
+              setNote("Audio unavailable. Your results are shown here.");
+          });
+        }
+      }
     } else if (enabled && !open && totalReps(next) === 2) {
       ask("handContinue", readings);
     }
     setCorrected(praise ? totalReps(next) : 0);
-    if (praise)
+    if (praise && !finished(next))
       void speakAndWait(
         praise.better,
         lang,
@@ -296,7 +321,9 @@ export function HandPractice({
     if (answer.kind === "pause") {
       if (answer.off || answer.mute) {
         setRetry(reps > 0);
-        if (answer.mute) setVoice(false);
+        // Offer a camera-only continuation after a mid-set voice failure.
+        // At initial startup leave voice enabled for permission retries.
+        if (answer.mute || (answer.off && reps > 0)) setVoice(false);
         return stop(answer.message);
       }
       setCheck(undefined);
@@ -315,6 +342,25 @@ export function HandPractice({
     if (action === "talk") ask("handContinue");
     else if (paused || work.rest) resume();
   }
+  const replayButton = (
+    <button
+      ref={preview}
+      className={done ? "practice-sample next-move" : "practice-sample"}
+      aria-label={
+        done ? "Explore full-body biomechanics" : "Explore a sample rep"
+      }
+      onClick={() => {
+        cancelRecap();
+        showSample(true);
+      }}
+    >
+      <span>
+        {done ? "Explore full-body biomechanics" : "Explore a sample rep"}{" "}
+        <small>Simulated push-up · No camera or mic</small>
+      </span>
+      <ArrowRight size={19} />
+    </button>
+  );
   if (sample)
     return (
       <PracticeReplay
@@ -368,12 +414,15 @@ export function HandPractice({
               onFailure={() => {
                 setRetry(reps > 0);
                 stop(
-                  "Camera unavailable. Check browser permissions or explore the sample rep below.",
+                  "Camera unavailable. Allow camera access in site settings and retry, or explore the sample rep below.",
                 );
               }}
             />
           ) : done ? (
-            <div className="practice-summary">
+            <div className="practice-summary" role="status">
+              <span className="set-seal">
+                <Check size={24} />
+              </span>
               <span className="eyebrow">SET COMPLETE</span>
               <strong>
                 <b>{reps}</b> / {target}
@@ -427,7 +476,7 @@ export function HandPractice({
                       : "HANDS-FREE · MIC OFF"
                     : "CAMERA ONLY"
                   : done
-                    ? "YOUR PRACTICE"
+                    ? "CAMERA AND MIC OFF"
                     : `QUICK PRACTICE · ${handTestReps} REPS`}
               </span>
               <h1>
@@ -439,15 +488,35 @@ export function HandPractice({
                       ? "Getting ready…"
                       : active
                         ? "Open, close, reopen"
-                        : "Try Forma from your chair"}
+                        : "Five reps from your chair"}
               </h1>
+              {summary && (
+                <dl className="pace-stats">
+                  {Object.entries({
+                    Average: summary.average,
+                    Fastest: summary.fastest,
+                    Slowest: summary.slowest,
+                  }).map(([title, value]) => (
+                    <div key={title}>
+                      <dt>{title}</dt>
+                      <dd>{value}s</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
               <p>
                 {done
-                  ? "Camera and mic off. Times run from open palm to open palm."
+                  ? (summary?.insight ??
+                    "Timing incomplete. Only measured reps are shown.")
                   : active
                     ? "Show one whole hand. Hold each position briefly."
                     : "Face your palm toward the camera. Make a loose fist, then open your hand again."}
               </p>
+              {done && (
+                <small>
+                  Each rep is timed from closing your palm to reopening it.
+                </small>
+              )}
               {listening && (
                 <p role="status">
                   {corrected === reps &&
@@ -456,6 +525,13 @@ export function HandPractice({
                     ? handCoaching[lang]?.better
                     : conversation}
                 </p>
+              )}
+              {listening && conversation === "Listening" && (
+                <small className="question-hint">
+                  {reps
+                    ? "Ask “How many have I done?”"
+                    : "Try saying “Adjust the camera”"}
+                </small>
               )}
               {note && (
                 <p className="voice-note" role="status">
@@ -491,6 +567,7 @@ export function HandPractice({
                 </div>
               ) : (
                 <>
+                  {done && replayButton}
                   <label className="practice-voice">
                     <AudioLines size={19} /> Voice coach
                     <input
@@ -503,7 +580,7 @@ export function HandPractice({
                   <small id="practice-consent">
                     {voice
                       ? open
-                        ? "Ask me anything while you move. Mic on during the set. Audio streams to Sarvam, including background voices. Command checks and fallback use clips up to 8 seconds."
+                        ? "Mic on during the set. Audio streams to Sarvam, including background voices. Command checks and fallback use clips up to 8 seconds."
                         : done || retry
                           ? "After each question, Sarvam processes up to 8 seconds of mic audio."
                           : "Say “start”. After two reps, ask “How did I do?” or say “yes” to continue. Sarvam processes up to 8 seconds of mic audio after each question."
@@ -548,20 +625,7 @@ export function HandPractice({
               )}
             </section>
           )}
-          {!active && (
-            <button
-              ref={preview}
-              className="practice-sample"
-              aria-label="Explore a sample rep"
-              onClick={() => showSample(true)}
-            >
-              <span>
-                Explore a sample rep{" "}
-                <small>Simulated push-up · No camera or mic</small>
-              </span>
-              <ArrowRight size={19} />
-            </button>
-          )}
+          {!active && !done && replayButton}
         </div>
       </div>
     </main>

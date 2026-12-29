@@ -25,11 +25,12 @@ try {
     (r) => r.fulfill({ contentType: "text/javascript", body: vision }),
   );
   let left;
-  const checks = [];
+  const checks = [],
+    recaps = [];
   const long = Buffer.concat([prompt, Buffer.alloc(160000)]);
   long.writeUInt32LE(long.length - 8, 4);
   long.writeUInt32LE(long.length - 44, 40);
-  await page.route("**/api/**", (r) => {
+  await page.route("**/api/**", async (r) => {
     const path = new URL(r.request().url()).pathname;
     if (path === "/api/voice-agent")
       return r.fulfill({ status: 503, json: {} });
@@ -39,6 +40,10 @@ try {
       assert.deepEqual(Object.keys(data).sort(), ["kind", "lang", "left"]);
       assert.equal(data.kind, "encouragement");
       left = data.left;
+      // With a two-left countdown the middle cue can only play after
+      // rep one. Simulate generation missing that window deterministically.
+      if (left === 2 && !slow && !idle && !form)
+        await new Promise((resolve) => setTimeout(resolve, 350));
       return r.fulfill({
         json: {
           break: "Would you like a 30-second rest?",
@@ -47,6 +52,8 @@ try {
         },
       });
     }
+    if (path === "/api/speak" && data.text.includes("averaging"))
+      recaps.push(data.text);
     if (form && path === "/api/speak") {
       const clip = speech[data.lang + ":" + data.text];
       if (data.text === "Good, I saw your palm again.")
@@ -176,11 +183,17 @@ try {
       continue;
     }
     if (n === 2) {
-      await expect
-        .poll(() => page.evaluate(() => window.played.length))
-        .toBe(2);
+      if (left === 1)
+        await expect
+          .poll(() => page.evaluate(() => window.played.length))
+          .toBe(2);
       await page.waitForTimeout(3600);
+      assert.equal(
+        await page.evaluate(() => window.played.length),
+        left === 1 ? 2 : 1,
+      );
     }
+    const finishIndex = left === 1 ? 2 : 1;
     if (n === 5 - left) {
       await expect(
         page
@@ -189,11 +202,11 @@ try {
       ).toBeVisible();
       await expect
         .poll(() => page.evaluate(() => window.played.length))
-        .toBe(3);
+        .toBe(finishIndex + 1);
     }
     if (n === 6 - left)
       await expect
-        .poll(() => page.evaluate(() => window.played[2].paused))
+        .poll(() => page.evaluate((i) => window.played[i].paused, finishIndex))
         .toBe(true);
   }
   if (!idle)
@@ -202,13 +215,30 @@ try {
     await page.evaluate(() => document.body.scrollWidth <= innerWidth),
     true,
   );
+  if (!idle) {
+    await expect.poll(() => recaps.length).toBe(1);
+    assert.ok(
+      recaps[0].includes(
+        "5 reps, averaging " +
+          (await page.locator(".pace-stats dd").first().innerText()).slice(
+            0,
+            -1,
+          ) +
+          " seconds",
+      ),
+    );
+    await page
+      .getByRole("button", { name: "Explore full-body biomechanics" })
+      .click();
+    await expect(page.locator(".practice-summary")).toHaveCount(0);
+  }
   assert.deepEqual(errors, []);
   console.log(
     idle
       ? "Idle offer and spoken acceptance passed"
       : slow
         ? "Slower reps and continuing without a reply passed"
-        : "Five hands-free reps, generated mid-set and finish audio, stale cue cancelled",
+        : "Five hands-free reps, countdown, stale cue cancellation and measured recap passed",
     left,
   );
 } finally {
