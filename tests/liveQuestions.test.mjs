@@ -155,11 +155,17 @@ test("standalone information requests stay streamed while personal measurements 
     "Why would someone train their grip?",
     "Is there a reason for warming up?",
     "Describe the difference between walking and hiking.",
+    "Are bands useful for strength training?",
+    "How can I warm up before running?",
+    "Is a lunge a compound movement?",
   ])
     assert.ok(generalConversation(line), line);
   for (const line of [
     "Can you tell me my remaining reps?",
     "Why was that counted?",
+    "Is my technique improving?",
+    "Are you counting properly?",
+    "How do I look on camera?",
     "What is my next exercise?",
     "Can you skip jumping?",
     "Please describe my form.",

@@ -208,7 +208,14 @@ export function generalConversation(text: string) {
     .replace(
       /^(?:explain|describe|tell|teach|walk) (?:me |us )?(?:about |through )?/,
       "explain ",
+    )
+    // A general technique tutorial is independent of the last measured rep.
+    .replace(
+      /^how (?:do|can|should) i (?=(?:warm up|cool down|learn|practice|perform|train for|prepare for|breathe during|build|do a|do an)\b)/,
+      "how to ",
     );
+  if (/^(?:who|how) are you$/.test(t)) return true;
+  if (/^(?:are|can|do|did|would|could) you /.test(t)) return false;
   if (
     /^(?:what|how) about |^(?:who|what) (?:did|do|should|would|will) you /.test(
       t,
@@ -216,12 +223,12 @@ export function generalConversation(text: string) {
   )
     return false;
   if (
-    /\b(?:i|im|ive|me|my|mine|we|our|this|that|these|those|it|left|remaining|next|current|count|last|again|more|less|reps?|set|camera|replay|rest|switch|replace|move on|instead|done|today|skip|change|avoid|plan|pause|stop|resume|mute|adjust|swap|easier|harder|break|feedback|progress|record|show|minutes?|seconds?)\b/.test(
+    /\b(?:i|im|ive|me|my|mine|we|our|your|this|that|these|those|it|left|remaining|next|current|count|last|again|more|less|reps?|set|camera|replay|rest|switch|replace|move on|instead|done|today|skip|change|avoid|plan|pause|stop|resume|mute|adjust|swap|easier|harder|break|feedback|progress|record|show|minutes?|seconds?)\b/.test(
       t,
     )
   )
     return false;
-  return /^(?:hey|hi|hello|thanks|thank you|nice|great|who are you|how are you|(?:explain|what|whats|which|why|when|how|where|who|is there|are there|does|do|can) .+)$/.test(
+  return /^(?:hey|hi|hello|thanks|thank you|nice|great|who are you|how are you|(?:explain|what|whats|which|why|when|how|where|who|is|are|does|do|can) .+)$/.test(
     t,
   );
 }

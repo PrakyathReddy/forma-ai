@@ -289,6 +289,12 @@ test("microphone and player keep a single turn across thinking pauses and transc
     "What is the difference between running",
     "How does this compare to",
     "I was wondering whether",
+    "Where does that",
+    "Why would you",
+    "What are the benefits of",
+    "What do I do during",
+    "How is this different from",
+    "Can we do lunges rather than",
     "Can you",
     "What muscles do",
     "అంటే",
@@ -326,7 +332,7 @@ test("microphone and player keep a single turn across thinking pauses and transc
       }
     }
   }
-  assert.equal(clips, 168);
+  assert.equal(clips, 252);
 });
 
 test("resumed speech cancels a pending contextual reply during the silence gate", async (t) => {

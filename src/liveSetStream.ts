@@ -10,13 +10,20 @@ export function needsMoreSpeech(text: string) {
     .toLowerCase()
     .replace(/[.?!,।…]+$/u, "")
     .trim();
+  // A recognizer may finalize only the subject of a question during a gap.
+  if (
+    /\b(?:what|where|how|why|when) (?:does|did|would|should|can|could) (?:it|this|that|i|we|they|you)$/.test(
+      tail,
+    )
+  )
+    return true;
   if (
     /\b(?:difference|differences|comparison) between\b(?!.*\b(?:and|versus|vs)\b)/.test(
       tail,
     )
   )
     return true;
-  return /(?:^|\s)(?:between|versus|compared to|such as|whether|explain|difference between|and|or|but|because|if|when|while|the|a|an|my|to|with|about|for|uh|um|like|i was|can you|could you|how do i|what if i|what muscles do|i want|i need|how should i|what is the|do you think|could i|tell me|can i|what are|what is|is it|let me think|give me a second|అంటే|ఇంకా|మరి|और|अगर|लेकिन|मतलब|तो|और फिर|ஆனால்|மற்றும்|ಆದರೆ|ಮತ್ತು|কিন্তু|আর|पण|आणि|પણ|અને|ਪਰ|ਅਤੇ|പക്ഷേ|മറ്റും|എന്നാൽ|କିନ୍ତୁ|ଏବଂ)$/iu.test(
+  return /(?:^|\s)(?:of|during|from|instead of|rather than|between|versus|compared to|such as|whether|explain|difference between|and|or|but|because|if|when|while|the|a|an|my|to|with|about|for|uh|um|like|i was|can you|could you|how do i|what if i|what muscles do|i want|i need|how should i|what is the|do you think|could i|tell me|can i|what are|what is|is it|let me think|give me a second|అంటే|ఇంకా|మరి|और|अगर|लेकिन|मतलब|तो|और फिर|ஆனால்|மற்றும்|ಆದರೆ|ಮತ್ತು|কিন্তু|আর|पण|आणि|પણ|અને|ਪਰ|ਅਤੇ|പക്ഷേ|മറ്റും|എന്നാൽ|କିନ୍ତୁ|ଏବଂ)$/iu.test(
     tail,
   );
 }
@@ -229,6 +236,7 @@ export function liveSetStream(
         m.type === "server.event.user_speech_start"
       ) {
         if (claimed && !frames) {
+          if (draft) cancelAnswer?.();
           clearTimeout(deadline);
           silence();
           queued = [];

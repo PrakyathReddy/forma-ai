@@ -1,5 +1,7 @@
 # Interruptible live coaching
 
+See [the conversational latency tests](conversation-latency.md) for measurements on unfamiliar requests and mid-sentence pauses.
+
 Choose **Start hands-free** with voice on. After the camera is ready, the web app streams mono 16 kHz audio in 8 ms frames to Sarvam. Speak naturally to interrupt playback. The mic remains open while the set is active. Stop, mute, leave the set or switch tabs to close the stream. The service may retain audio and transcripts. The camera stop gesture and on-screen controls remain available.
 
 The browser suppresses the agent’s initial greeting. It waits for a user turn and the corresponding bot transcript before playing speech. It handles counts, movement questions and stop commands separately. A short interruption can trigger a second transcription to check for stop, pause or mute. For longer sets the browser can renew a three-minute connection between turns. If the stream fails, the clip-based coach takes over.
