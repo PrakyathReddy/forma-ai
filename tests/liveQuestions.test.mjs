@@ -1,0 +1,149 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  liveQuestion,
+  liveAnswer,
+  generalConversation,
+} from "../src/liveQuestions.ts";
+import { voiceCommand } from "../src/voiceIntent.ts";
+import { languages, moves } from "../src/domain.ts";
+import { startWorkout } from "../src/workout.ts";
+import { addAdjustment } from "../adjust.mjs";
+
+test("conversational controls preserve stop priority and require unqualified agreement", () => {
+  for (const [text, k] of [
+    ["Coach, can we take a quick breather?", "rest"],
+    ["Hang on", "pause"],
+    ["Let me catch my breath", "rest"],
+    ["Go quiet", "mute"],
+    ["Let's get back to it", "resume"],
+    ["That works for me", "accept"],
+    ["Coach, that's enough for today", "stop"],
+    ["How many more? Stop now.", "stop"],
+  ])
+    assert.equal(voiceCommand(text), k, text);
+  for (const t of [
+    "That sounds good, but skip this",
+    "That works for me?",
+    "I don't want a break",
+    "Maybe let's keep going",
+    "Can we go ahead?",
+  ])
+    assert.ok(!["resume", "accept", "rest"].includes(voiceCommand(t)), t);
+});
+test("workout phrasing never treats a combined request as a standalone question", () => {
+  for (const [q, key] of [
+    ["Coach, remind me how many have I done so far?", "completed"],
+    ["Can you tell me how many more of these?", "remaining"],
+    ["And in total?", "total"],
+    ["What comes after this set?", "next"],
+    ["Was that any better?", "progress"],
+    ["Did that adjustment make any difference?", "progress"],
+    ["Can I get a break instead?", undefined],
+    ["How many left but no more jumping", undefined],
+    ["Am I doing this right?", "form"],
+    ["Play that back", "replay"],
+    ["Why did you correct me?", "why"],
+    ["How many left and stop", undefined],
+    ["What did you just say?", "repeatReply"],
+    ["What's my target?", "target"],
+  ])
+    assert.equal(liveQuestion(q), key, q);
+  assert.ok(generalConversation("Which muscles do push ups work?"));
+  for (const q of [
+    "Can you switch these out?",
+    "How many have I done?",
+    "Do I look okay?",
+    "What's coming next?",
+    "మరి ఇప్పుడు?",
+  ])
+    assert.ok(!generalConversation(q));
+});
+test("answers use the latest local counter, banked work and round boundaries", () => {
+  const w = {
+    ...startWorkout({
+      title: "Test",
+      rounds: 2,
+      items: [
+        { id: 0, reps: 8 },
+        { id: 1, reps: 9 },
+      ],
+    }),
+    index: 1,
+    banked: 3,
+    count: 2,
+  };
+  const answer = (q) => liveAnswer(q, w, "en-IN");
+  assert.match(answer("completed"), /2 of 9/);
+  assert.match(answer("total"), /13/);
+  assert.ok(answer("next").includes(moves[0].name));
+  w.count++;
+  assert.match(answer("remaining"), /6 left/);
+  w.index = 3;
+  assert.match(answer("round"), /2/);
+  assert.match(answer("next"), /last set/);
+  for (const lang of Object.keys(languages))
+    for (const q of [
+      "form",
+      "remaining",
+      "total",
+      "completed",
+      "round",
+      "next",
+      "target",
+      "current",
+    ])
+      assert.ok(liveAnswer(q, w, lang));
+});
+test("server only returns allowlisted lookups, never model counts, timers or plan edits", async () => {
+  let turn = { kind: "lookup", query: "completed" };
+  let handler;
+  addAdjustment(
+    {
+      post(_, fn) {
+        handler = fn;
+      },
+    },
+    {
+      chat: {
+        async completions() {
+          return { choices: [{ message: { content: JSON.stringify(turn) } }] };
+        },
+      },
+    },
+    {},
+  );
+  const ask = (text) =>
+    handler(
+      {
+        body: {
+          text,
+          lang: "en-IN",
+          handsFree: true,
+          currentId: 0,
+          dialogue: [],
+          prior: { seconds: 300, avoid: [], quiet: false, standing: false },
+        },
+      },
+      { json: (data) => data },
+    );
+  assert.equal((await ask("How far have we gotten?")).query, "completed");
+  turn = { kind: "lookup", query: "remaining", count: 99 };
+  assert.equal((await ask("How far have we gotten?")).kind, "clarify");
+  turn = { kind: "lookup", query: "resume" };
+  assert.equal((await ask("How far have we gotten?")).kind, "clarify");
+  turn = { kind: "unknown" };
+  assert.equal((await ask("How far have we gotten?")).kind, "clarify");
+  assert.equal(
+    (await ask("Did that adjustment make any difference?")).query,
+    "progress",
+  );
+  assert.equal(
+    (await ask("Give me 20 seconds to catch my breath")).breakSeconds,
+    20,
+  );
+  assert.equal(
+    (await ask("Give me 90 seconds to catch my breath")).breakSeconds,
+    undefined,
+  );
+});

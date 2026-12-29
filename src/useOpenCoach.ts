@@ -1,4 +1,11 @@
 import {
+  generalConversation,
+  liveQuestion,
+  liveAnswer,
+  isLookup,
+  type Lookup,
+} from "./liveQuestions.ts";
+import {
   zoomRequest,
   conflictingZoom,
   cameraCandidate,
@@ -122,6 +129,29 @@ export function useOpenCoach(options: Options) {
     let request: AbortController | undefined;
     let live: ReturnType<typeof liveSetStream> | undefined;
     const recent: [string, string][] = [];
+    let lastAnswer: string | undefined;
+    let lastTopic: Lookup | undefined;
+    function remember(text: string, line: string) {
+      lastAnswer = line;
+      lastTopic = undefined;
+      recent.push([text, line]);
+      if (recent.length > 3) recent.shift();
+    }
+    function readWorkout(query: Lookup) {
+      const { work, observation } = latest.current;
+      const line = liveAnswer(
+        query,
+        work,
+        lang,
+        query === "form" ? observation() : undefined,
+        lastAnswer,
+      );
+      if (line && query !== "repeatReply") {
+        lastAnswer = line;
+        lastTopic = query;
+      }
+      return line;
+    }
     // Overlap fetching a stock count clip with the quiet window. Keep at
     // most one and recheck the actual tally when the turn is committed.
     let preparedCount:
@@ -225,7 +255,15 @@ export function useOpenCoach(options: Options) {
         latest.current.work.limits,
         AbortSignal.any([signal, lifetime.signal, AbortSignal.timeout(13000)]),
         true,
-        recent,
+        lastTopic
+          ? [
+              ...recent.slice(-2),
+              ["Workout question", "Local lookup: " + lastTopic] as [
+                string,
+                string,
+              ],
+            ]
+          : recent,
         true,
         cameraCandidate(text),
       );
@@ -244,6 +282,7 @@ export function useOpenCoach(options: Options) {
         !/[?？]$|^(?:what|why|where|when|who|how|can you|could you)\b/iu.test(
           text,
         ) ||
+        liveQuestion(text) ||
         zoomIntent(text) ||
         respondsToOffer(text) ||
         voiceCommand(text) ||
@@ -352,16 +391,27 @@ export function useOpenCoach(options: Options) {
           return;
         }
         const c = trainerCopy(lang);
-        const question = trainerQuestion(text, lang);
+        const query = liveQuestion(text);
+        const question =
+          query === "remaining" ? "count" : trainerQuestion(text, lang);
         let line: string | undefined;
         let audioReply: string | Blob | undefined;
         if (
           command === "rest" ||
+          query === "why" ||
+          query === "progress" ||
+          query === "replay" ||
           replayRequested(text) ||
           evidenceQuestion(text)
         ) {
           close();
           handoff(text);
+          return;
+        }
+        if (command === "repeat" && lastAnswer) {
+          set(lastAnswer);
+          await speakAndWait(lastAnswer, lang, ac.signal);
+          if (!closed && !ac.signal.aborted) set("Listening");
           return;
         }
         if (command) {
@@ -393,6 +443,7 @@ export function useOpenCoach(options: Options) {
           (move === handTestId && handTimingQuestion(text))
         )
           line = observation() ?? c.unseen;
+        else if (query) line = readWorkout(query);
         else {
           set("Thinking…");
           const prepared = await candidate?.reply;
@@ -410,11 +461,18 @@ export function useOpenCoach(options: Options) {
             return await clarify(ac);
           }
           if (reply.kind === "clarify") return await clarify(ac);
-          if (reply.kind === "answer") {
+          if (reply.kind === "lookup") {
+            if (!isLookup(reply.query)) return await clarify(ac);
+            if (["why", "progress", "replay"].includes(reply.query)) {
+              close();
+              latest.current.handoff(text, { result: reply, started });
+              return;
+            }
+            line = readWorkout(reply.query);
+          } else if (reply.kind === "answer") {
             line = reply.reply;
             audioReply = reply.audio;
-            recent.push([text, line]);
-            if (recent.length > 3) recent.shift();
+            remember(text, line);
           } else if (reply.kind === "observation")
             line = latest.current.observation() ?? c.unseen;
           else {
@@ -423,7 +481,14 @@ export function useOpenCoach(options: Options) {
             return;
           }
         }
-        if (!line) return;
+        if (!line) return await clarify(ac);
+        if (
+          question ||
+          (!query && move === handTestId && handTimingQuestion(text))
+        ) {
+          lastAnswer = line;
+          lastTopic = question === "count" ? "remaining" : "form";
+        }
         lastReply = Date.now();
         set(line);
         await speakAndWait(line, lang, ac.signal, undefined, audioReply);
@@ -443,6 +508,12 @@ export function useOpenCoach(options: Options) {
         // The live agent streams Shubh only. Keep streaming recognition,
         // but synthesize other voices via the same contextual answer path.
         currentVoice() !== "Shubh" ||
+        liveQuestion(text) ||
+        lastTopic ||
+        // Keep obvious general knowledge turns on the low-latency audio
+        // stream. Contextual turns and unfamiliar requests get the full
+        // interpreter so a paraphrase cannot bypass workout controls.
+        !generalConversation(text) ||
         zoomIntent(text) ||
         conflictingZoom(text) ||
         cameraCandidate(text) ||
@@ -563,8 +634,7 @@ export function useOpenCoach(options: Options) {
         set,
         (text, line) => {
           lastReply = Date.now();
-          recent.push([text, line]);
-          if (recent.length > 3) recent.shift();
+          remember(text, line);
         },
         anticipate,
         () => anticipate(),
@@ -695,6 +765,7 @@ export function useOpenCoach(options: Options) {
           latest.current.work.count
         )
           return;
+        lastAnswer = line;
         lastReply = Date.now();
         await speakAndWait(line, lang, intro.signal, 1600);
       } catch {

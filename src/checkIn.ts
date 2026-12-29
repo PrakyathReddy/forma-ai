@@ -1,3 +1,9 @@
+import {
+  liveAnswer,
+  liveQuestion,
+  isLookup,
+  type Lookup,
+} from "./liveQuestions.ts";
 import { validLimits } from "./backup.ts";
 import { handTestId, type Lang } from "./domain.ts";
 import {
@@ -241,6 +247,12 @@ export async function runCheckIn(
       if (outOfTime()) return pause(noTime);
       // The rep counter is authoritative even on exercises without a
       // biomechanics profile. Only form answers require an observation.
+      const lookup =
+        command === null
+          ? turn === 0 && prepared?.result.kind === "lookup"
+            ? prepared.result.query
+            : liveQuestion(text)
+          : undefined;
       const local = command === null ? trainerQuestion(text, lang) : undefined;
       let answer: string | undefined;
       const c = trainerCopy(lang);
@@ -252,7 +264,24 @@ export async function runCheckIn(
         command === null && (repAnswer || evidence)
           ? evidenceQuestion(text)
           : undefined;
-      if (command === null && move === handTestId && handTimingQuestion(text)) {
+      function resolveLookup(q: Lookup) {
+        if (q === "why" || q === "progress") {
+          if (evidence && evidence.status !== "unavailable") focus = q;
+          return explainEvidence(q, lang, evidence);
+        }
+        if (q === "replay") {
+          replay = canReplay ? turn + 1 : undefined;
+          return replay ? replayPhrases[lang][1] : c.unseen;
+        }
+        return liveAnswer(q, work, lang, repAnswer, line);
+      }
+      if (lookup === "repeatReply") continue;
+      if (lookup) answer = resolveLookup(lookup);
+      else if (
+        command === null &&
+        move === handTestId &&
+        handTimingQuestion(text)
+      ) {
         answer = repAnswer ?? c.unseen;
       } else if (question) {
         answer = explainEvidence(question, lang, evidence);
@@ -363,9 +392,19 @@ export async function runCheckIn(
                 dialogue,
               );
         ensureActive();
-        if (result.kind === "answer" || result.kind === "observation") {
+        if (result.kind === "lookup" && result.query === "repeatReply")
+          continue;
+        if (
+          result.kind === "answer" ||
+          result.kind === "observation" ||
+          (result.kind === "lookup" && isLookup(result.query))
+        ) {
           const reply =
-            result.kind === "answer" ? result.reply : (repAnswer ?? c.unseen);
+            result.kind === "lookup" && result.query
+              ? resolveLookup(result.query)
+              : result.kind === "answer"
+                ? result.reply
+                : (repAnswer ?? c.unseen);
           if (!reply || outOfTime()) return pause(unchanged);
           if (result.kind === "answer") dialogue.push([text, reply]);
           // Keep any unconfirmed change pending. Answering is never consent.

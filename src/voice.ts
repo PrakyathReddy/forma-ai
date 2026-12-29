@@ -70,9 +70,11 @@ export async function listen(
 }
 
 export type Adjustment = {
+  query?: import("./liveQuestions").Lookup;
   audio?: string;
   zoom?: import("./cameraZoom").ZoomAction;
   kind:
+    | "lookup"
     | "camera"
     | "adjust"
     | "rest"

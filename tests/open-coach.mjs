@@ -73,6 +73,18 @@ try {
       "Stop.",
     );
   }
+  const questions = process.argv.includes("--questions");
+  if (questions) {
+    assert.ok(!live && !streaming && !retry);
+    replies.splice(
+      0,
+      4,
+      "Coach, remind me how many have I done so far?",
+      "And in total?",
+      "Where am I at with this set, how many until I finish?",
+      "Stop.",
+    );
+  }
   const zoom = process.argv.includes("--zoom");
   if (zoom) {
     assert.ok(!live && !alternate && !streaming);
@@ -91,7 +103,9 @@ try {
   }
   let socket;
   const mockStream =
-    (alternate || zoom) && !live && process.argv.includes("--mock-stream");
+    (alternate || zoom || questions) &&
+    !live &&
+    process.argv.includes("--mock-stream");
   if (mockStream)
     await p.routeWebSocket("wss://apps.sarvam.ai/**", (ws) => {
       socket = ws;
@@ -104,6 +118,7 @@ try {
     });
   let n = 0;
   let stockRequests = 0;
+  let startedTurns = false;
   if (streaming && !workout)
     await p.route(/\.wav(?:\?.*)?$/, async (r) => {
       stockRequests++;
@@ -152,6 +167,10 @@ try {
         return r.fulfill({ json: { kind: "camera", zoom: "in" } });
       }
       history.push(data.dialogue);
+      if (questions) {
+        assert.match(data.text, /until I finish/);
+        return r.fulfill({ json: { kind: "lookup", query: "remaining" } });
+      }
       if (retry)
         return r.fulfill({ status: 503, json: { error: "Temporary failure" } });
       return live
@@ -164,7 +183,12 @@ try {
           });
     }
     if (path === "/api/speak") {
-      if (n || streaming || (mockStream && history.length))
+      if (
+        n ||
+        streaming ||
+        (mockStream && history.length) ||
+        (questions && startedTurns)
+      )
         spoken.push(data.text);
       else if (!workout && !live) assert.match(data.text, /Let’s get started/);
       if (live) return r.continue();
@@ -363,6 +387,7 @@ try {
       await checkZoom(scale);
     }
   }
+  startedTurns = true;
   for (let i = 0; i < replies.length; i++) {
     const plays = await p.evaluate(() => window.plays);
     await p.evaluate(async (i) => {
@@ -477,7 +502,11 @@ try {
       assert.equal(await p.evaluate(() => window.transcripts), 4);
     } else assert.equal(n, 4);
     if (live) console.log("Bundled audio replies", bundled);
-    if (retry) {
+    if (questions) {
+      assert.equal(history.length, 1);
+      assert.match(spoken[0], workout ? /done 1 of 12/ : /done 0 of 5/);
+      assert.match(spoken[1], workout ? /Total reps, 1/ : /Total reps, 0/);
+    } else if (retry) {
       assert.ok(history.length >= 1);
       assert.match(spoken[0], /say it again/);
       assert.match(spoken[1], /say it again/);

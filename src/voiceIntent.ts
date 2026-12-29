@@ -229,7 +229,9 @@ export function voiceCommand(text: string): VoiceCommand | null {
       /\b(?:dont|don t|do not|not|never|wont|shouldnt|should not|dont want to|do not want to) (?:stop|end|finish|pause|resume|continue|mute|exit|done|start|go|skip (?:the )?(?:rest|break)|repeat|again|reset|restart)\b|(?:stop|స్టాప్) (?:వద్దు|చేయకు|చేయద్దు|చేయవద్దు|vaddu|mat karo)|ఆపొద్దు|ఆపద్దు|ఆపకండి|मत रुको|मत रोक(?:ो)?|बंद मत करो|band mat karo/gu,
       "",
     );
-  const command = words.replace(/^please | please$/g, "");
+  const command = words
+    .replace(/^(?:(?:hey )?(?:forma|coach) |please )+/u, "")
+    .replace(/(?: (?:please|coach|forma))+$/u, "");
   if (
     stop.test(unnegated) ||
     endSession.test(unnegated) ||
@@ -246,18 +248,50 @@ export function voiceCommand(text: string): VoiceCommand | null {
     "",
   );
   if (pause.test(controls)) return "pause";
+  if (
+    /^(?:hold (?:on|up)(?: a (?:sec|second|moment))?|give me a (?:moment|sec|second)|hang on|wait a (?:minute|second)|freeze the count|hold the count)$/.test(
+      command,
+    )
+  )
+    return "pause";
+  if (
+    /^(?:lets wrap it up|thats (?:all|enough) for today|end it here|im finished for today|lets end it here)$/.test(
+      command,
+    )
+  )
+    return "stop";
+  if (
+    /^(?:give me a breather|i (?:need|want) (?:a |a quick |a short )?(?:breather|break|rest)|let me catch my breath|lets take (?:a |a short )?(?:breather|break)|can (?:i|we) (?:take|have) a (?:quick |short )?(?:break|breather))$/.test(
+      command,
+    )
+  )
+    return "rest";
+  if (
+    /^(?:turn (?:the )?(?:voice|microphone|mic) off|go quiet|give me some quiet|please be quiet|be quiet)$/.test(
+      command,
+    )
+  )
+    return "mute";
   if (shortRest.test(command) || localRest.has(command)) return "rest";
 
   // A qualified answer ("okay, but skip squats") is a correction, never
   // consent. Leave those and code-switched time budgets to the interpreter.
+  const agreement =
+    /^(?:sounds good|that works for me|yes lets do that|go with that|lets go with that|yes go ahead|that sounds good|yes thats fine)$/.test(
+      command,
+    );
   if (
+    agreement ||
+    /^(?:im ready to continue|lets keep going|lets carry on|lets get back to it|im ready to resume|keep counting)$/.test(
+      command,
+    ) ||
     accept.has(command) ||
     decline.has(command) ||
     resume.has(command) ||
     repeat.has(command)
   ) {
     if (/[?？]/u.test(text)) return "uncertain";
-    if (accept.has(command)) return "accept";
+    if (accept.has(command) || agreement) return "accept";
     if (decline.has(command)) return "decline";
     if (repeat.has(command)) return "repeat";
     return "resume";
