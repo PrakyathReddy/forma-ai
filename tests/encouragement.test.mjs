@@ -62,3 +62,15 @@ test("skip unsupported assessments, wrong totals, completed counts and requests 
   assert.equal(await generate({}, { left: 0 }), 400);
   assert.equal(await generate({}, { lang: "unknown" }), 400);
 });
+test("only a clear 30-second rest offer can be used for a movement check", async () => {
+  assert.deepEqual(await generate({ break: "Want a 30 seconds break?" }), {
+    break: "Want a 30-second break?",
+  });
+  for (const offer of [
+    "Need a 90-second rest?",
+    "Want to continue?",
+    "Want a 30-second rest or another rep?",
+    "You look tired. Need 30 seconds?",
+  ])
+    assert.deepEqual(await generate({ break: offer }), {});
+});

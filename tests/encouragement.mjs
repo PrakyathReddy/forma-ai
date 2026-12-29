@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { chromium, expect } from "@playwright/test";
 import { vision } from "./handPractice.mjs";
 import { prompt } from "./voicePrivacy.mjs";
+const idle = process.argv.includes("--idle"),
+  slow = process.argv.includes("--slow");
 const root = process.env.FORMA_URL || "http://127.0.0.1:5180";
 assert.match(root, /^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/);
 const browser = await chromium.launch({
@@ -20,6 +22,7 @@ try {
     (r) => r.fulfill({ contentType: "text/javascript", body: vision }),
   );
   let left;
+  const checks = [];
   const long = Buffer.concat([prompt, Buffer.alloc(160000)]);
   long.writeUInt32LE(long.length - 8, 4);
   long.writeUInt32LE(long.length - 44, 40);
@@ -27,6 +30,7 @@ try {
     const path = new URL(r.request().url()).pathname;
     if (path === "/api/voice-agent")
       return r.fulfill({ status: 503, json: {} });
+    if (path === "/api/listen") return r.fulfill({ json: { text: "Yes." } });
     const data = r.request().postDataJSON();
     if (path === "/api/coach") {
       assert.deepEqual(Object.keys(data).sort(), ["kind", "lang", "left"]);
@@ -34,11 +38,14 @@ try {
       left = data.left;
       return r.fulfill({
         json: {
+          break: "Would you like a 30-second rest?",
           middle: "Doing well.",
           finish: left === 1 ? "Just 1 left." : "Only 2 left.",
         },
       });
     }
+    if (path === "/api/speak" && data.text.includes("30-second"))
+      checks.push(data.text);
     if (path === "/api/speak")
       return r.fulfill({
         contentType: "audio/wav",
@@ -49,6 +56,12 @@ try {
   });
   await page.addInitScript((last) => {
     Math.random = () => (last ? 0.75 : 0.25);
+    window.chimes = 0;
+    const strike = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (...args) {
+      if (this.frequency.value === 1762) window.chimes++;
+      return strike.apply(this, args);
+    };
     window.framesSeen = 0;
     window.gesture = "Open_Palm";
     window.played = [];
@@ -81,10 +94,40 @@ try {
     await expect(page.locator(".camera span")).toHaveText(
       "Open your hand again",
     );
+    if (slow && n >= 3) await page.waitForTimeout(1850);
     await show("Open_Palm");
     await expect(
       page.locator(".hand-count b,.practice-summary strong b"),
     ).toHaveText(String(n));
+    assert.equal(await page.evaluate(() => window.chimes), n);
+    if (idle || slow) {
+      if (n !== (idle ? 1 : 4)) continue;
+      await expect.poll(() => checks.length, { timeout: 14000 }).toBe(1);
+      assert.equal(
+        checks[0],
+        (slow ? "Your last two reps took longer. " : "") +
+          "Would you like a 30-second rest?",
+      );
+      await page.waitForTimeout(400);
+      await expect(page.locator(".hand-count b")).toHaveText(String(n));
+      await expect(page.getByRole("button", { name: "Skip rest" })).toHaveCount(
+        0,
+      );
+      if (idle) {
+        await page.evaluate(() => {
+          const src = window.mic.createOscillator();
+          src.connect(window.dest);
+          src.start();
+          src.stop(window.mic.currentTime + 0.4);
+        });
+        await page
+          .getByRole("button", { name: "Skip rest" })
+          .waitFor({ timeout: 5000 });
+        await expect(page.locator(".hand-count b")).toHaveText("1");
+        break;
+      }
+      continue;
+    }
     if (n === 2) {
       await expect
         .poll(() => page.evaluate(() => window.played.length))
@@ -106,14 +149,19 @@ try {
         .poll(() => page.evaluate(() => window.played[2].paused))
         .toBe(true);
   }
-  await expect(page.locator(".practice-summary .measured")).toHaveCount(5);
+  if (!idle)
+    await expect(page.locator(".practice-summary .measured")).toHaveCount(5);
   assert.equal(
     await page.evaluate(() => document.body.scrollWidth <= innerWidth),
     true,
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Five hands-free reps, generated mid-set and finish audio, stale cue cancelled",
+    idle
+      ? "Idle offer and spoken acceptance passed"
+      : slow
+        ? "Slower reps and continuing without a reply passed"
+        : "Five hands-free reps, generated mid-set and finish audio, stale cue cancelled",
     left,
   );
 } finally {

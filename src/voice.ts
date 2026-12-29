@@ -119,6 +119,7 @@ function playSpeech(
   turn?: AbortSignal,
   maxStartMs?: number,
   audioReply?: string | Blob,
+  started?: () => void,
 ) {
   turn?.throwIfAborted();
   quiet();
@@ -167,6 +168,14 @@ function playSpeech(
             : await (await send("speak", { text, lang }, ac.signal)).blob();
       if (ac.signal.aborted) return;
       const audio = (player = new Audio());
+      if (started)
+        audio.addEventListener(
+          "playing",
+          () => {
+            if (!ac.signal.aborted) started();
+          },
+          { once: true },
+        );
       audio.onended = () => finish();
       audio.onerror = () => finish(new Error("Voice playback failed."));
       audio.onpause = () => {
@@ -193,8 +202,9 @@ export async function speakAndWait(
   signal: AbortSignal,
   maxStartMs?: number,
   audioReply?: string | Blob,
+  started?: () => void,
 ): Promise<void> {
-  return playSpeech(text, lang, signal, maxStartMs, audioReply);
+  return playSpeech(text, lang, signal, maxStartMs, audioReply, started);
 }
 
 export async function preview(plan: Plan, lang: Lang): Promise<string> {
@@ -210,12 +220,14 @@ export function prepareEncouragement(
 ) {
   const left = remaining >= 4 && Math.random() < 0.5 ? 2 : 1;
   type Clip = { line: string; audio: Blob };
+  let question: string | undefined;
   const clips: { middle?: Clip; finish?: Clip } = {};
   const limit = AbortSignal.any([signal, AbortSignal.timeout(7000)]);
   async function load() {
     const lines = await (
       await send("coach", { kind: "encouragement", lang, left }, limit)
     ).json();
+    question = lines.break;
     await Promise.allSettled(
       (["finish", "middle"] as const).map(async (key) => {
         const line = lines[key];
@@ -233,7 +245,7 @@ export function prepareEncouragement(
     );
   }
   if (remaining >= 2) void load().catch(() => {});
-  return (repsLeft: number) => {
+  const take = (repsLeft: number) => {
     const key =
       repsLeft === left
         ? "finish"
@@ -245,4 +257,5 @@ export function prepareEncouragement(
     delete clips[key];
     return clip;
   };
+  return { take, question: () => question, busy: () => !!controller };
 }

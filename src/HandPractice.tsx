@@ -1,3 +1,4 @@
+import { handSlowing } from "./movementCheck";
 import { useRepOrbit } from "./RepOrbit";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
@@ -70,8 +71,13 @@ export function HandPractice({
   const counting =
     active && !check && !work.rest && (mode === "go" || mode === "camera");
   const listening = enabled && open && counting;
-  const { conversation, activity: voiceActivity } = useOpenCoach({
+  const {
+    conversation,
+    activity: voiceActivity,
+    observeMotion,
+  } = useOpenCoach({
     active: listening,
+    slower: handSlowing(times),
     work,
     lang,
     decide,
@@ -265,7 +271,10 @@ export function HandPractice({
               active
               counting={counting}
               resetKey={work.id}
-              onProgress={orbit.progress}
+              onProgress={(value, neutral) => {
+                orbit.progress(value);
+                observeMotion(!!neutral);
+              }}
               onRep={(_sample, _metrics, ms) => count(ms)}
               onControl={control}
               onReady={() => {

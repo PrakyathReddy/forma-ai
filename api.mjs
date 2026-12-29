@@ -87,7 +87,7 @@ export function addApi(app, client, apiKey, services = {}) {
           messages: [
             {
               role: "system",
-              content: `You are a warm, understated personal trainer speaking between reps. Write two spontaneous micro cues in the requested language. Sound like a real person beside a friend. Vary the wording. Each cue is one natural breath of 2 to 6 words. Return only JSON with string keys "middle" and "finish". middle: a brief positive compliment for effort or a warm statement of support. No commands, no instructions, no suggestions, no countdown. You know NOTHING about the movement. Never mention depth, pace, breathing, position, body parts or how to move. finish: encourage the user with exactly the supplied number of reps still remaining. Use the ASCII digit once, never spell it out. Use idiomatic spoken language. In English use left or to go, or more immediately after the number. Never give the completed count, ask for extra reps, ask questions, prescribe technique, suggest pushing through discomfort, or claim anything about form, speed, energy or what you see. No emojis, markup, hype or exclamation marks.`,
+              content: `You are a warm, understated personal trainer speaking between reps. Write three spontaneous micro cues in the requested language. Sound like a real person beside a friend. Vary the wording. Each cue is one natural breath of 2 to 6 words. Return only JSON with string keys "middle", "finish" and "break". middle: a brief positive compliment for effort or a warm statement of support. No commands, no instructions, no suggestions, no countdown. You know NOTHING about the movement. Never mention depth, pace, breathing, position, body parts or how to move. finish: encourage the user with exactly the supplied number of reps still remaining. Use the ASCII digit once, never spell it out. Use idiomatic spoken language. In English use left or to go, or more immediately after the number. Never give the completed count, ask for extra reps, prescribe technique, suggest pushing through discomfort, or claim anything about form, speed, energy or what you see. No emojis, markup, hype or exclamation marks. Only break is a question: offer a 30-second break in a short positive yes/no question ending in ?. Say 30 as digits, explicitly mention seconds and rest or break. No alternatives or other commentary.`,
             },
             {
               role: "user",
@@ -134,6 +134,21 @@ export function addApi(app, client, apiKey, services = {}) {
           delete pair.finish;
       }
       return res.json({
+        // A short yes must unambiguously mean a 30-second rest.
+        // Other languages use their localized rest offer.
+        break:
+          lang === "en-IN" &&
+          typeof pair?.break === "string" &&
+          /^(?:want|need|would you like|how about|shall we take|fancy|up for|do you want|ready for) (?:a |an )?(?:quick |short |little )?30[- ]seconds? (?:break|rest|pause)\?$/i.test(
+            pair.break.trim(),
+          )
+            ? pair.break
+                .trim()
+                .replace(
+                  / (?:(?:a|an) )?((?:quick |short |little )?)30[- ]seconds? /i,
+                  (_, adj) => " a " + adj + "30-second ",
+                )
+            : undefined,
         middle: valid(pair?.middle, "") ? pair.middle.trim() : undefined,
         finish: valid(pair?.finish, String(left))
           ? pair.finish.trim()

@@ -62,7 +62,7 @@ export function Camera({
   cueStatus?: CueStatus;
   voiceQuestions?: boolean;
   resetKey: string;
-  onProgress?: (value: number) => void;
+  onProgress?: (value: number, neutral?: boolean) => void;
   onRep: (
     sample?: MotionRep,
     metrics?: RepMetrics,
@@ -409,6 +409,11 @@ export function Camera({
                   : frame.step === "close"
                     ? 12
                     : 58,
+                counting &&
+                  visible &&
+                  frame.step === "close" &&
+                  gesture?.categoryName === "Open_Palm" &&
+                  gesture.score >= 0.55,
               );
               if (counting && frame.rep)
                 onRep(undefined, undefined, frame.durationMs);
@@ -487,6 +492,10 @@ export function Camera({
                       : undefined,
                     t,
                   ),
+                  ready &&
+                    !command &&
+                    !result.projectionLost &&
+                    frame.counterReady === true,
                 );
                 if (continuity?.checking && ready) {
                   if (

@@ -1,3 +1,4 @@
+import { ring } from "./repChime";
 import { useEffect, useRef } from "react";
 
 // A phone may otherwise lock in the middle of a set. The browser can refuse
@@ -59,28 +60,31 @@ export function useRepSound(enabled: boolean) {
       return () => {
         context.current = undefined;
         // Let the final short decay finish when the summary replaces the set.
-        setTimeout(() => void audio.close().catch(() => {}), 240);
+        setTimeout(() => void audio.close().catch(() => {}), 470);
       };
     } catch {
       // Optional feedback. Keep the counter usable without an audio device.
     }
   }, [enabled]);
-  return (kind: "clean" | "count" | "changed" | "unclear" = "count") => {
+  return (
+    kind: "clean" | "count" | "changed" | "unclear" = "count",
+    closedLoop = kind === "clean",
+  ) => {
     const audio = context.current;
     if (audio?.state !== "running") return;
-    // Same pitch on the double tick. A short, distinct signal avoids
-    // competing with the next voice instruction or starting a mic window.
-    for (const delay of kind === "changed" ? [0, 0.125] : [0]) {
+    if (closedLoop) ring(audio);
+    if (kind === "clean") return;
+    const accent = kind === "changed";
+    // Add the improvement tap after the chime, or keep both neutral ticks.
+    for (const delay of accent ? (closedLoop ? [0.125] : [0, 0.125]) : [0]) {
       const tick = audio.createOscillator();
       const volume = audio.createGain();
       tick.connect(volume).connect(audio.destination);
       const t = audio.currentTime + delay;
       tick.frequency.value = kind === "unclear" ? 392 : 880;
       volume.gain.setValueAtTime(0, t);
-      const accent = kind === "clean" || kind === "changed";
+
       volume.gain.linearRampToValueAtTime(accent ? 0.018 : 0.009, t + 0.009);
-      if (kind === "clean")
-        tick.frequency.exponentialRampToValueAtTime(660, t + 0.12);
       volume.gain.exponentialRampToValueAtTime(
         0.0001,
         t + (accent ? 0.12 : 0.08),

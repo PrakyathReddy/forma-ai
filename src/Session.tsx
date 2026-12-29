@@ -266,8 +266,14 @@ export function Session({
   const controls = handsFree && canReply && cam;
   const openCoach = supportsConversation();
   const listening = openCoach && controls && stage === "go";
-  const { conversation, activity: voiceActivity } = useOpenCoach({
+  const {
+    conversation,
+    activity: voiceActivity,
+    observeMotion,
+  } = useOpenCoach({
     active: listening,
+    slower: signal === "pace",
+    suppressCheck: !!signal && signal !== "pace",
     encourage:
       tracking &&
       !signal &&
@@ -537,6 +543,7 @@ export function Session({
   useLayoutEffect(() => {
     if (
       !signal ||
+      (listening && signal === "pace") ||
       !correction ||
       !voice ||
       blocked ||
@@ -563,7 +570,7 @@ export function Session({
       });
     // Abort only this utterance. A gesture or a new set can already own audio.
     return () => job.abort();
-  }, [signal, correction, question, lang, voice, blocked, expired]);
+  }, [signal, correction, question, lang, voice, blocked, expired, listening]);
   // Only speak a verified, still-relevant observation. No measurements
   // leave the browser. A new rep, check-in or loss of view cancels playback.
   const cueAttemptAt = useRef(-Infinity);
@@ -782,6 +789,7 @@ export function Session({
       orbit.finish(clean ? "clean" : "count");
       tick(
         !metrics ? "unclear" : resolved ? "changed" : clean ? "clean" : "count",
+        clean,
       );
       setAttempts(reviewed);
       if (keepForm && next.training && metrics) {
@@ -1057,7 +1065,10 @@ export function Session({
               active={showCamera}
               counting={stage === "go"}
               resetKey={[index, work.banked, total - work.camera].join("-")}
-              onProgress={orbit.progress}
+              onProgress={(value, neutral) => {
+                orbit.progress(value);
+                observeMotion(!!neutral);
+              }}
               onRep={(sample, metrics) => add("camera", sample, metrics)}
               onAlignment={onAlignment}
               mode={

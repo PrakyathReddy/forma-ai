@@ -1,3 +1,6 @@
+import { maxFrameGapMs } from "./tracker";
+import { movementCheck } from "./movementCheck";
+import { prompts } from "./voicePrompts";
 import { prepareCount } from "./countAudio";
 import { useLayoutEffect, useRef, useState } from "react";
 import { handWelcome } from "./handWelcome";
@@ -36,6 +39,8 @@ export function supportsConversation() {
 type Options = {
   active: boolean;
   encourage?: boolean;
+  slower?: boolean;
+  suppressCheck?: boolean;
   work: Workout;
   lang: Lang;
   observation: () => string | undefined;
@@ -55,6 +60,7 @@ export function useOpenCoach(options: Options) {
   const onCount = useRef<
     ((left: number, signal: AbortSignal) => void) | undefined
   >(undefined);
+  const observe = useRef<((neutral: boolean) => void) | undefined>(undefined);
   const lastCamera = useRef(work.camera);
   const move = exercise(work).id;
   const left = exercise(work).reps - work.count;
@@ -66,6 +72,7 @@ export function useOpenCoach(options: Options) {
       !counted ||
       !work.count ||
       left < 1 ||
+      options.slower ||
       options.encourage === false
     )
       return;
@@ -81,6 +88,7 @@ export function useOpenCoach(options: Options) {
     work.index,
     move,
     lang,
+    options.slower,
     options.encourage,
   ]);
   useLayoutEffect(() => {
@@ -130,10 +138,26 @@ export function useOpenCoach(options: Options) {
       });
       preparedCount = { line, audio };
     }
+    let offerUntil = 0;
+    const respondsToOffer = (text: string) =>
+      Date.now() < offerUntil &&
+      /^(?:sure|sure thing|yes(?:,)? (?:a break|take a break)|i['’]?m good|no thanks)[.!]?$/i.test(
+        text.trim(),
+      );
+    let checkJob: AbortController | undefined;
+    let lostTimer: number | undefined;
+    function cancelCheck() {
+      offerUntil = 0;
+      checkJob?.abort();
+      checkJob = undefined;
+      clearTimeout(lostTimer);
+    }
     function close() {
       if (closed) return;
       closed = true;
       onCount.current = undefined;
+      observe.current = undefined;
+      cancelCheck();
       lifetime.abort();
       request?.abort();
       node?.port.close();
@@ -190,6 +214,7 @@ export function useOpenCoach(options: Options) {
         !/[?？]$|^(?:what|why|where|when|who|how|can you|could you)\b/iu.test(
           text,
         ) ||
+        respondsToOffer(text) ||
         voiceCommand(text) ||
         trainerQuestion(text, lang) ||
         (move === handTestId && handTimingQuestion(text)) ||
@@ -253,6 +278,12 @@ export function useOpenCoach(options: Options) {
         if (!transcript && text) touch((n) => n + 1);
         const command = voiceCommand(text);
         const { decide, handoff, work, observation } = latest.current;
+        const offered = Date.now() < offerUntil;
+        const yes =
+          command === "accept" ||
+          command === "rest" ||
+          (respondsToOffer(text) && /^(sure|yes)/i.test(text.trim()));
+        if (offered) cancelCheck();
         if (command === "stop") {
           close();
           decide({ kind: "stop" });
@@ -268,6 +299,19 @@ export function useOpenCoach(options: Options) {
           return;
         }
         if (ac.signal.aborted) return;
+        if (
+          offered &&
+          yes &&
+          (work.deadline === undefined || work.deadline - Date.now() >= 31000)
+        ) {
+          close();
+          decide({ kind: "continue", next: { ...work, rest: 30 } });
+          return;
+        }
+        if (offered && /^i['’]?m good[.!]?$/i.test(text.trim())) {
+          set("Listening");
+          return;
+        }
         if (!text || text.length > 550 || command === "uncertain") {
           await clarify(ac);
           return;
@@ -356,6 +400,7 @@ export function useOpenCoach(options: Options) {
       touch((n) => n + 1);
       // A generated voice never reports a measurement or changes a set.
       if (
+        respondsToOffer(text) ||
         voiceCommand(text) ||
         trainerQuestion(text, lang) ||
         (move === handTestId && handTimingQuestion(text)) ||
@@ -498,11 +543,60 @@ export function useOpenCoach(options: Options) {
       audio.createMediaStreamSource(mic).connect(node);
       node.connect(audio.destination);
       set("Listening");
-      const take = prepareEncouragement(
+      const { take, question, busy } = prepareEncouragement(
         lang,
         exercise(work).reps - work.count,
         lifetime.signal,
       );
+      const check = movementCheck(work.count);
+      let previousFrame = -Infinity;
+      observe.current = (neutral) => {
+        const now = performance.now();
+        const { work, slower, suppressCheck } = latest.current;
+        if (
+          checkJob &&
+          (!neutral ||
+            now - previousFrame > maxFrameGapMs ||
+            suppressCheck ||
+            (offerUntil > 0 && Date.now() >= offerUntil))
+        )
+          cancelCheck();
+        previousFrame = now;
+        if (checkJob) {
+          clearTimeout(lostTimer);
+          lostTimer = window.setTimeout(cancelCheck, maxFrameGapMs);
+        }
+        const reason = check(
+          now,
+          neutral,
+          work.count,
+          !!slower,
+          !suppressCheck &&
+            !document.hidden &&
+            available &&
+            !busy() &&
+            Date.now() - lastReply >= 3500 &&
+            Date.now() - onset >= 1800 &&
+            (work.deadline === undefined || work.deadline - Date.now() > 33000),
+        );
+        if (!reason) return;
+        const words = prompts(lang);
+        const line =
+          (reason === "slower" ? words.pace + " " : "") +
+          (question() ?? words.rest);
+        const job = (checkJob = new AbortController());
+        lostTimer = window.setTimeout(cancelCheck, maxFrameGapMs);
+        lastReply = Date.now();
+        void speakAndWait(line, lang, job.signal, 1500, undefined, () => {
+          display(line);
+          offerUntil = Date.now() + 9500;
+        })
+          .catch(() => {})
+          .finally(() => {
+            if (!closed && available) display("Listening");
+            if (checkJob === job && !offerUntil) cancelCheck();
+          });
+      };
       onCount.current = (remaining, signal) => {
         // Let the new rep's corrective coaching take priority. Skip any
         // missed opportunity instead of queuing speech behind a conversation.
@@ -564,5 +658,9 @@ export function useOpenCoach(options: Options) {
     void start().catch(unavailable);
     return close;
   }, [active, lang, move, work.id, work.index]);
-  return { conversation: active ? status : "", activity };
+  return {
+    conversation: active ? status : "",
+    activity,
+    observeMotion: (neutral: boolean) => observe.current?.(neutral),
+  };
 }
