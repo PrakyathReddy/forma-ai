@@ -1,3 +1,4 @@
+import { warmReaction } from "./reactionAudio";
 import { cleanRep } from "./repLoop";
 import { handTestId } from "./domain";
 import { useRepOrbit } from "./RepOrbit";
@@ -46,6 +47,8 @@ import { reviewFor, summaryFor, withPathCue } from "./cueEvidence";
 import { mechanicsKey } from "./biomechanics";
 import {
   guidance,
+  possibleChange,
+  confirmedChange,
   repAnswer,
   responseToCue,
   trainerComparison,
@@ -190,6 +193,10 @@ export function Session({
   const [fast, setFast] = useState(false);
   const [samples, setSamples] = useState<MotionRep[]>([]);
   // Keep only completed voice cues for comparisons with the next clear rep.
+  const readyReply = useRef<ReturnType<typeof warmReaction> | undefined>(
+    undefined,
+  );
+  const closingChange = useRef("");
   const spoken = useRef<Delivered | undefined>(undefined);
   const visibleTrial = useRef<Trial | undefined>(undefined);
   const [historyFailed, historyError] = useState(false);
@@ -270,6 +277,7 @@ export function Session({
     conversation,
     activity: voiceActivity,
     observeMotion,
+    canPrompt,
   } = useOpenCoach({
     active: listening,
     slower: signal === "pace",
@@ -506,13 +514,29 @@ export function Session({
     } else if (waiting) seekingSince.current ??= performance.now();
     if (!waiting && !expired && voice && !blocked && !document.hidden) {
       const line = acknowledgement.current;
+      const first = closingChange.current;
+      closingChange.current = "";
       acknowledgement.current = "";
-      if (line && stage === "done" && finalPrompt.current) {
+      if (first || (line && stage === "done" && finalPrompt.current)) {
+        const logging = stage === "done" && finalPrompt.current;
         finalPrompt.current = false;
         const ac = new AbortController();
-        void speakAndWait(line, lang, ac.signal)
+        async function announce() {
+          if (first)
+            await speakAndWait(
+              first,
+              lang,
+              ac.signal,
+              900,
+              readyReply.current?.(first, lang),
+            ).catch(() => {});
+          if (line && !ac.signal.aborted && !document.hidden)
+            await speakAndWait(line, lang, ac.signal);
+        }
+        void announce()
           .then(() => {
-            if (!ac.signal.aborted && !document.hidden) setOfferLogging(true);
+            if (logging && !ac.signal.aborted && !document.hidden)
+              setOfferLogging(true);
           })
           .catch(() => {
             if (!ac.signal.aborted) setWarn(true);
@@ -577,7 +601,14 @@ export function Session({
   useLayoutEffect(() => {
     if (!trial || spokenTrial.current === trial) return;
     spokenTrial.current = trial;
-    if (!canReply || signal || !tracking || stage !== "go" || document.hidden)
+    if (
+      !canReply ||
+      signal ||
+      !tracking ||
+      stage !== "go" ||
+      document.hidden ||
+      !canPrompt()
+    )
       return;
     const { kind, topic, line } = guidance(trial, comparison, lang);
     if (kind === "wait") return;
@@ -586,9 +617,7 @@ export function Session({
     // must refer to the precise cue that finished playing on the last rep.
     if (
       changed &&
-      (!mechanicsKey(trial.id) ||
-        responseToCue(attempts.at(-2), spoken.current, comparison) !==
-          "improved")
+      !confirmedChange(attempts.at(-2), trial, spoken.current, comparison, lang)
     )
       return;
     const prev = priorCue.current;
@@ -603,7 +632,16 @@ export function Session({
       return;
     const job = new AbortController();
     if (!changed) cueAttemptAt.current = t;
-    void speakAndWait(line, lang, job.signal, 2400)
+    const possible =
+      kind === "cue" ? possibleChange(trial, comparison, lang) : undefined;
+    if (possible) readyReply.current = warmReaction(possible, lang);
+    void speakAndWait(
+      line,
+      lang,
+      job.signal,
+      changed ? 900 : 2400,
+      changed ? readyReply.current?.(line, lang) : undefined,
+    )
       .then(() => {
         if (job.signal.aborted) return;
         if (!changed) priorCue.current = { at: performance.now(), line };
@@ -724,7 +762,9 @@ export function Session({
         );
       acknowledgement.current = [
         handsFree ? prompts(lang).complete(entry.reps) : "",
-        finalAdvice && canReply ? finalAdvice.line : "",
+        finalAdvice && canReply && finalAdvice.kind !== "change"
+          ? finalAdvice.line
+          : "",
       ]
         .filter(Boolean)
         .join(" ");
@@ -783,7 +823,22 @@ export function Session({
       visibleTrial.current = current;
       const response = responseToCue(trial, spoken.current, followUp);
       const heard = response !== undefined;
-      const resolved = response === "improved";
+      const change = confirmedChange(
+        trial,
+        current,
+        spoken.current,
+        followUp,
+        lang,
+      );
+      const resolved = !!change;
+      if (
+        change &&
+        (finished(next) || next.rest) &&
+        canReply &&
+        canPrompt() &&
+        tracking
+      )
+        closingChange.current = change;
       const clean =
         cleanRep(current) && followUp?.mechanics?.state !== "repeated";
       orbit.finish(clean ? "clean" : "count");

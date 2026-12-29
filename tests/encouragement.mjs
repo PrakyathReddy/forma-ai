@@ -1,7 +1,10 @@
+import { readFileSync } from "node:fs";
+import speech from "../hosting/speech/index.json" with { type: "json" };
 import assert from "node:assert/strict";
 import { chromium, expect } from "@playwright/test";
 import { vision } from "./handPractice.mjs";
 import { prompt } from "./voicePrivacy.mjs";
+const form = process.argv.includes("--form");
 const idle = process.argv.includes("--idle"),
   slow = process.argv.includes("--slow");
 const root = process.env.FORMA_URL || "http://127.0.0.1:5180";
@@ -43,6 +46,18 @@ try {
           finish: left === 1 ? "Just 1 left." : "Only 2 left.",
         },
       });
+    }
+    if (form && path === "/api/speak") {
+      const clip = speech[data.lang + ":" + data.text];
+      if (data.text === "Good, I saw your palm again.")
+        errors.push("Missed prepared clip");
+      if (clip)
+        return r.fulfill({
+          contentType: "audio/wav",
+          body: readFileSync(
+            new URL("../hosting/speech/" + clip, import.meta.url),
+          ),
+        });
     }
     if (path === "/api/speak" && data.text.includes("30-second"))
       checks.push(data.text);
@@ -94,12 +109,44 @@ try {
     await expect(page.locator(".camera span")).toHaveText(
       "Open your hand again",
     );
+    if (form && n === 1) {
+      await expect
+        .poll(() => page.evaluate(() => window.played.length), {
+          timeout: 6500,
+        })
+        .toBe(2);
+      await page.waitForFunction(() => window.played[1].ended);
+    }
     if (slow && n >= 3) await page.waitForTimeout(1850);
     await show("Open_Palm");
     await expect(
       page.locator(".hand-count b,.practice-summary strong b"),
     ).toHaveText(String(n));
     assert.equal(await page.evaluate(() => window.chimes), n);
+    if (form) {
+      if (n === 1) {
+        await expect(
+          page
+            .getByRole("status")
+            .filter({ hasText: "Good, I saw your palm again." }),
+        ).toBeVisible();
+        await expect
+          .poll(() => page.evaluate(() => window.played.length))
+          .toBe(3);
+        assert.ok(
+          await page.evaluate(() =>
+            window.played.every(
+              (p) => p.playbackRate === 1.15 && p.preservesPitch,
+            ),
+          ),
+        );
+        await page.waitForFunction(() => window.played[2].ended);
+        console.log(
+          "Hand correction and warmed response played in order at 1.15x",
+        );
+      }
+      continue;
+    }
     if (idle || slow) {
       if (n !== (idle ? 1 : 4)) continue;
       await expect.poll(() => checks.length, { timeout: 14000 }).toBe(1);

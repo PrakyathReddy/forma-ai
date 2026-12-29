@@ -9,7 +9,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parent.parent
 SOURCES = (
     "hosting/access.mjs", "hosting/handler.mjs", "hosting/sessions.mjs", "hosting/workouts.mjs",
-    "cowork.mjs", "api.mjs", "adjust.mjs", "auth.mjs", "dictate.mjs", "explain.mjs", "document.mjs", "voice-agent.mjs",
+    "cowork.mjs", "api.mjs", "coach-voice.mjs", "adjust.mjs", "auth.mjs", "dictate.mjs", "explain.mjs", "document.mjs", "voice-agent.mjs",
     "src/preparation.ts", "src/cueQuestion.ts", "src/cueExplanations.ts", "src/trainerCopy.ts",
     "weekly.mjs", "src/weekly.ts", "coach.mjs", "preview.mjs", "src/domain.ts", "src/movementProfiles.ts", "src/backup.ts", "src/voiceIntent.ts",
     "src/training.ts", "src/syncData.ts", "src/memory.ts", "src/workout.ts",

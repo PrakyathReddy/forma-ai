@@ -10,7 +10,11 @@ import {
 } from "../src/cueEvidence.ts";
 import { measurementNotes } from "../src/measurementNotes.ts";
 import { cueExample, repExample } from "../src/repExample.ts";
-import { trainerComparison } from "../src/trainer.ts";
+import {
+  confirmedChange,
+  possibleChange,
+  trainerComparison,
+} from "../src/trainer.ts";
 import { trainerCopy } from "../src/trainerCopy.ts";
 import { comparable, appendTrial } from "../src/repInsights.ts";
 import { evidencePrompts } from "../src/evidenceVoice.ts";
@@ -152,13 +156,36 @@ test("a lowering cue explains its own measured interval and a change in time, ev
     const next = reviewFor(cue, b);
     assert.equal(first.status, "pending");
     assert.equal(next.path, "lower");
+    const played = { trial: cue, topic: "path" };
+    const diff = trainerComparison(cue, b);
+    const clip = possibleChange(cue, undefined, "en-IN");
+    assert.ok(clip);
+    assert.equal(confirmedChange(cue, b, played, diff, "en-IN"), clip);
+    assert.equal(confirmedChange(cue, b, undefined, diff, "en-IN"), undefined);
+    assert.equal(
+      confirmedChange(cue, b, played, { resolved: "smooth" }, "en-IN"),
+      undefined,
+    );
+    assert.equal(
+      confirmedChange(
+        cue,
+        { ...b, metrics: { ...b.metrics, visibility: 79 } },
+        played,
+        diff,
+        "en-IN",
+      ),
+      undefined,
+    );
     const { from, to } = pathDetails(first);
     assert.equal(from, id < 2 ? 0 : a.metrics.liftMs + a.metrics.holdMs);
     assert.equal(to - from, a.metrics.lowerMs);
     assert.equal(next.status, "improved");
     assert.deepEqual(summaryFor(next), { path: "lower", status: "improved" });
     assert.match(explainEvidence("why", "en-IN", first), /less time/);
-    assert.match(explainEvidence("progress", "en-IN", next), /more time/);
+    assert.match(
+      explainEvidence("progress", "en-IN", next),
+      /slowed the lowering/,
+    );
     assert.equal(
       reviewFor(cue, { ...b, metrics: { ...b.metrics, segment: Symbol() } })
         .status,

@@ -1,3 +1,6 @@
+import { handCoaching } from "./handCoaching";
+import { warmReaction } from "./reactionAudio";
+import { maxFrameGapMs } from "./tracker";
 import { handSlowing } from "./movementCheck";
 import { useRepOrbit } from "./RepOrbit";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -25,7 +28,7 @@ import "./handPractice.css";
 import type { CheckIn, Decision } from "./checkIn";
 import { finished, record, startWorkout, timeLeft, totalReps } from "./workout";
 import { prompts } from "./voicePrompts";
-import { quiet, speak } from "./voice";
+import { quiet, speak, speakAndWait, speechBusy } from "./voice";
 import { useHandsFreeWait, useKeepAwake, useRepSound } from "./useHandsFree";
 
 function fresh() {
@@ -75,6 +78,7 @@ export function HandPractice({
     conversation,
     activity: voiceActivity,
     observeMotion,
+    canPrompt,
   } = useOpenCoach({
     active: listening,
     slower: handSlowing(times),
@@ -84,6 +88,64 @@ export function HandPractice({
     observation: () => handAnswer(lang, times),
     handoff: (text, prepared) => ask("handContinue", times, text, prepared),
   });
+  const handCue = useRef<
+    | {
+        start: number;
+        last: number;
+        job?: AbortController;
+        delivered?: boolean;
+        clip?: ReturnType<typeof warmReaction>;
+      }
+    | undefined
+  >(undefined);
+  const lastHint = useRef(-Infinity);
+  const [corrected, setCorrected] = useState(0);
+  useEffect(() => {
+    if (!corrected) return;
+    const t = setTimeout(() => setCorrected(0), 2200);
+    return () => clearTimeout(t);
+  }, [corrected]);
+  function clearHandCue() {
+    handCue.current?.job?.abort();
+    handCue.current = undefined;
+  }
+  useLayoutEffect(() => {
+    return clearHandCue;
+  }, [listening, lang, work.id]);
+  function handStep(step: "fist" | "transition" | "clear" | "rep") {
+    const lines = handCoaching[lang];
+    if (!listening || !lines || document.hidden || step === "clear")
+      return clearHandCue();
+    const now = performance.now();
+    const current = handCue.current;
+    if (!current || now - current.last > maxFrameGapMs) {
+      clearHandCue();
+      if (step === "fist") handCue.current = { start: now, last: now };
+      return;
+    }
+    current.last = now;
+    if (step === "rep") return;
+    if (step !== "fist") {
+      if (!current.delivered) clearHandCue();
+      return;
+    }
+    if (
+      current.job ||
+      now - current.start < 2400 ||
+      now - lastHint.current < 12000 ||
+      !canPrompt() ||
+      speechBusy()
+    )
+      return;
+    lastHint.current = now;
+    current.clip = warmReaction(lines.better, lang);
+    const job = (current.job = new AbortController());
+    void speakAndWait(lines.cue, lang, job.signal, 900)
+      .then(() => {
+        if (!job.signal.aborted) current.delivered = true;
+      })
+      .catch(() => {});
+  }
   const orbit = useRepOrbit();
   const tick = useRepSound(enabled);
   useKeepAwake(enabled);
@@ -178,11 +240,17 @@ export function HandPractice({
     setRetry(false);
     setCheck(undefined);
     setNote("");
+    setCorrected(0);
     setMode(withVoice ? "starting" : "camera");
   }
   function count(durationMs: number | undefined) {
     if (!counting || document.hidden) return;
     if (expired()) return stop("Time’s up. Test stopped.");
+    const hint = handCue.current;
+    const lines = handCoaching[lang];
+    const praise =
+      listening && hint?.delivered && canPrompt() && !speechBusy() && lines;
+    clearHandCue();
     const next = record(work, "camera");
     const readings = durationMs ? [...times, durationMs] : times;
     setTimes(readings);
@@ -195,6 +263,15 @@ export function HandPractice({
     } else if (enabled && !open && totalReps(next) === 2) {
       ask("handContinue", readings);
     }
+    setCorrected(praise ? totalReps(next) : 0);
+    if (praise)
+      void speakAndWait(
+        praise.better,
+        lang,
+        AbortSignal.timeout(4000),
+        800,
+        hint?.clip?.(praise.better, lang),
+      ).catch(() => {});
   }
   function resume(next = { ...work, rest: 0 }) {
     if (next.deadline !== undefined && !timeLeft(next.deadline, Date.now()))
@@ -271,6 +348,7 @@ export function HandPractice({
               active
               counting={counting}
               resetKey={work.id}
+              onHandStep={handStep}
               onProgress={(value, neutral) => {
                 orbit.progress(value);
                 observeMotion(!!neutral);
@@ -366,7 +444,15 @@ export function HandPractice({
                     ? "Show one whole hand. Hold each position briefly."
                     : "Face your palm toward the camera. Make a loose fist, then open your hand again."}
               </p>
-              {listening && <p role="status">{conversation}</p>}
+              {listening && (
+                <p role="status">
+                  {corrected === reps &&
+                  reps > 0 &&
+                  conversation === "Listening"
+                    ? handCoaching[lang]?.better
+                    : conversation}
+                </p>
+              )}
               {note && (
                 <p className="voice-note" role="status">
                   {note}

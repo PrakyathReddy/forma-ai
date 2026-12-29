@@ -8,7 +8,7 @@ const assets = import.meta.glob<string>("../hosting/speech/*.wav", {
   query: "?url",
   import: "default",
 });
-export async function prepareCount(
+export async function prepareClip(
   text: string,
   lang: Lang,
   signal: AbortSignal,
@@ -16,11 +16,11 @@ export async function prepareCount(
   const key = lang + ":" + text;
   const file = manifest[key as keyof typeof manifest];
   const url = assets["../hosting/speech/" + file];
-  if (!url) throw Error("No stock count");
+  if (!url) throw Error("No prepared clip");
   const response = await fetch(url, { signal });
-  if (!response.ok) throw Error("Count clip unavailable");
+  if (!response.ok) throw Error("Prepared clip unavailable");
   const blob = await response.blob();
   if (!(blob.type.startsWith("audio/") && blob.size > 44))
-    throw Error("Invalid count clip");
+    throw Error("Invalid prepared clip");
   return blob;
 }

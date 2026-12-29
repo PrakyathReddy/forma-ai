@@ -1,3 +1,4 @@
+import { coachVoice } from "./coach-voice.mjs";
 import { handTestId, handTestName, languages, moves } from "./src/domain.ts";
 import { validLimits } from "./src/backup.ts";
 import { retryQuestion, voiceCommand } from "./src/voiceIntent.ts";
@@ -390,7 +391,7 @@ export function addAdjustment(app, client, opts) {
         if (req.body.spoken === true && !res.destroyed) {
           try {
             const result = await client.textToSpeech.convert(
-              { text: reply, language_code: lang, model: "bulbul:v4-flash" },
+              { text: reply, language_code: lang, ...coachVoice },
               { ...opts, timeoutInSeconds: 3 },
             );
             const clip = result.audios[0];

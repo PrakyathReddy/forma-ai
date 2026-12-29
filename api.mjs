@@ -1,3 +1,4 @@
+import { coachVoice } from "./coach-voice.mjs";
 import { readFile } from "node:fs/promises";
 import speech from "./hosting/speech/index.json" with { type: "json" };
 import { addCowork } from "./cowork.mjs";
@@ -60,7 +61,7 @@ export function addApi(app, client, apiKey, services = {}) {
       if (clip?.length) return res.type("audio/wav").send(clip);
     }
     const result = await client.textToSpeech.convert(
-      { text, language_code: lang, model: "bulbul:v4-flash" },
+      { text, language_code: lang, ...coachVoice },
       opts,
     );
     res.type("audio/wav").send(Buffer.from(result.audios[0], "base64"));

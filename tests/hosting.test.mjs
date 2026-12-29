@@ -73,6 +73,7 @@ test("Lambda preserves binary mic bytes, UTF-8 text and binary speech", async ()
       },
       textToSpeech: {
         async convert(input) {
+          assert.equal(input.speaker, "shubh_enhi_ads");
           assert.equal(input.text, text);
           return { audios: [audio.toString("base64")] };
         },
@@ -165,12 +166,13 @@ test("stock coach prompts reuse exact Bulbul audio, never a different language o
     const p = prompts(lang);
     for (const text of [
       p.begin,
-      p.handStart(3),
-      p.handContinue(2, 1),
-      p.handAgain(3),
+      p.handStart(5),
+      p.handContinue(2, 3),
+      p.handAgain(5),
       p.manual,
       p.question("ready", startWorkout(initial)),
       ...Object.values(trainerCopy(lang).fix),
+      ...Object.values(trainerCopy(lang).better),
     ]) {
       const r = await handle(post("speak", { lang, text }));
       assert.equal(r.statusCode, 200);
@@ -284,7 +286,9 @@ test("live answers bundle speech, preserve text on failure and never synthesize 
       },
     },
     textToSpeech: {
-      async convert({ text }) {
+      async convert({ text, speaker, model }) {
+        assert.equal(speaker, "shubh_enhi_ads");
+        assert.equal(model, "bulbul:v4-flash");
         calls++;
         assert.equal(text, "Simple answer.");
         if (calls === 2) throw Error("offline");

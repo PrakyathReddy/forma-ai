@@ -141,7 +141,7 @@ try {
   assert.deepEqual(api, [200, 200, 200, 200]);
   const rates = await p.evaluate(() => window.coachRates);
   assert.ok(
-    rates.length >= 4 && rates.every(([rate, pitch]) => rate === 1.25 && pitch),
+    rates.length >= 4 && rates.every(([rate, pitch]) => rate === 1.15 && pitch),
   );
   console.log(
     "Practice elapsed",

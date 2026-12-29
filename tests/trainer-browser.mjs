@@ -109,7 +109,9 @@ export async function checkTrainer(browser, app, dropDuringReply = false) {
       };
     }, cycleFor(1));
     // Exercise short reply windows on browsers without AudioWorklet support.
-    await page.addInitScript(() => {window.AudioWorkletNode = undefined;});
+    await page.addInitScript(() => {
+      window.AudioWorkletNode = undefined;
+    });
     await page.goto(app);
     await page
       .getByRole("button", { name: "Start hands-free workout", exact: true })
@@ -168,6 +170,7 @@ export async function checkTrainer(browser, app, dropDuringReply = false) {
     await expect(tally).toHaveText("2");
     await page.locator('.camera[data-alignment="ready"]').waitFor();
     await page.evaluate(() => {
+      window.beforeChange = window.lastAudio;
       window.startAt = performance.now();
       window.bent = false;
     });
@@ -207,7 +210,19 @@ export async function checkTrainer(browser, app, dropDuringReply = false) {
       return;
     }
     await expect(page.locator(".meter-hint")).toContainText(copy.better.pushup);
-    await complete(copy.better.pushup);
+    // The exact improvement clip was fetched during the correction.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            window.lastAudio !== window.beforeChange && window.lastAudio?.ended,
+        ),
+      )
+      .toBe(true);
+    assert.ok(
+      !lines.includes(copy.better.pushup),
+      "no synthesis round trip after the rep",
+    );
     await expect(page.locator(".cue-prompt")).toContainText(
       evidencePrompts("en-IN").progress,
     );

@@ -45,6 +45,7 @@ export function Camera({
   voiceQuestions,
   resetKey,
   onProgress,
+  onHandStep,
   onRep,
   onAlignment,
   mode = "preview",
@@ -62,6 +63,7 @@ export function Camera({
   cueStatus?: CueStatus;
   voiceQuestions?: boolean;
   resetKey: string;
+  onHandStep?: (step: "fist" | "transition" | "clear" | "rep") => void;
   onProgress?: (value: number, neutral?: boolean) => void;
   onRep: (
     sample?: MotionRep,
@@ -131,6 +133,7 @@ export function Camera({
     cueCheck,
     track,
     onProgress,
+    onHandStep,
     onRep,
     onAlignment,
     mode,
@@ -142,6 +145,7 @@ export function Camera({
   current.current = props;
   useEffect(() => {
     current.current.onProgress?.(0);
+    current.current.onHandStep?.("clear");
     setPlot(undefined);
     calibratable(false);
   }, [track]);
@@ -178,6 +182,7 @@ export function Camera({
     function report(next: Alignment | null) {
       if (next === null) {
         current.current.onProgress?.(0);
+        current.current.onHandStep?.("clear");
         current.current.track.finish.clear();
         current.current.track.meter.reset();
         current.current.track.sweep();
@@ -377,6 +382,7 @@ export function Camera({
             if (command && (hand || !counting || command.latched)) {
               if (hand) {
                 current.current.onProgress?.(0);
+                current.current.onHandStep?.("clear");
                 track.hand(undefined, undefined, t);
               } else {
                 track.draw(
@@ -414,6 +420,18 @@ export function Camera({
                   frame.step === "close" &&
                   gesture?.categoryName === "Open_Palm" &&
                   gesture.score >= 0.55,
+              );
+              current.current.onHandStep?.(
+                !counting || !visible || frame.step === "open"
+                  ? "clear"
+                  : frame.rep
+                    ? "rep"
+                    : frame.step !== "reopen"
+                      ? "clear"
+                      : gesture?.categoryName === "Closed_Fist" &&
+                          gesture.score >= 0.55
+                        ? "fist"
+                        : "transition",
               );
               if (counting && frame.rep)
                 onRep(undefined, undefined, frame.durationMs);

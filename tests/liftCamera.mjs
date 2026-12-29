@@ -204,6 +204,10 @@ export async function checkExampleAndEyesFree(browser, app) {
     await click("Open camera preview");
     await click("Start hands-free");
     await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+    // Let the synthetic "start" utterance finish. The coach must never
+    // interrupt a user turn to deliver a form observation.
+    await page.waitForResponse((r) => r.url().endsWith("/api/listen"));
+    await page.getByText("Listening", { exact: true }).waitFor();
     await page.clock.pauseAt(new Date("2026-12-27T05:00:10Z"));
     await page.evaluate(() => {
       const play = HTMLAudioElement.prototype.play;

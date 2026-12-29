@@ -5,12 +5,12 @@ type Change = Exclude<LiftCue, "repeat" | "view">;
 
 const changes: Record<Lang, Record<Change, string>> = {
   "en-IN": {
-    elbow: "Your upper arm moved less that time.",
-    torso: "Your torso moved less that time.",
-    lower: "You took more time lowering that rep.",
-    slowReturn: "You took more time returning the bar.",
-    return: "You finished closer to the starting angle.",
-    smooth: "That path was smoother.",
+    elbow: "Nice, less upper arm swing.",
+    torso: "Good, your torso stayed steadier.",
+    lower: "Good, you slowed the lowering down.",
+    slowReturn: "Nice, a slower return.",
+    return: "Good, closer to your starting angle.",
+    smooth: "Yes, that was smoother.",
   },
   "te-IN": {
     elbow: "ఈసారి భుజం నుంచి మోచేతి వరకు కదలిక తగ్గింది.",

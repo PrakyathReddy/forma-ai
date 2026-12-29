@@ -261,3 +261,40 @@ const requests = new Set(
 export function replayRequested(text: string) {
   return requests.has(normalize(text));
 }
+
+// Predict the response audio, never the result. Playback still requires
+// a comparable camera rep and a completed, matching spoken correction.
+export function possibleChange(
+  trial: Trial,
+  comparison: Comparison | undefined,
+  lang: Lang,
+) {
+  const m = comparison?.mechanics;
+  if (m?.state === "repeated") return trainerCopy(lang).better[m.key];
+  const key = trial.metrics?.focus;
+  if (key && key !== "view" && key !== "repeat") return changeCue(lang, key);
+}
+export function confirmedChange(
+  previous: Trial | undefined,
+  current: Trial,
+  delivered: Delivered | undefined,
+  comparison: Comparison | undefined,
+  lang: Lang,
+) {
+  if (
+    !previous ||
+    !current.metrics ||
+    !previous.metrics ||
+    (previous.metrics.visibility ?? 0) < 80 ||
+    (current.metrics.visibility ?? 0) < 80 ||
+    responseToCue(previous, delivered, comparison) !== "improved"
+  )
+    return;
+  if (
+    delivered?.topic === "path" &&
+    comparison?.resolved !== previous.metrics.focus
+  )
+    return;
+  const advice = guidance(current, comparison, lang);
+  if (advice.kind === "change") return advice.line;
+}

@@ -107,6 +107,9 @@ export async function ask(
   return (await send("coach", { text, lang, plan, summary, context })).json();
 }
 let controller: AbortController | undefined;
+export function speechBusy() {
+  return !!controller;
+}
 export function quiet() {
   controller?.abort();
 }
@@ -183,7 +186,7 @@ function playSpeech(
       };
       audio.src = URL.createObjectURL(blob);
       audio.preservesPitch = true;
-      audio.defaultPlaybackRate = audio.playbackRate = 1.25;
+      audio.defaultPlaybackRate = audio.playbackRate = 1.15;
       await audio.play();
       window.clearTimeout(stale);
       if (!turn) resolve();

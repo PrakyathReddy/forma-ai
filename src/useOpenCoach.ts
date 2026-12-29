@@ -1,7 +1,7 @@
 import { maxFrameGapMs } from "./tracker";
 import { movementCheck } from "./movementCheck";
 import { prompts } from "./voicePrompts";
-import { prepareCount } from "./countAudio";
+import { prepareClip } from "./countAudio";
 import { useLayoutEffect, useRef, useState } from "react";
 import { handWelcome } from "./handWelcome";
 import { liveSetStream } from "./liveSetStream";
@@ -61,6 +61,7 @@ export function useOpenCoach(options: Options) {
     ((left: number, signal: AbortSignal) => void) | undefined
   >(undefined);
   const observe = useRef<((neutral: boolean) => void) | undefined>(undefined);
+  const speakingAllowed = useRef<(() => boolean) | undefined>(undefined);
   const lastCamera = useRef(work.camera);
   const move = exercise(work).id;
   const left = exercise(work).reps - work.count;
@@ -128,7 +129,7 @@ export function useOpenCoach(options: Options) {
         return;
       const line = trainerCopy(lang).remaining(left);
       if (preparedCount?.line === line) return;
-      const audio = prepareCount(
+      const audio = prepareClip(
         line,
         lang,
         AbortSignal.any([lifetime.signal, AbortSignal.timeout(5000)]),
@@ -155,6 +156,7 @@ export function useOpenCoach(options: Options) {
     function close() {
       if (closed) return;
       closed = true;
+      speakingAllowed.current = undefined;
       onCount.current = undefined;
       observe.current = undefined;
       cancelCheck();
@@ -548,6 +550,7 @@ export function useOpenCoach(options: Options) {
         exercise(work).reps - work.count,
         lifetime.signal,
       );
+      speakingAllowed.current = () => available && !closed;
       const check = movementCheck(work.count);
       let previousFrame = -Infinity;
       observe.current = (neutral) => {
@@ -661,6 +664,7 @@ export function useOpenCoach(options: Options) {
   return {
     conversation: active ? status : "",
     activity,
+    canPrompt: () => !active || !!speakingAllowed.current?.(),
     observeMotion: (neutral: boolean) => observe.current?.(neutral),
   };
 }

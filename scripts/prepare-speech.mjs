@@ -1,4 +1,12 @@
-// Explicit regeneration uses Bulbul credits through the local server.
+// Run with node --env-file=.env scripts/prepare-speech.mjs. Uses Bulbul credits.
+import { SarvamAIClient } from "sarvamai";
+import { coachVoice } from "../coach-voice.mjs";
+import { changeCue } from "../src/changeCopy.ts";
+import { handTestReps } from "../src/domain.ts";
+import { handCoaching } from "../src/handCoaching.ts";
+const client = new SarvamAIClient({
+  apiSubscriptionKey: process.env.SARVAM_API_KEY?.trim(),
+});
 // Only fixed coaching text belongs in this directory.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { trainerCopy } from "../src/trainerCopy.ts";
@@ -18,22 +26,30 @@ for (const lang of Object.keys(handWelcome)) {
   const lines = ["en-IN", "te-IN"].includes(lang)
     ? [
         p.begin,
-        p.handStart(3),
-        p.handContinue(2, 1),
-        p.handAgain(3),
+        p.handStart(handTestReps),
+        p.handContinue(2, handTestReps - 2),
+        p.handAgain(handTestReps),
         p.manual,
         p.question("ready", startWorkout(initial)),
         ...Object.values(trainerCopy(lang).fix),
+        ...Object.values(trainerCopy(lang).better),
+        ...["lower", "slowReturn", "return", "smooth", "torso", "elbow"].map(
+          (key) => changeCue(lang, key),
+        ),
         // Fixed vocabulary only. The device chooses the actual remaining count.
         ...Array.from({ length: 12 }, (_, i) =>
           trainerCopy(lang).remaining(i + 1),
         ),
       ]
     : [];
-  lines.push(handWelcome[lang], p.clarify);
-  for (const text of lines) {
+  lines.push(
+    handWelcome[lang],
+    p.clarify,
+    ...Object.values(handCoaching[lang]),
+  );
+  for (const text of new Set(lines)) {
     const key = lang + ":" + text;
-    const cached = prior[key];
+    const cached = !process.argv.includes("--refresh") && prior[key];
     if (/^[a-f0-9]{64}\.wav$/.test(cached)) {
       const bytes = await readFile(new URL(cached, dir)).catch(() => null);
       if (
@@ -44,17 +60,11 @@ for (const lang of Object.keys(handWelcome)) {
         continue;
       }
     }
-    const res = await fetch("http://127.0.0.1:5180/api/speak", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Forma": "1",
-        Origin: "http://127.0.0.1:5180",
-      },
-      body: JSON.stringify({ text, lang }),
-    });
-    if (!res.ok) throw Error("Speech request failed " + res.status);
-    const wav = Buffer.from(await res.arrayBuffer());
+    const result = await client.textToSpeech.convert(
+      { text, language_code: lang, ...coachVoice },
+      { maxRetries: 2, timeoutInSeconds: 10 },
+    );
+    const wav = Buffer.from(result.audios[0], "base64");
     if (wav.toString("ascii", 0, 4) !== "RIFF" || wav.length < 1024)
       throw Error("Invalid speech");
     const name = createHash("sha256").update(wav).digest("hex") + ".wav";

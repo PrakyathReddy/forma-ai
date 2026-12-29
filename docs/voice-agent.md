@@ -4,6 +4,8 @@ Choose **Start hands-free** with voice on. After the camera is ready, the web ap
 
 The browser suppresses the agent’s initial greeting. It waits for a user turn and the corresponding bot transcript before playing speech. It handles counts, movement questions and stop commands separately. A short interruption can trigger a second transcription to check for stop, pause or mute. For longer sets the browser can renew a three-minute connection between turns. If the stream fails, the clip-based coach takes over.
 
+The committed live coach uses Shubh (Hinglish Ad Voice) with speed 1.15, pitch 0, volume 1 and no language-specific overrides. Keep the speaker in `coach-voice.mjs` aligned with the agent. The browser plays local cues at 1.15× with pitch preservation. If the speaker changes, regenerate the prepared prompts using `node --env-file=.env scripts/prepare-speech.mjs --refresh`. This uses Bulbul credits.
+
 ## Reproduce the private agent
 
 1. In [Voice Agents](https://docs.sarvam.ai/voice-agents/quickstart), create a private agent from scratch. The local test uses **Forma AI Live Coach**. Under [Variables](https://docs.sarvam.ai/voice-agents/build/variables-personalization), add an input variable named `exercise_name`, defaulting to “your current exercise”. Include it in the agent context.
